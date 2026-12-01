@@ -5,8 +5,9 @@ import {
   InMemoryAppointmentStorage,
   type ConfirmedAppointment,
 } from "@steve/agenda";
+import type { Reminder, ReminderChannel } from "@steve/reminders";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   BackChevronIcon,
   CalendarIcon,
@@ -19,6 +20,7 @@ import {
 import { pageMascots } from "../../chat/faces";
 import { isMember, usePlan } from "../../community/plan";
 import { PremiumTag } from "../challenges/community-ui";
+import { appointmentId, listDemoReminders } from "./demo-reminder-schedule";
 import "./agenda.css";
 
 const weekdayInitials = ["M", "T", "W", "T", "F", "S", "S"] as const;
@@ -34,7 +36,7 @@ function createDemoAgenda() {
     clock: { now: () => new Date("2026-11-27T10:00:00Z") },
   });
   agenda.register({
-    id: "appt-demo-1",
+    id: appointmentId,
     confirmation: {
       status: "confirmed",
       reference: "CONF-0001",
@@ -303,7 +305,7 @@ export default function AgendaClient() {
             <span>Add to calendar</span>
           </button>
 
-          <AgendaWatch />
+          <AgendaWatch appointmentId={selectedAppointment.id} />
 
           {exportError === null ? null : (
             <p className="steve-alert" role="alert">{exportError}</p>
@@ -347,8 +349,30 @@ export default function AgendaClient() {
 
 // How Steve follows up on the appointment. The phone call is a member
 // feature; the SMS reminder stays free.
-function AgendaWatch() {
+function AgendaWatch({ appointmentId }: { readonly appointmentId: string }) {
   const member = isMember(usePlan());
+  const [reminders, setReminders] = useState<readonly Reminder[]>([]);
+
+  useEffect(() => {
+    let mounted = true;
+    void listDemoReminders().then((scheduled) => {
+      if (mounted) setReminders(scheduled);
+    });
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  function isScheduled(channel: ReminderChannel): boolean {
+    return reminders.some(
+      (reminder) =>
+        reminder.appointmentId === appointmentId &&
+        reminder.details.type === "appointment" &&
+        reminder.channel === channel &&
+        reminder.status === "scheduled",
+    );
+  }
+
   return (
     <section className="steve-card agenda-watch" aria-labelledby="agenda-watch-title">
       <div className="agenda-watch-head">
@@ -365,7 +389,7 @@ function AgendaWatch() {
             <strong>Text the day before</strong>
             <span>Tuesday 1 December, 6 pm</span>
           </span>
-          <span className="agenda-watch-on">On</span>
+          <span className="agenda-watch-on">{isScheduled("sms") ? "On" : "Off"}</span>
         </li>
         <li data-locked={member ? undefined : ""}>
           <span className="agenda-watch-dot agenda-watch-call" aria-hidden="true" />
@@ -373,7 +397,9 @@ function AgendaWatch() {
             <strong>Steve calls you 1 h before</strong>
             <span>With the address and what to bring</span>
           </span>
-          {member ? <span className="agenda-watch-on">On</span> : <PremiumTag />}
+          {member ? (
+            <span className="agenda-watch-on">{isScheduled("call") ? "On" : "Off"}</span>
+          ) : <PremiumTag />}
         </li>
       </ul>
     </section>

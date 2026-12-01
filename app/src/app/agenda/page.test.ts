@@ -2,7 +2,8 @@
 
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
+import * as demoSchedule from "./demo-reminder-schedule.js";
 import AgendaPage from "./page.js";
 
 Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
@@ -16,6 +17,7 @@ afterEach(() => {
     });
   }
   document.body.replaceChildren();
+  vi.restoreAllMocks();
 });
 
 async function mount(): Promise<HTMLDivElement> {
@@ -41,6 +43,18 @@ it("renders the confirmed appointment for December 2 and week calendar", async (
   expect(container.textContent).toContain("Wednesday 2 December · 10:00");
   expect(container.textContent).toContain("1 rue des Nuages Mauves");
   expect(container.textContent).toContain("75011 Paris");
+});
+
+it("shows both reminders as Off when nothing is scheduled", async () => {
+  vi.spyOn(demoSchedule, "listDemoReminders").mockResolvedValue([]);
+
+  const container = await mount();
+  const [textRow, callRow] = container.querySelectorAll(".agenda-watch-list li");
+
+  expect(textRow?.querySelector("strong")?.textContent).toBe("Text the day before");
+  expect(textRow?.lastElementChild?.textContent).toBe("Off");
+  expect(callRow?.querySelector("strong")?.textContent).toBe("Steve calls you 1 h before");
+  expect(callRow?.lastElementChild?.textContent).toBe("Off");
 });
 
 it("exports a valid VCALENDAR .ics payload via @steve/agenda", async () => {

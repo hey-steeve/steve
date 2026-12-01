@@ -1,15 +1,14 @@
 "use client";
 
 import { heroSrc } from "../../chat/faces";
-import { createAgenda, InMemoryAppointmentStorage } from "@steve/agenda";
+import type { Reminder, ReminderChannel } from "@steve/reminders";
+import { useEffect, useState } from "react";
 import {
-  createReminderService,
-  InMemoryReminderStorage,
-  ScriptedReminderSender,
-  type Reminder,
-  type ReminderChannel,
-} from "@steve/reminders";
-import { useEffect, useRef, useState } from "react";
+  appointmentId,
+  getDemoReminderService,
+  initialReminder,
+  listDemoReminders,
+} from "../agenda/demo-reminder-schedule";
 import {
   BellIcon,
   CalendarIcon,
@@ -27,8 +26,6 @@ interface ReminderSlotOption {
   readonly remindAt: string;
   readonly displayText: string;
 }
-
-const appointmentId = "appt-demo-1";
 
 const slotOptions: readonly ReminderSlotOption[] = [
   {
@@ -58,47 +55,6 @@ const channelLabels: Record<ReminderChannel, string> = {
 
 const channelOrder: readonly ReminderChannel[] = ["sms", "call"];
 
-function createDemoReminderRuntime() {
-  const agenda = createAgenda({
-    storage: new InMemoryAppointmentStorage(),
-    clock: { now: () => new Date("2026-11-27T10:00:00Z") },
-  });
-  agenda.register({
-    id: appointmentId,
-    confirmation: { status: "confirmed", reference: "CONF-0001" },
-    practitioner: { name: "Camille Lunéval" },
-    startsAt: "2026-12-02T10:00:00+01:00",
-    endsAt: "2026-12-02T10:30:00+01:00",
-    location: { kind: "physical", address: "1 rue des Nuages Mauves, 75011 Paris" },
-  });
-  let counter = 0;
-  const service = createReminderService({
-    agendaSource: {
-      async getAppointment(id) {
-        const found = agenda.get(id);
-        if (found.status === "error") return null;
-        return {
-          id: found.value.id,
-          startAt: found.value.startsAt,
-          title: `Appointment with ${found.value.practitioner.name}`,
-          location:
-            found.value.location.kind === "physical"
-              ? found.value.location.address
-              : found.value.location.label ?? "Video consultation",
-        };
-      },
-    },
-    sender: new ScriptedReminderSender([]),
-    storage: new InMemoryReminderStorage(),
-    now: () => new Date("2026-11-27T10:00:00Z"),
-    generateId: () => {
-      counter += 1;
-      return `rem-demo-${counter}`;
-    },
-  });
-  return service;
-}
-
 function sameInstant(a: string, b: string): boolean {
   const left = Date.parse(a);
   const right = Date.parse(b);
@@ -126,19 +82,7 @@ function formatReminderLine(remindAt: string): string {
   return `Reminder on ${day} ${month} at ${timeText}`;
 }
 
-const initialReminder: Reminder = {
-  id: "rem-demo-1",
-  appointmentId,
-  remindAt: "2026-12-01T18:00:00+01:00",
-  channel: "sms",
-  details: { type: "appointment" },
-  createdAt: "2026-11-27T10:00:00.000Z",
-  attemptCount: 0,
-  status: "scheduled",
-};
-
 export default function RemindersClient() {
-  const serviceRef = useRef<ReturnType<typeof createDemoReminderRuntime> | null>(null);
   const [activeReminder, setActiveReminder] = useState<Reminder>(initialReminder);
   const [editing, setEditing] = useState(false);
   const [draftChannel, setDraftChannel] = useState<ReminderChannel>("sms");
@@ -147,23 +91,19 @@ export default function RemindersClient() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   useEffect(() => {
-    const service = createDemoReminderRuntime();
-    serviceRef.current = service;
-    void service.schedule({
-      appointmentId,
-      remindAt: initialReminder.remindAt,
-      channel: initialReminder.channel,
-      details: { type: "appointment" },
-    }).then((scheduled) => {
-      if (scheduled.ok) {
-        setActiveReminder(scheduled.value);
-      }
+    let mounted = true;
+    void listDemoReminders().then((reminders) => {
+      const active =
+        reminders.find((reminder) => reminder.status === "scheduled") ??
+        reminders.find((reminder) => reminder.id === initialReminder.id);
+      if (mounted && active !== undefined) setActiveReminder(active);
     });
+    return () => {
+      mounted = false;
+    };
   }, []);
 
   async function handleSave() {
-    const service = serviceRef.current ?? createDemoReminderRuntime();
-    serviceRef.current = service;
     setErrorMessage(null);
     setStatusMessage(null);
 
@@ -172,6 +112,7 @@ export default function RemindersClient() {
       return;
     }
 
+    const service = await getDemoReminderService();
     let cancelledReminder: Reminder | null = null;
     if (activeReminder.status === "scheduled") {
       const cancelled = await service.cancel(activeReminder.id);
