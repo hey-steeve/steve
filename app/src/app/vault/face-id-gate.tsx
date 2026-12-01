@@ -7,6 +7,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { allowPremiumAction } from "../../community/plan";
 import "./face-id.css";
 
 export type FaceIdPhase = "locked" | "scanning" | "success" | "open";
@@ -41,6 +42,7 @@ export function FaceIdGate(props: {
   }, [clearTimers]);
 
   const unlock = useCallback(() => {
+    if (!allowPremiumAction("vault")) return;
     clearTimers();
     setPhase("scanning");
     timers.current.push(

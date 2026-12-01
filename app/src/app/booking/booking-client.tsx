@@ -10,6 +10,7 @@ import {
 import type { Practitioner } from "@steve/shared";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { allowPremiumAction } from "../../community/plan";
 import { demoPractitioners } from "../directory/demo-practitioners";
 import {
   CalendarIcon,
@@ -191,6 +192,7 @@ export default function BookingClient(props: {
       : selectedPractitioner;
 
   async function runBookingCall() {
+    if (!allowPremiumAction("booking-call")) return;
     const ticket = activeRun.current + 1;
     activeRun.current = ticket;
     runCounter.current += 1;

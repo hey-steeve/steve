@@ -18,6 +18,7 @@ import {
   MessageIcon,
   PhoneOutlineIcon,
 } from "../feature-shell";
+import { allowPremiumAction } from "../../community/plan";
 import "./reminders.css";
 
 interface ReminderSlotOption {
@@ -165,6 +166,11 @@ export default function RemindersClient() {
     serviceRef.current = service;
     setErrorMessage(null);
     setStatusMessage(null);
+
+    if (draftChannel === "call" && !allowPremiumAction("phone-reminders")) {
+      setErrorMessage("Reminder calls are for Alan members.");
+      return;
+    }
 
     let cancelledReminder: Reminder | null = null;
     if (activeReminder.status === "scheduled") {

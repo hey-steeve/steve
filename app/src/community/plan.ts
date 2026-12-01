@@ -53,6 +53,16 @@ function read(): Plan {
   return current;
 }
 
+export function getPlan(): Plan {
+  return read();
+}
+
+// Gate for action handlers. The UI greys features out; each destination
+// calls this too, so a free account cannot reach a premium action directly.
+export function allowPremiumAction(_feature: PremiumFeature): boolean {
+  return isMember(read());
+}
+
 export function setPlan(plan: Plan): void {
   current = plan;
   try {
