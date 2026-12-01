@@ -94,3 +94,31 @@ Require a screenshot only when the change touches the UI. Otherwise, paste test 
 ## Stack
 
 The skeleton uses TypeScript, pnpm, ESLint, and Vitest. The user app in `app/` uses Next.js. Node with Fastify, Zod, Postgres with Prisma, Twilio, and Langfuse are chosen and are not installed yet.
+
+## Review guidelines
+
+These rules apply to every automated review of a pull request: Codex code review on GitHub, and Roman, Spidey's review agent.
+
+- Flag Blocking items only, as P0 or P1. A Blocking item is a bug, a security or data risk, or a broken rule in this file. Do not flag style, nits, taste, follow-ups, or issues that the pull request did not introduce. Do not praise or recap the diff.
+- Cite `file:line` on the head commit. Give a concrete fix and the test case that fails before the fix and passes after it.
+- Do not run tests or builds for the review. CI is the proof: the `verify` and `app-shared-boundary` checks on the head commit.
+- Go deep on `shared/`, triage, the system prompt, emergency wording, vault, inbox, `.github/`, and this file. Stay light on UI, CSS, assets, and docs when CI is green.
+- Safety copy is emergency wording, including `app/src/app/api/chat/emergency-templates.ts` and `app/src/app/api/chat/system-prompt.ts`. Flag every change to it, and state that it needs Spidey's explicit approval. Check it against `docs/safety-rules.md` and the opening of this file: 15 and 3114 only, no route to 112 or SOS Médecins, no 15 by default on doubt, no diagnosis.
+- A front/UI pull request touches `*.tsx`, `*.css`, `app/src/app/`, or images under `docs/assets/` or `shared/assets/`. It needs a screenshot and Spidey's OK on the pull request. Review its logic, not its look.
+- Check the pull request text: a Conventional Commits title, a body that follows `.github/pull_request_template.md`, and one subject.
+
+### Known bug classes
+
+These classes came back in earlier reviews. Flag a new instance as P1.
+
+- Emergency numbers: the classifier, the response data, and the spoken opening disagree on the calls or their order. A decision field is lost in mapping. A reply rewrite creates a forbidden number or deletes advice.
+- Number and wording detectors: split, joined, Unicode, or negated spellings escape. Ordinary words, durations, decimals, or list markers read as emergency numbers. Curly and straight apostrophes give different results.
+- Jev failures: a timeout, an HTTP error, a malformed body, or a late body rejection rejects the turn or forbids emergency numbers, instead of returning need-info.
+- Triage context: assistant text enters the patient history. A character budget drops the most recent turns.
+- Evals and the safety registry: a check passes on number presence, on a fallback-only reply, or with its guard removed. A test bypasses the production function. A registry row claims coverage that its verifier does not score.
+- Voice live call: a missing or stale item id acts as a wildcard. Audio plays after close or flush, or ahead of a queued emergency. A forced emergency response deadlocks the queue. The mic stays open after an error. A realtime token reaches logs or call state, or a client module imports a server-only helper.
+- Unbounded state: an in-memory log, a map, or an inbound frame has no size cap.
+
+### Close the loop
+
+When a finding belongs to a class that can recur, name the deterministic guard that blocks the whole class: a lint rule, a type, or a test table. A latent gap that no current input triggers is not a finding.
