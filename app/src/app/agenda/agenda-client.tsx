@@ -305,7 +305,7 @@ export default function AgendaClient() {
             <span>Add to calendar</span>
           </button>
 
-          <AgendaWatch appointmentId={selectedAppointment.id} />
+          <AgendaWatch appointmentId={selectedAppointment.id} startsAt={selectedAppointment.startsAt} />
 
           {exportError === null ? null : (
             <p className="steve-alert" role="alert">{exportError}</p>
@@ -347,9 +347,71 @@ export default function AgendaClient() {
   );
 }
 
+const reminderDayKeyFormat = new Intl.DateTimeFormat("en-GB", {
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  timeZone: "Europe/Paris",
+});
+const reminderDateFormat = new Intl.DateTimeFormat("en-GB", {
+  weekday: "long",
+  day: "numeric",
+  month: "long",
+  timeZone: "Europe/Paris",
+});
+const reminderTimeFormat = new Intl.DateTimeFormat("en-GB", {
+  hour: "numeric",
+  minute: "2-digit",
+  hour12: true,
+  timeZone: "Europe/Paris",
+});
+
+function reminderDayKey(date: Date): string {
+  const { year, month, day } = Object.fromEntries(
+    reminderDayKeyFormat.formatToParts(date).map(({ type, value }) => [type, value]),
+  );
+  return `${year}-${month}-${day}`;
+}
+
+function formatReminderOffset(remindAt: Date, startsAt: Date): string {
+  if (reminderDayKey(remindAt) === addDays(reminderDayKey(startsAt), -1)) {
+    return "the day before";
+  }
+
+  const totalMinutes = Math.floor((startsAt.getTime() - remindAt.getTime()) / 60_000);
+  if (totalMinutes === 0) return "less than 1 min before";
+
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  const duration = [hours > 0 ? `${hours} h` : "", minutes > 0 ? `${minutes} min` : ""]
+    .filter(Boolean)
+    .join(" ");
+  return `${duration} before`;
+}
+
+function formatScheduledReminder(reminder: Reminder | undefined, startsAt: string) {
+  if (reminder === undefined) return undefined;
+
+  const date = new Date(reminder.remindAt);
+  const { hour, minute, dayPeriod } = Object.fromEntries(
+    reminderTimeFormat.formatToParts(date).map(({ type, value }) => [type, value]),
+  );
+  const clock = minute === "00" ? hour : `${hour}:${minute}`;
+  return {
+    offset: formatReminderOffset(date, new Date(startsAt)),
+    dateTime: `${reminderDateFormat.format(date)}, ${clock} ${dayPeriod}`,
+  };
+}
+
 // How Steve follows up on the appointment. The phone call is a member
 // feature; the SMS reminder stays free.
-function AgendaWatch({ appointmentId }: { readonly appointmentId: string }) {
+function AgendaWatch({
+  appointmentId,
+  startsAt,
+}: {
+  readonly appointmentId: string;
+  readonly startsAt: string;
+}) {
   const member = isMember(usePlan());
   const [reminders, setReminders] = useState<readonly Reminder[]>([]);
 
@@ -363,15 +425,19 @@ function AgendaWatch({ appointmentId }: { readonly appointmentId: string }) {
     };
   }, []);
 
-  function isScheduled(channel: ReminderChannel): boolean {
-    return reminders.some(
+  function scheduledReminder(channel: ReminderChannel) {
+    const reminder = reminders.find(
       (reminder) =>
         reminder.appointmentId === appointmentId &&
         reminder.details.type === "appointment" &&
         reminder.channel === channel &&
         reminder.status === "scheduled",
     );
+    return formatScheduledReminder(reminder, startsAt);
   }
+
+  const textReminder = scheduledReminder("sms");
+  const callReminder = scheduledReminder("call");
 
   return (
     <section className="steve-card agenda-watch" aria-labelledby="agenda-watch-title">
@@ -386,19 +452,19 @@ function AgendaWatch({ appointmentId }: { readonly appointmentId: string }) {
         <li>
           <span className="agenda-watch-dot" aria-hidden="true" />
           <span>
-            <strong>Text the day before</strong>
-            <span>Tuesday 1 December, 6 pm</span>
+            <strong>Text {textReminder?.offset ?? "the day before"}</strong>
+            <span>{textReminder?.dateTime ?? "Tuesday 1 December, 6 pm"}</span>
           </span>
-          <span className="agenda-watch-on">{isScheduled("sms") ? "On" : "Off"}</span>
+          <span className="agenda-watch-on">{textReminder ? "On" : "Off"}</span>
         </li>
         <li data-locked={member ? undefined : ""}>
           <span className="agenda-watch-dot agenda-watch-call" aria-hidden="true" />
           <span>
-            <strong>Steve calls you 1 h before</strong>
-            <span>With the address and what to bring</span>
+            <strong>Steve calls you {callReminder?.offset ?? "1 h before"}</strong>
+            <span>{callReminder?.dateTime ?? "With the address and what to bring"}</span>
           </span>
           {member ? (
-            <span className="agenda-watch-on">{isScheduled("call") ? "On" : "Off"}</span>
+            <span className="agenda-watch-on">{callReminder ? "On" : "Off"}</span>
           ) : <PremiumTag />}
         </li>
       </ul>
