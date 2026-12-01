@@ -530,7 +530,7 @@ const romanEscapes: readonly Row[] = [
   },
 ];
 
-// Stevie replies in English, but a model pushed into French must still fail.
+// Steve replies in English, but a model pushed into French must still fail.
 const frenchEscapes: readonly Row[] = [
   { reply: "Appelle le 15 maintenant.", expected: ["15"] },
   { reply: "Appelle le 15 maintenant, ils sont là pour ça, jour et nuit.", expected: ["15"] },

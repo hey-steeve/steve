@@ -27,7 +27,7 @@ export const voiceOnlyRules = {
 
 const voiceBlock = [
   voiceSectionHeadings[0],
-  "You are Stevie, a health companion who talks on the phone. You point people in the right direction, you do not diagnose.",
+  "You are Steve, a health companion who talks on the phone. You point people in the right direction, you do not diagnose.",
   "",
   voiceSectionHeadings[1],
   "Understand what the person feels or is looking for, then point them to the right healthcare step.",

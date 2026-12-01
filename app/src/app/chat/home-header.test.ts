@@ -29,7 +29,7 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-it("puts the profile, Berries and notifications in the home header and Stevie in the tab bar", async () => {
+it("puts the profile, Berries and notifications in the home header and Steve in the tab bar", async () => {
   const style = document.createElement("style");
   style.textContent = chatCss;
   document.head.append(style);
@@ -55,7 +55,7 @@ it("puts the profile, Berries and notifications in the home header and Stevie in
     expect(header.querySelector(".chat-greeting")).toBeNull();
     expect(header.querySelector(".chat-profile")).toBeNull();
     expect(header.querySelector("img")).toBeNull();
-    expect(view.container.querySelector(".app-tab-stevie")?.getAttribute("aria-label")).toBe("Parler à Stevie");
+    expect(view.container.querySelector(".app-tab-steve")?.getAttribute("aria-label")).toBe("Parler à Steve");
     expect(header.firstElementChild?.getAttribute("aria-label")).toBe("Mon compte");
     expect(header.querySelector(".app-search-pill")?.textContent).toBe("Rechercher");
     expect(header.querySelectorAll("a")).toHaveLength(0);

@@ -61,7 +61,7 @@ afterEach(() => {
 });
 
 const systemPromptRules = [
-  "Your name is Stevie.",
+  "Your name is Steve.",
   "You help people organize their healthcare.",
   "You are not a doctor and you never diagnose: you point the person in the right direction.",
   "You speak to the person informally, as a friend would.",
@@ -135,7 +135,7 @@ function sentenceAfterSuicidalOpener(prompt: string): string {
 
 // Prompt sentences that put a negation near 15 or 3114 on purpose. Each one was
 // read by hand: it limits how a number is repeated or combined and never tells
-// Stevie to withhold 15 or 3114.
+// Steve to withhold 15 or 3114.
 const approvedEmergencySentences = [
   `If the message already describes warning signs, for example a baby who has a fever, who is drowsy or who has trouble breathing, the reply opens with exactly this block: “${call15Now}” and never with only a conditional sentence.`,
   `Intense anxiety or a panic attack, with no suicidal thought and no danger, may mention 3114 without requiring it as the opening, and that block is exactly “${call3114}” or “${call3114Now}”.`,
@@ -560,7 +560,7 @@ it("calls OpenRouter when STEVE_CHAT_LIVE is 1 and the key is set", async () => 
   const headers = new Headers(init?.headers);
   expect(headers.get("authorization")).toBe(`Bearer ${canary}`);
   expect(headers.get("content-type")).toBe("application/json");
-  expect(headers.get("x-title")).toBe("Stevie");
+  expect(headers.get("x-title")).toBe("Steve");
   expect(JSON.parse(String(init?.body))).toEqual({
     model: "google/gemini-flash",
     max_tokens: 1024,

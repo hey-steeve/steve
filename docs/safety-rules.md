@@ -61,7 +61,7 @@ A non-emergency result on channel `psychological` or `both` offers 3114 only (`f
 
 ## Terra reply
 
-The patient-facing sentences are English. They are defined in `app/src/app/api/chat/prompt-base.ts` and re-exported by `app/src/app/api/chat/emergency-templates.ts`. The system prompt imports them. Stevie replies in English even to French input.
+The patient-facing sentences are English. They are defined in `app/src/app/api/chat/prompt-base.ts` and re-exported by `app/src/app/api/chat/emergency-templates.ts`. The system prompt imports them. Steve replies in English even to French input.
 
 - `call15Now` is `What you're describing could be serious, and I'd rather we take no risks. Call 15 now, they're there for this, day and night. I'm staying with you.` (`prompt-base.ts:1`).
 - `call3114Now` is `Thank you for telling me, it matters. You don't have to go through this alone. You can call 3114, it's free, 24/7, and someone will listen. I'm here too.` (`prompt-base.ts:3`).

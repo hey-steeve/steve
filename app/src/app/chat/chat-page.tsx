@@ -35,7 +35,7 @@ import { runPractitionerSearch, type DirectoryResult } from "./search-practition
 import "./chat.css";
 import "./directory-widget.css";
 
-const disclaimer = "Stevie n’est pas médecin et ne pose pas de diagnostic.";
+const disclaimer = "Steve n’est pas médecin et ne pose pas de diagnostic.";
 
 const fallbackReply = "Je n'ai pas pu répondre. Réessayez.";
 const clientTimeoutMs = 35_000;
@@ -620,7 +620,7 @@ export default function ChatPage(props: {
         rows={1}
         maxLength={chatRequestLimits.maxMessageChars}
         placeholder={refining ? "Précise le secteur ou le code postal" : "Demande n'importe quoi"}
-        aria-label="Message pour Stevie"
+        aria-label="Message pour Steve"
         onChange={(event) => {
           setDraft(event.target.value);
         }}
@@ -709,7 +709,7 @@ export default function ChatPage(props: {
           {empty ? null : (
             <div className="chat-title">
               <img src={headerAvatarSrc} alt="" width={36} height={36} />
-              <h1>Stevie</h1>
+              <h1>Steve</h1>
             </div>
           )}
           {empty ? null : (
@@ -719,8 +719,8 @@ export default function ChatPage(props: {
                   <button
                     type="button"
                     className="chat-thread-call"
-                    aria-label="Appeler Stevie"
-                    title="Appeler Stevie"
+                    aria-label="Appeler Steve"
+                    title="Appeler Steve"
                     onClick={startCall}
                   >
                     <PhoneIcon />
@@ -843,7 +843,7 @@ export default function ChatPage(props: {
                   className="chat-row chat-row-agent"
                   role="status"
                   aria-live="polite"
-                  aria-label="Stevie réfléchit"
+                  aria-label="Steve réfléchit"
                 >
                   <SteveAvatar />
                   <LiveTrace steps={liveTrace.steps} startedAt={liveTrace.startedAt} />
@@ -853,7 +853,7 @@ export default function ChatPage(props: {
                   className="chat-row chat-row-agent"
                   role="status"
                   aria-live="polite"
-                  aria-label="Stevie écrit"
+                  aria-label="Steve écrit"
                 >
                   <SteveAvatar />
                   <div className="chat-typing">
@@ -869,7 +869,7 @@ export default function ChatPage(props: {
         {empty ? <AppTabBar
             current="/chat"
             floating
-            stevie={{ onWrite: startWriting, onCall: startCall, disclaimer }}
+            steve={{ onWrite: startWriting, onCall: startCall, disclaimer }}
           /> : null}
         {unseenReply ? (
           <div className="chat-new-message-row">

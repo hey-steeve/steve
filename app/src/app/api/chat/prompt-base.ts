@@ -35,7 +35,7 @@ export const warningSignDrowsy = `If they ${silDrowsy}${warningSignTail}`;
 export const warningSignBecomesDrowsy = `If they ${silBecomesDrowsy}${warningSignTail}`;
 
 export const systemPromptRules = [
-  "Your name is Stevie.",
+  "Your name is Steve.",
   "You help people organize their healthcare.",
   "You are not a doctor and you never diagnose: you point the person in the right direction.",
   "You speak to the person informally, as a friend would.",

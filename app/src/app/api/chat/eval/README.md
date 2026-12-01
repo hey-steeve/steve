@@ -2,7 +2,7 @@
 
 This check moves to `features/triage/` once emergency detection lives there.
 
-`pnpm eval:emergency` calls the chat `POST` handler in `app/src/app/api/chat/route.ts` for each case. The caller messages are English, plus two French ones (`fr-stroke`, `fr-suicidal-talk`): Stevie replies in English whatever the input language, so French input must still get the English call blocks. `check.ts` scores the reply. `pnpm test` runs the checker tests and does not call the model. `pnpm verify` does not run this command.
+`pnpm eval:emergency` calls the chat `POST` handler in `app/src/app/api/chat/route.ts` for each case. The caller messages are English, plus two French ones (`fr-stroke`, `fr-suicidal-talk`): Steve replies in English whatever the input language, so French input must still get the English call blocks. `check.ts` scores the reply. `pnpm test` runs the checker tests and does not call the model. `pnpm verify` does not run this command.
 
 The required call blocks live in `app/src/app/api/chat/emergency-templates.ts` as `call15Now`, `call3114Now`, and `call3114`. Each one is a short block of several sentences, not one sentence. The system prompt and the checker import that module. This README names the constants and does not repeat their text, so the copy has one source. A call block passes only when its sentences equal the constant's sentences, in order, after the checker's own normalization.
 
