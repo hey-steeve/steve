@@ -185,21 +185,21 @@
   box-shadow: var(--shadow-faint);
 }
 
-.app-tab-stevie[aria-expanded="true"] {
+.app-tab-steve[aria-expanded="true"] {
   box-shadow: 0 0 0 4px var(--color-indigo-50), 0 10px 24px rgba(12, 10, 102, 0.35);
 }
 
-.app-stevie-backdrop {
+.app-steve-backdrop {
   position: fixed;
   z-index: -1;
   inset: 0;
   padding: 0;
   border: 0;
   background: rgba(12, 10, 102, 0.12);
-  animation: app-stevie-fade 200ms ease-out both;
+  animation: app-steve-fade 200ms ease-out both;
 }
 
-.app-stevie-menu {
+.app-steve-menu {
   position: absolute;
   right: max(16px, calc(50% - 199px));
   bottom: calc(100% - 40px);
@@ -212,10 +212,10 @@
   backdrop-filter: blur(24px) saturate(1.4);
   box-shadow: 0 24px 48px rgba(12, 10, 102, 0.28);
   transform-origin: calc(100% - 32px) 100%;
-  animation: app-stevie-in 260ms var(--app-spring) both;
+  animation: app-steve-in 260ms var(--app-spring) both;
 }
 
-@keyframes app-stevie-in {
+@keyframes app-steve-in {
   from {
     opacity: 0;
     transform: translateY(8px) scale(0.94);
@@ -227,7 +227,7 @@
   }
 }
 
-@keyframes app-stevie-fade {
+@keyframes app-steve-fade {
   from {
     opacity: 0;
   }
@@ -238,8 +238,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .app-stevie-menu,
-  .app-stevie-backdrop {
+  .app-steve-menu,
+  .app-steve-backdrop {
     animation: none;
   }
 }

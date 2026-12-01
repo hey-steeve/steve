@@ -24,7 +24,7 @@ it("does not render the user's photo in the home header", async () => {
   expect(view.container.querySelector(".chat-header-home .chat-profile")).toBeNull();
   const photos = [...view.container.querySelectorAll(".chat-header-home img")];
   expect(photos).toEqual([]);
-  expect(view.container.querySelector(".app-tab-stevie img")?.getAttribute("src")).toBe(
+  expect(view.container.querySelector(".app-tab-steve img")?.getAttribute("src")).toBe(
     "/mascot/pfp-lavender-profile.webp",
   );
 });
