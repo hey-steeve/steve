@@ -45,7 +45,7 @@ it("starts the indicator on the previous tab, then slides to the current one", a
   expect(second.querySelector('.app-tab[aria-current="page"]')?.getAttribute("href")).toBe("/agenda");
 });
 
-it("hides the indicator on pages outside the tabs and links the button to Stevie", async () => {
+it("hides the indicator on pages outside the tabs and links the button to Steve", async () => {
   const view = await mount("/directory");
   await nextFrame();
   expect(view.querySelector(".app-tab-indicator")?.hasAttribute("data-hidden")).toBe(true);
@@ -53,7 +53,7 @@ it("hides the indicator on pages outside the tabs and links the button to Stevie
   expect(view.querySelector(".app-tab-fab")?.getAttribute("href")).toBe("/chat");
 });
 
-it("opens the Stevie menu from the round button on the home", async () => {
+it("opens the Steve menu from the round button on the home", async () => {
   const calls: string[] = [];
   const container = document.createElement("div");
   document.body.appendChild(container);
@@ -63,20 +63,20 @@ it("opens the Stevie menu from the round button on the home", async () => {
     root.render(
       createElement(AppTabBar, {
         current: "/chat",
-        stevie: { onWrite: () => calls.push("write"), onCall: () => calls.push("call"), disclaimer: "Démo" },
+        steve: { onWrite: () => calls.push("write"), onCall: () => calls.push("call"), disclaimer: "Démo" },
       }),
     );
   });
-  const stevie = container.querySelector(".app-tab-stevie");
-  if (!(stevie instanceof HTMLButtonElement)) throw new Error("missing Stevie button");
-  expect(stevie.querySelector("img")?.getAttribute("src")).toBe("/mascot/pfp-lavender-profile.webp");
-  await act(async () => stevie.click());
-  expect(stevie.getAttribute("aria-expanded")).toBe("true");
+  const steve = container.querySelector(".app-tab-steve");
+  if (!(steve instanceof HTMLButtonElement)) throw new Error("missing Steve button");
+  expect(steve.querySelector("img")?.getAttribute("src")).toBe("/mascot/pfp-lavender-profile.webp");
+  await act(async () => steve.click());
+  expect(steve.getAttribute("aria-expanded")).toBe("true");
   const call = container.querySelector(".chat-call-cta");
   if (!(call instanceof HTMLButtonElement)) throw new Error("missing call item");
   await act(async () => call.click());
   expect(calls).toEqual(["call"]);
-  expect(container.querySelector("#app-stevie-menu")).toBeNull();
+  expect(container.querySelector("#app-steve-menu")).toBeNull();
 });
 
 function indicator(container: HTMLElement): string {

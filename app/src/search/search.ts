@@ -29,9 +29,9 @@ const pages: readonly SearchEntry[] = [
   { kind: "page", title: "Mon profil", detail: "Identité, préférences", href: "/profile", keywords: "compte" },
   { kind: "page", title: "Vault", detail: "Tes documents, protégés par Face ID", href: "/vault", keywords: "documents ordonnance compte rendu" },
   { kind: "page", title: "Annuaire", detail: "Trouver un praticien", href: "/directory", keywords: "médecin docteur" },
-  { kind: "page", title: "Rendez-vous", detail: "Stevie appelle le cabinet", href: "/booking", keywords: "rdv prendre" },
+  { kind: "page", title: "Rendez-vous", detail: "Steve appelle le cabinet", href: "/booking", keywords: "rdv prendre" },
   { kind: "page", title: "Rappels", detail: "SMS et appels", href: "/reminders", keywords: "médicament" },
-  { kind: "page", title: "Messagerie", detail: "Ton adresse Stevie", href: "/inbox", keywords: "email mail" },
+  { kind: "page", title: "Messagerie", detail: "Ton adresse Steve", href: "/inbox", keywords: "email mail" },
 ];
 
 // Titles only: document content stays behind the Vault lock.
