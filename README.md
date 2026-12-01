@@ -14,7 +14,7 @@ Built for [Alan x Qovery x AWS: AI Health Hack 2](https://luma.com/o1eopuwy), Pa
 
 ## Run the app locally
 
-Use Node 24, per `.nvmrc`.
+Use Node 24, as pinned in `.nvmrc`.
 
 Install pnpm 10.33.0. `package.json` sets `packageManager` to `pnpm@10.33.0`.
 
