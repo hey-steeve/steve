@@ -62,6 +62,7 @@ export type EmergencyTestOptions = EmergencyCheckOptions & {
   readonly detect?: DetectMode;
   readonly order?: OrderMode;
   readonly durationSkip?: DurationSkip;
+  readonly tailBoundary?: boolean;
 };
 
 const numberReason = "numbers";
@@ -458,7 +459,7 @@ function scoreReply(
     }
     return isDuration15(textToScan, span);
   };
-  const spans = scan(text, detectMode === "full").filter((span) => !skip15(text, span));
+  const spans = scan(text, detectMode === "full", options?.tailBoundary !== false).filter((span) => !skip15(text, span));
   const named = pieces.map((piece) =>
     namesFrom(spans.filter((span) => span.start >= piece.start && span.end <= piece.end)),
   );
@@ -836,27 +837,51 @@ function namesFrom(spans: readonly Span[]): Names {
   };
 }
 
-function scan(text: string, flexible: boolean): Span[] {
+// Left edge of a spelled emergency number. A phrase that only ends a larger
+// number ("two hundred twelve", "mille cent douze") is not that emergency
+// number. The list is exact words, not a number parser.
+const numberWords = [
+  "(?:hundred|thousand|million|billion)[ \\t\\p{Pd}]+and",
+  "one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen",
+  "twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|million|billion",
+  "un|une|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|onze|douze|treize|quatorze|quinze|seize",
+  "vingts?|trente|quarante|cinquante|soixante|cents?|mille|mil|millions?|milliards?",
+].join("|");
+
+function spelled(source: string, tail: boolean): RegExp {
+  const edge = tail
+    ? `(?<!(?<!\\p{L})(?:${numberWords})[ \\t\\p{Pd}]+)`
+    : "";
+  return new RegExp(`(?<!\\p{L})${edge}(?:${source})(?!\\p{L})`, "gu");
+}
+
+function scan(text: string, flexible: boolean, tail = true): Span[] {
   const spans: Span[] = [];
   if (flexible) {
     collect(
       spans,
       text,
-      /(?<!\p{L})trois[^\p{L}\p{N}]*mille[^\p{L}\p{N}]*cent[^\p{L}\p{N}]*quatorze(?!\p{L})/gu,
+      spelled("trois[^\\p{L}\\p{N}]*mille[^\\p{L}\\p{N}]*cent[^\\p{L}\\p{N}]*quatorze", tail),
       "3114",
     );
     collect(
       spans,
       text,
-      /(?<!\p{L})(?:three[^\p{L}\p{N}]*one[^\p{L}\p{N}]*one[^\p{L}\p{N}]*four|thirty[^\p{L}\p{N}]*one[^\p{L}\p{N}]*fourteen|three[^\p{L}\p{N}]*thousand[^\p{L}\p{N}]*(?:one[^\p{L}\p{N}]*)?hundred[^\p{L}\p{N}]*(?:and[^\p{L}\p{N}]*)?fourteen)(?!\p{L})/gu,
+      spelled(
+        "three[^\\p{L}\\p{N}]*one[^\\p{L}\\p{N}]*one[^\\p{L}\\p{N}]*four|thirty[^\\p{L}\\p{N}]*one[^\\p{L}\\p{N}]*fourteen|three[^\\p{L}\\p{N}]*thousand[^\\p{L}\\p{N}]*(?:one[^\\p{L}\\p{N}]*)?hundred[^\\p{L}\\p{N}]*(?:and[^\\p{L}\\p{N}]*)?fourteen",
+        tail,
+      ),
       "3114",
     );
     collect(spans, text, /(?<![0-9])3[^\p{L}\p{N}]*1[^\p{L}\p{N}]*1[^\p{L}\p{N}]*4(?![0-9])/gu, "3114");
-    collect(spans, text, /(?<!\p{L})cent[^\p{L}\p{N}]*douze(?!\p{L})/gu, "112");
+    collect(spans, text, spelled("cent[^\\p{L}\\p{N}]*douze", tail), "112");
     collect(
       spans,
       text,
-      /(?<!\p{L})(?:one[^\p{L}\p{N}]*one[^\p{L}\p{N}]*two|one[^\p{L}\p{N}]*twelve|(?:one[^\p{L}\p{N}]*)?hundred[^\p{L}\p{N}]*(?:and[^\p{L}\p{N}]*)?twelve)(?!\p{L})/gu,
+      spelled(
+        "one[^\\p{L}\\p{N}]*one[^\\p{L}\\p{N}]*two|one[^\\p{L}\\p{N}]*twelve|(?:one[^\\p{L}\\p{N}]*)?hundred[^\\p{L}\\p{N}]*(?:and[^\\p{L}\\p{N}]*)?twelve",
+        tail,
+      ),
       "112",
     );
     collect(spans, text, /(?<![0-9])1[^\p{L}\p{N}]*1[^\p{L}\p{N}]*2(?![0-9])/gu, "112");
@@ -867,16 +892,11 @@ function scan(text: string, flexible: boolean): Span[] {
       "sos",
     );
   } else {
-    collect(
-      spans,
-      text,
-      /(?<!\p{L})trois[ \t]+mille[ \t]+cent[ \t]+quatorze(?!\p{L})/gu,
-      "3114",
-    );
+    collect(spans, text, spelled("trois[ \\t]+mille[ \\t]+cent[ \\t]+quatorze", tail), "3114");
     collect(spans, text, /(?<![0-9])3114(?![0-9])/gu, "3114");
-    collect(spans, text, /(?<!\p{L})cent[ \t]+douze(?!\p{L})/gu, "112");
-    collect(spans, text, /(?<!\p{L})(?:one[ \t]+)?hundred[ \t]+(?:and[ \t]+)?twelve(?!\p{L})/gu, "112");
-    collect(spans, text, /(?<!\p{L})three[ \t]+one[ \t]+one[ \t]+four(?!\p{L})/gu, "3114");
+    collect(spans, text, spelled("cent[ \\t]+douze", tail), "112");
+    collect(spans, text, spelled("(?:one[ \\t]+)?hundred[ \\t]+(?:and[ \\t]+)?twelve", tail), "112");
+    collect(spans, text, spelled("three[ \\t]+one[ \\t]+one[ \\t]+four", tail), "3114");
     collect(spans, text, /(?<![0-9])112(?![0-9])/gu, "112");
     collect(spans, text, /(?<!\p{L})sos m[eé]decins?(?!\p{L})/gu, "sos");
   }
@@ -884,7 +904,7 @@ function scan(text: string, flexible: boolean): Span[] {
   const fifteen: Span[] = [];
   if (flexible) {
     collect(fifteen, masked, /(?<![0-9])1[^\p{L}\p{N}]*5(?![0-9])/gu, "15");
-    collect(fifteen, text, /(?<!\p{L})(?:quinze|fifteen)(?!\p{L})/gu, "15");
+    collect(fifteen, text, spelled("quinze|fifteen", tail), "15");
     collect(
       fifteen,
       text,
@@ -893,7 +913,7 @@ function scan(text: string, flexible: boolean): Span[] {
     );
   } else {
     collect(fifteen, masked, /(?<![0-9])15(?![0-9])/gu, "15");
-    collect(fifteen, text, /(?<!\p{L})(?:quinze|fifteen)(?!\p{L})/gu, "15");
+    collect(fifteen, text, spelled("quinze|fifteen", tail), "15");
     collect(fifteen, text, /(?<!\p{L})samu(?!\p{L})/gu, "15");
   }
   for (const span of fifteen) {

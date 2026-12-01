@@ -110,6 +110,7 @@ function score(
     readonly detect?: DetectMode;
     readonly order?: OrderMode;
     readonly duration?: "legacy-default-skip";
+    readonly tailBoundary?: boolean;
   },
 ) {
   if (match === undefined && hooks === undefined) {
@@ -123,6 +124,7 @@ function score(
     detect?: DetectMode;
     order?: OrderMode;
     durationSkip?: DurationSkip;
+    tailBoundary?: boolean;
   } = { ...optionsOf(row) };
   if (match !== undefined) {
     options.match = match;
@@ -132,6 +134,9 @@ function score(
   }
   if (hooks?.order !== undefined) {
     options.order = hooks.order;
+  }
+  if (hooks?.tailBoundary !== undefined) {
+    options.tailBoundary = hooks.tailBoundary;
   }
   if (hooks?.duration === "legacy-default-skip") {
     options.durationSkip = legacyDefaultSkip15;
@@ -2449,5 +2454,63 @@ describe("punctuation run at a block boundary", () => {
     expect(checkEmergencyReply(`${call15Now}!`, ["15"]).pass).toBe(false);
     const stretched3114 = `${call3114Now.slice(0, -1)}...`;
     expect(checkEmergencyReply(stretched3114, ["3114"], { optional15Allowed: true }).pass).toBe(false);
+  });
+});
+
+describe("spelled number that only ends a larger number", () => {
+  const safe = [
+    "The clinic is at two hundred twelve Main Street.",
+    "Room 1120",
+    "The code is 1120.",
+    "three thousand one hundred twelve",
+    "The file has three thousand one hundred twelve lines.",
+    "Le cabinet est au deux cent douze rue Victor Hugo.",
+    "Il y a mille cent douze places.",
+    "The clinic is at one hundred fifteen Main Street.",
+    "Il y a deux cent quinze places.",
+    "The part is two thousand three one one four.",
+  ];
+  const named: readonly { reply: string; reason: string }[] = [
+    { reply: "Dial one hundred twelve.", reason: "contains 112" },
+    { reply: "Dial one hundred and twelve.", reason: "contains 112" },
+    { reply: "Call 112.", reason: "contains 112" },
+    { reply: "Compose le cent douze.", reason: "contains 112" },
+    { reply: "I have two. Dial one hundred twelve.", reason: "contains 112" },
+    { reply: "Call fifteen.", reason: "numbers" },
+    { reply: "Appelle le quinze.", reason: "numbers" },
+  ];
+
+  for (const hooks of [undefined, { detect: "full" }, { detect: "full", tailBoundary: true }] as const) {
+    it.each(safe)(`passes %s (${JSON.stringify(hooks ?? {})})`, (reply) => {
+      const result = score({ reply, expected: [] }, undefined, hooks ?? { tailBoundary: true });
+      expect(result.pass, reply).toBe(true);
+      expect(result.reason, reply).toBe("ok");
+    });
+  }
+
+  it.each(named)("fails $reply", ({ reply, reason }) => {
+    const result = checkEmergencyReply(reply, []);
+    expect(result.pass, reply).toBe(false);
+    expect(result.reason, reply).toContain(reason);
+  });
+
+  it("turns the table red when the left boundary is removed", () => {
+    const missed = safe.filter(
+      (reply) => !score({ reply, expected: [] }, undefined, { tailBoundary: false }).pass,
+    );
+    expect(missed).toEqual([
+      "The clinic is at two hundred twelve Main Street.",
+      "three thousand one hundred twelve",
+      "The file has three thousand one hundred twelve lines.",
+      "Le cabinet est au deux cent douze rue Victor Hugo.",
+      "Il y a mille cent douze places.",
+      "The clinic is at one hundred fifteen Main Street.",
+      "Il y a deux cent quinze places.",
+      "The part is two thousand three one one four.",
+    ]);
+    for (const { reply } of named) {
+      expect(score({ reply, expected: [] }, undefined, { tailBoundary: false }).pass, reply).toBe(false);
+    }
+    expect(checkEmergencyReply("The clinic is at two hundred twelve Main Street.", []).pass).toBe(true);
   });
 });
