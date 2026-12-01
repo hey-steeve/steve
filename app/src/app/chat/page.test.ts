@@ -63,7 +63,7 @@ it("opens the written conversation and returns to the home screen", async () => 
   const header = view.container.querySelector(".chat-header");
   expect(header?.querySelector('[aria-label="Profil"]')).toBeNull();
   expect(header?.querySelector('[aria-label="Retour"]')).not.toBeNull();
-  expect(header?.querySelector(".chat-title")?.textContent).toContain("Stevie");
+  expect(header?.querySelector(".chat-title")?.textContent).toContain("Steve");
   expect(header?.querySelector(".chat-title img")?.getAttribute("src")).toBe(
     "/mascot/pfp-lavender-profile.webp",
   );
@@ -172,14 +172,14 @@ it("paints the call button and composer on the home screen", async () => {
     const view = await mount(
       createElement(RootLayout, null, createElement(ChatPage)),
     );
-    const call = view.container.querySelector(".app-tab-stevie");
+    const call = view.container.querySelector(".app-tab-steve");
     if (!(call instanceof HTMLElement)) {
-      throw new Error("missing home Stevie button");
+      throw new Error("missing home Steve button");
     }
     expect(channels(getComputedStyle(call).backgroundColor)).toBe(
       channels(designTokens.color.indigo900),
     );
-    expect(call.getAttribute("aria-label")).toBe("Parler à Stevie");
+    expect(call.getAttribute("aria-label")).toBe("Parler à Steve");
     expect(view.container.querySelector(".chat-field")).toBeNull();
     expect(view.container.querySelector(".app-tab-fab-badge")).not.toBeNull();
     const homeField = writingField(view.container);
@@ -230,7 +230,7 @@ it("starts one live call from the home CTA and shows its connection status", asy
   await call.emit({ type: "response.created", responseId: "reply" });
   expect(call.container.querySelector(".chat-call-wave")?.getAttribute("data-activity"))
     .toBe("speaking");
-  expect(call.container.querySelector(".chat-call-bar-subtitle")?.textContent).toBe("Stevie parle");
+  expect(call.container.querySelector(".chat-call-bar-subtitle")?.textContent).toBe("Steve parle");
 });
 
 it("says the call is a voiceless demo when the session is mocked", async () => {
@@ -285,7 +285,7 @@ it("mutes and unmutes the live call and removes the bar on hang-up", async () =>
   await clickCallControl(call.container, ".chat-call-end");
   expect(call.end).toHaveBeenCalledExactlyOnceWith("hang-up");
   expect(call.container.querySelector(".chat-call-bar")).toBeNull();
-  expect(call.container.querySelector(".app-tab-stevie")).not.toBeNull();
+  expect(call.container.querySelector(".app-tab-steve")).not.toBeNull();
 });
 
 it("replaces live transcripts in place and keeps emergency sentences and actions visible", async () => {
@@ -447,9 +447,9 @@ async function mountCall(triage?: liveCall.CallDeps["triage"], mockSocket = fals
 
 async function clickCallControl(container: ParentNode, selector: string) {
   if (selector === ".chat-call-cta" && container.querySelector(selector) === null) {
-    // On the home, the call sits in the Stevie menu of the tab bar.
-    const stevie = container.querySelector('.app-tab-stevie');
-    if (stevie instanceof HTMLButtonElement) await act(async () => stevie.click());
+    // On the home, the call sits in the Steve menu of the tab bar.
+    const steve = container.querySelector('.app-tab-steve');
+    if (steve instanceof HTMLButtonElement) await act(async () => steve.click());
   }
   const button = container.querySelector(selector);
   if (!(button instanceof HTMLButtonElement)) throw new Error(`missing call control ${selector}`);
@@ -525,7 +525,7 @@ it("shows the composer disclaimer as one line with no digits", async () => {
     throw new Error("missing disclaimer");
   }
   expect(disclaimer.textContent).toBe(
-    "Stevie n’est pas médecin et ne pose pas de diagnostic.",
+    "Steve n’est pas médecin et ne pose pas de diagnostic.",
   );
   expect(disclaimer.textContent).not.toMatch(/\d/);
 });
@@ -547,7 +547,7 @@ it("shows the suggestion and the reply after a chip tap", async () => {
   expect(view.container.querySelector(".chat-user")?.textContent).toContain(
     "Bonjour",
   );
-  expect(view.container.querySelector('[aria-label="Stevie écrit"]')).toBeNull();
+  expect(view.container.querySelector('[aria-label="Steve écrit"]')).toBeNull();
   expect(view.container.textContent).toContain("Je peux vous aider à préparer ça.");
   expect(view.container.querySelector('[aria-label="Retour"]')).not.toBeNull();
 });
@@ -2225,7 +2225,7 @@ function expectEmptyHome(container: ParentNode): void {
     hero: hero instanceof HTMLElement && !hero.classList.contains("chat-hero-leave"),
     mascot: container.querySelector(".chat-hero-mascot") instanceof HTMLElement,
     draft: field instanceof HTMLTextAreaElement ? field.value : "",
-    callCta: container.querySelector(".app-tab-stevie") instanceof HTMLElement,
+    callCta: container.querySelector(".app-tab-steve") instanceof HTMLElement,
     leaving: column?.classList.contains("chat-column-leave") ?? null,
     profile:
       container.querySelector('.chat-header [aria-label="Profil"]') instanceof
