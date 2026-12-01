@@ -12,7 +12,7 @@ export { appTabs, tabIndexFor };
 // start its indicator on the tab the user just left and slide to the new one.
 let lastTab: number | null = null;
 
-export type StevieActions = {
+export type SteveActions = {
   readonly onWrite: () => void;
   readonly onCall: () => void;
   readonly disclaimer: string;
@@ -21,7 +21,7 @@ export type StevieActions = {
 export function AppTabBar(props: {
   readonly current: string;
   readonly floating?: boolean;
-  readonly stevie?: StevieActions;
+  readonly steve?: SteveActions;
 }) {
   const target = tabIndexFor(props.current);
   const [shown, setShown] = useState<number | null>(() => lastTab ?? target);
@@ -39,7 +39,7 @@ export function AppTabBar(props: {
   const indicator = shown ?? target ?? 0;
   return (
     <div className={props.floating === true ? "app-tabbar app-tabbar-floating" : "app-tabbar"}>
-      <nav className="app-tabs" aria-label="Espaces Stevie">
+      <nav className="app-tabs" aria-label="Espaces Steve">
         <span
           className="app-tab-indicator"
           data-hidden={shown === null ? "" : undefined}
@@ -59,12 +59,12 @@ export function AppTabBar(props: {
           </Link>
         ))}
       </nav>
-      {props.stevie === undefined ? (
-        <Link className="app-tab-fab" href="/chat" aria-label="Parler à Stevie" title="Parler à Stevie">
-          <StevieFace />
+      {props.steve === undefined ? (
+        <Link className="app-tab-fab" href="/chat" aria-label="Parler à Steve" title="Parler à Steve">
+          <SteveFace />
         </Link>
       ) : (
-        <StevieLauncher {...props.stevie} />
+        <SteveLauncher {...props.steve} />
       )}
     </div>
   );
@@ -106,13 +106,13 @@ const tabIcons = [
   </Svg>,
 ];
 
-function StevieFace() {
+function SteveFace() {
   return <img className="app-tab-fab-face" src={headerAvatarSrc} alt="" width={56} height={56} />;
 }
 
-// The round button at the end of the tab bar is Stevie. On the home it opens
+// The round button at the end of the tab bar is Steve. On the home it opens
 // a small menu to write or call; elsewhere it links back to the home.
-function StevieLauncher(props: StevieActions) {
+function SteveLauncher(props: SteveActions) {
   const [open, setOpen] = useState(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -140,15 +140,15 @@ function StevieLauncher(props: StevieActions) {
       <button
         ref={buttonRef}
         type="button"
-        className="app-tab-fab app-tab-stevie"
-        aria-label="Parler à Stevie"
-        title="Parler à Stevie"
+        className="app-tab-fab app-tab-steve"
+        aria-label="Parler à Steve"
+        title="Parler à Steve"
         aria-haspopup="dialog"
         aria-expanded={open}
-        aria-controls="app-stevie-menu"
+        aria-controls="app-steve-menu"
         onClick={() => setOpen((current) => !current)}
       >
-        <StevieFace />
+        <SteveFace />
         <span className="app-tab-fab-badge" aria-hidden="true">
           <ChatIcon size={13} />
         </span>
@@ -157,18 +157,18 @@ function StevieLauncher(props: StevieActions) {
         <>
           <button
             type="button"
-            className="app-stevie-backdrop"
+            className="app-steve-backdrop"
             aria-label="Fermer"
             tabIndex={-1}
             onClick={() => setOpen(false)}
           />
-          <div ref={menuRef} id="app-stevie-menu" className="app-stevie-menu" role="dialog" aria-label="Parler à Stevie">
+          <div ref={menuRef} id="app-steve-menu" className="app-steve-menu" role="dialog" aria-label="Parler à Steve">
             <button type="button" className="chat-home-steve-item" onClick={() => run(props.onWrite)}>
               <span className="chat-home-steve-icon chat-home-steve-write" aria-hidden="true">
                 <ChatIcon size={20} />
               </span>
               <span>
-                <strong>Écrire à Stevie</strong>
+                <strong>Écrire à Steve</strong>
                 <span>Pose ta question par message</span>
               </span>
             </button>
@@ -177,7 +177,7 @@ function StevieLauncher(props: StevieActions) {
                 <PhoneIcon size={20} />
               </span>
               <span>
-                <strong>Appeler Stevie</strong>
+                <strong>Appeler Steve</strong>
                 <span>Il répond tout de suite</span>
               </span>
             </button>

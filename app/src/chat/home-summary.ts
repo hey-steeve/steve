@@ -114,5 +114,5 @@ export const homeAccountLinks = [
   { href: "/profile", label: "Mon profil", detail: "Identité, antécédents, préférences" },
   { href: "/vault", label: "Vault", detail: "Tes documents, protégés par Face ID" },
   { href: "/reminders", label: "Mes rappels", detail: "SMS et appels" },
-  { href: "/inbox", label: "Messagerie", detail: "Ton adresse Stevie" },
+  { href: "/inbox", label: "Messagerie", detail: "Ton adresse Steve" },
 ] as const;
