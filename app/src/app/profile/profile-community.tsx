@@ -66,10 +66,10 @@ export function ProfileInvite() {
   const invited = referral.invited + state.invited;
 
   async function share() {
-    const text = `I look after my health with Stevie. Join me with code ${referral.code}: we each get ${referral.berries} Berries after your first challenge.`;
+    const text = `I look after my health with Steve. Join me with code ${referral.code}: we each get ${referral.berries} Berries after your first challenge.`;
     try {
       if (typeof navigator.share === "function") {
-        await navigator.share({ title: "Stevie", text });
+        await navigator.share({ title: "Steve", text });
       } else {
         await navigator.clipboard.writeText(text);
       }

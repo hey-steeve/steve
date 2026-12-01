@@ -70,7 +70,7 @@ Use only synthetic data. Never put real health data in the repo.
 
 Use one feature per branch. Change `shared/` on its own branch. The cross-boundary check flags a pull request that changes both `app/` and `shared/`. The `main-protection` ruleset requires the `app-shared-boundary` check. That check blocks the merge. Add the `cross-boundary` label when that mix is intentional.
 
-Write docs, pull request text, and code comments in English. Write user-facing strings in the app in English. Stevie's chat and voice replies, and the safety copy they depend on, are still French until they move over in their own pull request.
+Write docs, pull request text, and code comments in English. Write user-facing strings in the app in English. Steve's chat and voice replies, and the safety copy they depend on, are still French until they move over in their own pull request.
 
 ## Git rules
 
@@ -82,11 +82,12 @@ From your branch, run `git fetch origin` and then `git merge origin/main`. Keep 
 
 Roman is the reviewer and merge agent. Spidey's coding agent never merges.
 
-Roman merges alone with `gh pr merge --admin --match-head-commit` once every condition below is met on the exact head commit.
+Roman merges alone with `gh pr merge --squash --match-head-commit <sha>` once every condition below is met on the exact head commit. He adds `--admin` only when branch protection refuses that merge and both checks are green.
 
 - Roman finds no Blocking item on that head commit.
 - The `verify` check is green on that commit.
 - The `app-shared-boundary` check is green on that commit.
+- The pull request is not front/UI. Spidey gives his OK on a front/UI pull request, as defined in [Front/UI pull requests](#frontui-pull-requests).
 - If the pull request changes safety copy (emergency wording, including `app/src/app/api/chat/emergency-templates.ts` and `app/src/app/api/chat/system-prompt.ts`), Spidey gives an explicit approval before merge.
 
 Require a screenshot only when the change touches the UI. Otherwise, paste test output or command output that shows pass or fail.
@@ -94,3 +95,74 @@ Require a screenshot only when the change touches the UI. Otherwise, paste test 
 ## Stack
 
 The skeleton uses TypeScript, pnpm, ESLint, and Vitest. The user app in `app/` uses Next.js. Node with Fastify, Zod, Postgres with Prisma, Twilio, and Langfuse are chosen and are not installed yet.
+
+## Review guidelines
+
+These rules apply to every automated review of a pull request: Codex code review on GitHub, and Roman, Spidey's review agent.
+
+### Scope
+
+- Review the diff of the pull request on its head commit.
+- Do not run tests or builds for the review. CI is the proof: the `verify` and `app-shared-boundary` checks on the head commit.
+- Go deep on `shared/`, triage, the system prompt, emergency wording, vault, inbox, `.github/`, and this file. Stay light on UI, CSS, assets, and docs when CI is green.
+
+### What is Blocking (P0 or P1)
+
+Flag only these:
+
+- A real bug.
+- A security issue.
+- Data loss or data corruption.
+- Broken safety copy. See [Safety copy](#safety-copy).
+- A red CI check on the head commit.
+
+### What is never Blocking
+
+Do not flag these:
+
+- The pull request title, the body, the template sections, or the format of Proof.
+- Style, nits, taste, or follow-ups.
+- Issues that the pull request did not introduce.
+- A latent gap that no current input triggers.
+
+### Citations and fixes
+
+- Cite `file:line` in a file that the pull request changes, on the head commit. Never cite a template or an unrelated file.
+- Give a concrete fix for each Blocking item.
+- Add a test only when it is a runnable check of a code fix: the test case that fails before the fix and passes after it.
+
+### Safety copy
+
+Safety copy is emergency wording, including `app/src/app/api/chat/emergency-templates.ts` and `app/src/app/api/chat/system-prompt.ts`.
+
+- Flag every change to it, and state that it needs Spidey's explicit approval.
+- Check it against `docs/safety-rules.md` and the opening of this file: 15 and 3114 only, no route to 112 or SOS Médecins, no 15 by default on doubt, no diagnosis.
+
+### Front/UI pull requests
+
+A front/UI pull request touches `*.tsx`, `*.css`, `app/src/app/`, or images under `docs/assets/` or `shared/assets/`.
+
+- It needs Spidey's OK on the pull request before merge.
+- Review its logic, not its look.
+
+### Known bug classes
+
+These classes came back in earlier reviews. Flag a new instance as P1.
+
+- Emergency numbers: the classifier, the response data, and the spoken opening disagree on the calls or their order. A decision field is lost in mapping. A reply rewrite creates a forbidden number or deletes advice.
+- Number and wording detectors: split, joined, Unicode, or negated spellings escape. Ordinary words, durations, decimals, or list markers read as emergency numbers. Curly and straight apostrophes give different results.
+- Jev failures: a timeout, an HTTP error, a malformed body, or a late body rejection rejects the turn or forbids emergency numbers, instead of returning need-info.
+- Triage context: assistant text enters the patient history. A character budget drops the most recent turns.
+- Evals and the safety registry: a check passes on number presence, on a fallback-only reply, or with its guard removed. A test bypasses the production function. A registry row claims coverage that its verifier does not score.
+- Voice live call: a missing or stale item id acts as a wildcard. Audio plays after close or flush, or ahead of a queued emergency. A forced emergency response deadlocks the queue. The mic stays open after an error. A realtime token reaches logs or call state, or a client module imports a server-only helper.
+- Unbounded state: an in-memory log, a map, or an inbound frame has no size cap.
+
+### Close the loop
+
+When a finding belongs to a class that can recur, name the deterministic guard that blocks the whole class: a lint rule, a type, or a test table. A latent gap that no current input triggers is not a finding.
+
+### Output
+
+- Keep the review short: Blocking items only, one line each.
+- When there is no Blocking item, say so in one line.
+- No praise and no recap of the diff.

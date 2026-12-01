@@ -56,7 +56,7 @@ it("lists partner challenges and the team finder", async () => {
   expect(view.querySelectorAll(".challenges-join")).toHaveLength(4);
 });
 
-it("joins a challenge with a friend through Stevie and multiplies the reward", async () => {
+it("joins a challenge with a friend through Steve and multiplies the reward", async () => {
   const view = await mount();
   await openSection(view, "Discover");
   const first = view.querySelector(".challenges-join");
@@ -85,7 +85,7 @@ it("joins a challenge with a friend through Stevie and multiplies the reward", a
   expect(view.querySelectorAll(".challenges-join")).toHaveLength(3);
 });
 
-it("lets Stevie find a team when you have none", async () => {
+it("lets Steve find a team when you have none", async () => {
   const view = await mount();
   await openSection(view, "Discover");
   await act(async () => {

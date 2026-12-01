@@ -62,7 +62,7 @@ export function SearchBar(props: { readonly tone?: "glass" | "light" }) {
               className="app-search"
               role="dialog"
               aria-modal="true"
-              aria-label="Search Stevie"
+              aria-label="Search Steve"
             >
               <div className="app-search-head">
                 <label className="app-search-field">
@@ -72,7 +72,7 @@ export function SearchBar(props: { readonly tone?: "glass" | "light" }) {
                     type="search"
                     value={query}
                     placeholder="Challenges, practitioners, documents…"
-                    aria-label="Search Stevie"
+                    aria-label="Search Steve"
                     onChange={(event) => setQuery(event.target.value)}
                   />
                 </label>

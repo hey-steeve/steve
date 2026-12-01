@@ -45,7 +45,7 @@ it("starts the indicator on the previous tab, then slides to the current one", a
   expect(second.querySelector('.app-tab[aria-current="page"]')?.getAttribute("href")).toBe("/agenda");
 });
 
-it("hides the indicator on pages outside the tabs and links the button to Stevie", async () => {
+it("hides the indicator on pages outside the tabs and links the button to Steve", async () => {
   const view = await mount("/directory");
   await nextFrame();
   expect(view.querySelector(".app-tab-indicator")?.hasAttribute("data-hidden")).toBe(true);
@@ -63,14 +63,14 @@ it("opens the chat bar straight from the round button on the home", async () => 
     root.render(
       createElement(AppTabBar, {
         current: "/chat",
-        stevie: { onWrite: () => calls.push("write") },
+        steve: { onWrite: () => calls.push("write") },
       }),
     );
   });
-  const stevie = container.querySelector(".app-tab-stevie");
-  if (!(stevie instanceof HTMLButtonElement)) throw new Error("missing Stevie button");
-  expect(stevie.querySelector("img")?.getAttribute("src")).toBe("/mascot/pfp-lavender-profile.webp");
-  await act(async () => stevie.click());
+  const steve = container.querySelector(".app-tab-steve");
+  if (!(steve instanceof HTMLButtonElement)) throw new Error("missing Steve button");
+  expect(steve.querySelector("img")?.getAttribute("src")).toBe("/mascot/pfp-lavender-profile.webp");
+  await act(async () => steve.click());
   expect(calls).toEqual(["write"]);
   expect(container.querySelector("[role='dialog']")).toBeNull();
 });

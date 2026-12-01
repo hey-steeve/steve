@@ -150,7 +150,7 @@ it("shows a typing indicator for a plain reply and attaches no trace", async () 
     sendButton(container).click();
   });
 
-  const typing = container.querySelector('[aria-label="Stevie is typing"]');
+  const typing = container.querySelector('[aria-label="Steve is typing"]');
   expect(typing?.getAttribute("aria-live")).toBe("polite");
   expect(typing?.querySelectorAll(".chat-dot")).toHaveLength(3);
   expect(container.querySelector(".chat-trace")).toBeNull();
@@ -165,7 +165,7 @@ it("shows a typing indicator for a plain reply and attaches no trace", async () 
     finish(reply);
   });
 
-  expect(container.querySelector('[aria-label="Stevie is typing"]')).toBeNull();
+  expect(container.querySelector('[aria-label="Steve is typing"]')).toBeNull();
   expect(container.textContent).toContain("D'accord.");
   expect(container.querySelector(".chat-trace-summary")).toBeNull();
 });
@@ -190,7 +190,7 @@ it("traces a practitioner search live, then folds it above the result", async ()
   if (!(summary instanceof HTMLButtonElement)) {
     throw new Error("missing trace summary");
   }
-  expect(container.querySelector('[aria-label="Stevie is thinking"]')).toBeNull();
+  expect(container.querySelector('[aria-label="Steve is thinking"]')).toBeNull();
   expect(summary.getAttribute("aria-expanded")).toBe("false");
   expect(summary.textContent).toMatch(/^Thought for \d+ s · 4 steps$/);
   await act(async () => summary.click());
@@ -242,7 +242,7 @@ it("disables send while the chat request is in flight", async () => {
   });
 });
 
-it("keeps the composer off the home screen and focuses it from the Stevie button", async () => {
+it("keeps the composer off the home screen and focuses it from the Steve button", async () => {
   const container = await renderPage();
   expect(container.querySelector(".chat-field")).toBeNull();
   expect(container.querySelector(".chat-thread")).toBeNull();

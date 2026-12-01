@@ -4,7 +4,7 @@
 export const homeBlocks = [
   { id: "signal", label: "Your sleep" },
   { id: "appointment", label: "Next appointment" },
-  { id: "memory", label: "Stevie’s memory" },
+  { id: "memory", label: "Steve’s memory" },
   { id: "challenge", label: "Challenge" },
   { id: "space", label: "My health space" },
   { id: "upcoming", label: "Coming up" },

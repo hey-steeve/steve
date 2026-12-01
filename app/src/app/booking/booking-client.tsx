@@ -332,7 +332,7 @@ export default function BookingClient(props: {
         <section className="steve-card" aria-live="polite">
           <span className="steve-pill steve-pill-danger">No slot confirmed</span>
           <p className="steve-detail-secondary">
-            Stevie called up to 2 practices without getting a free slot. Nothing was added to your calendar.
+            Steve called up to 2 practices without getting a free slot. Nothing was added to your calendar.
           </p>
           <ul className="booking-attempt-list">
             {result.attempts.map((attempt, index) => (

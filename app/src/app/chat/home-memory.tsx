@@ -10,7 +10,7 @@ import "./home-memory.css";
 
 export type MemoryFact = { readonly kind: "family" | "care" | "habit" | "visit"; readonly label: string; readonly text: string };
 
-// What Stevie remembers, read back as declared. No interpretation: each fact
+// What Steve remembers, read back as declared. No interpretation: each fact
 // is a field of the patient memory, shown as it was given.
 export function memoryFacts(memory: PatientMemory): readonly MemoryFact[] {
   const facts: MemoryFact[] = [];
@@ -49,7 +49,7 @@ export function MemoryCard(props: { readonly variant?: "home" | "profile" }) {
         <span className="home-memory-intro">
           <span className="home-memory-eyebrow">
             <SparkIcon />
-            Stevie’s memory
+            Steve’s memory
           </span>
           <h2 id={`home-memory-title-${home ? "home" : "profile"}`}>I remember you</h2>
           <span>
@@ -69,13 +69,13 @@ export function MemoryCard(props: { readonly variant?: "home" | "profile" }) {
             <span>
               {hidden} more memories <PremiumTag />
             </span>
-            <strong>With Alan, Stevie keeps everything from one call to the next.</strong>
+            <strong>With Alan, Steve keeps everything from one call to the next.</strong>
           </li>
         ) : null}
       </ul>
       {home ? (
-        <Link className="home-memory-link" href="/profile#ton-stevie">
-          Customize my Stevie
+        <Link className="home-memory-link" href="/profile#ton-steve">
+          Customize my Steve
         </Link>
       ) : null}
     </section>
@@ -127,7 +127,7 @@ function readStyle(): AgentStyle {
   }
 }
 
-// The person shapes their own Stevie: how it speaks and when it may call.
+// The person shapes their own Steve: how it speaks and when it may call.
 export function AgentStyleCard() {
   const member = isMember(usePlan());
   const [style, setStyle] = useState<AgentStyle>(defaultStyle);
@@ -148,9 +148,9 @@ export function AgentStyleCard() {
 
   const keys: readonly StyleKey[] = ["address", "tone", "calls"];
   return (
-    <section id="ton-stevie" className="steve-card agent-style" aria-labelledby="agent-style-title">
+    <section id="ton-steve" className="steve-card agent-style" aria-labelledby="agent-style-title">
       <div className="agent-style-head">
-        <h2 id="agent-style-title" className="steve-card-title">Your Stevie</h2>
+        <h2 id="agent-style-title" className="steve-card-title">Your Steve</h2>
         <span className="steve-detail-secondary">It adapts to you</span>
       </div>
       {keys.map((key) => {

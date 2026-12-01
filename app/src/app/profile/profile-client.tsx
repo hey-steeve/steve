@@ -309,7 +309,7 @@ function MembershipCard(props: { readonly member: boolean }) {
         <AlanLogo size={40} />
         <span>
           <h2 id="profile-membership-title" className="steve-card-title">
-            {props.member ? "All of Stevie, with Alan" : "Upgrade to Stevie + Alan"}
+            {props.member ? "All of Steve, with Alan" : "Upgrade to Steve + Alan"}
           </h2>
           <span className="steve-detail-secondary">
             {props.member ? "Included in your Alan health insurance." : "These features unlock with Alan."}

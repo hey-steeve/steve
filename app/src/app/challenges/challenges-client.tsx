@@ -220,7 +220,7 @@ export default function ChallengesClient() {
               <TeamIcon />
               <h2 id="challenges-team-title" className="steve-card-title">No team?</h2>
             </div>
-            <p className="challenges-team-copy">Stevie finds people near you doing the same challenge.</p>
+            <p className="challenges-team-copy">Steve finds people near you doing the same challenge.</p>
             {open[0] === undefined ? null : (
               <button type="button" className="challenges-team-btn" onClick={() => setJoining(open[0] ?? null)}>
                 Find me a team
@@ -448,7 +448,7 @@ export function JoinSheet(props: {
         <header className="challenges-sheet-head">
           <img src={askAvatarSrc} alt="" width={38} height={38} />
           <span>
-            <strong id="challenges-sheet-title">Stevie</strong>
+            <strong id="challenges-sheet-title">Steve</strong>
             <span>{challenge.title}</span>
           </span>
           <button ref={closeRef} type="button" className="challenges-sheet-close" aria-label="Close" onClick={props.onClose}>

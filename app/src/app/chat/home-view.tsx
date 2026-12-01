@@ -20,7 +20,7 @@ import "./home-view.css";
 
 type TopPanel = "notifications" | "account";
 
-// Profile on the left, Berries and notifications on the right. Stevie lives
+// Profile on the left, Berries and notifications on the right. Steve lives
 // in the round button of the tab bar.
 export function HomeTopBar(props: { readonly firstName?: string | undefined }) {
   const [panel, setPanel] = useState<TopPanel | null>(null);
@@ -143,7 +143,7 @@ export function HomeTopBar(props: { readonly firstName?: string | undefined }) {
                 </span>
                 <span>
                   <strong>{name === "" ? "My account" : name}</strong>
-                  <span>Your Stevie space</span>
+                  <span>Your Steve space</span>
                 </span>
               </div>
               <ul>
@@ -290,7 +290,7 @@ export function HomeTiles() {
           <CalendarIcon />
         </span>
         <strong>Appointments</strong>
-        <span>Stevie calls the practice</span>
+        <span>Steve calls the practice</span>
         {member ? null : <PremiumTag />}
       </Link>
     </nav>

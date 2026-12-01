@@ -202,7 +202,7 @@ export default function InboxClient() {
         requestId: `send-demo-${requestCounter.current}`,
         practitionerEmail,
         subject: subject.trim(),
-        textBody: "Document sent from the Stevie inbox (demo data).",
+        textBody: "Document sent from the Steve inbox (demo data).",
         attachments: [
           {
             id: "att-out-1",
@@ -246,7 +246,7 @@ export default function InboxClient() {
     >
       <section className="steve-card" aria-labelledby="inbox-address-title">
         <h2 id="inbox-address-title" className="steve-card-title">
-          Your Stevie address
+          Your Steve address
         </h2>
         <div className="inbox-address-row">
           <MailIcon />
@@ -254,7 +254,7 @@ export default function InboxClient() {
           <button
             type="button"
             className="inbox-copy-btn"
-            aria-label="Copy the Stevie address"
+            aria-label="Copy the Steve address"
             onClick={() => {
               void handleCopyAddress();
             }}
@@ -399,7 +399,7 @@ export default function InboxClient() {
                 checked={authorized}
                 onChange={(event) => setAuthorized(event.target.checked)}
               />
-              <span>I allow Stevie to send this document to this practice.</span>
+              <span>I allow Steve to send this document to this practice.</span>
             </label>
             <button type="submit" className="steve-btn-primary" disabled={sending}>
               {sending ? "Sending…" : "Confirm sending"}

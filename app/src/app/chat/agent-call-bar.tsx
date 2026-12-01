@@ -38,17 +38,17 @@ export function AgentCallBar({
   }
 
   const active = call.phase === "active";
-  // Mock session: no voice backend. Say so instead of pretending Stevie listens.
+  // Mock session: no voice backend. Say so instead of pretending Steve listens.
   const demo = active && call.mock;
   const live = active && !call.mock;
-  const title = demo ? "Demo mode" : active ? "Stevie is on the line" : "Connecting…";
+  const title = demo ? "Demo mode" : active ? "Steve is on the line" : "Connecting…";
   const activityLabel = demo
     ? "Voice off"
     : call.activity === "speaking"
-      ? "Stevie is speaking"
-      : call.muted ? "Mic muted" : "Stevie is listening";
+      ? "Steve is speaking"
+      : call.muted ? "Mic muted" : "Steve is listening";
   return (
-    <div className="chat-call-bar" role="group" aria-label="Call with Stevie">
+    <div className="chat-call-bar" role="group" aria-label="Call with Steve">
       <img className="chat-call-bar-avatar" src="/demo/steve-call-avatar.webp" alt="" width={40} height={40} />
       <span className="chat-call-bar-copy" role="status">
         <span className="chat-call-bar-title">

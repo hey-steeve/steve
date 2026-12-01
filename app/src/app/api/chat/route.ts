@@ -175,7 +175,7 @@ async function completeWithOpenRouter(
       headers: {
         Authorization: `Bearer ${apiKey}`,
         "Content-Type": "application/json",
-        "X-Title": "Stevie",
+        "X-Title": "Steve",
       },
       body: JSON.stringify({
         model,

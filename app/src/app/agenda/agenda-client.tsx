@@ -186,7 +186,7 @@ export default function AgendaClient() {
     <FeatureShell
       current="/agenda"
       title="My calendar"
-      subtitle="Stevie keeps an eye on your appointments."
+      subtitle="Steve keeps an eye on your appointments."
       headerMascot={{ src: pageMascots.agenda, width: 300, height: 551 }}
     >
       <section className="steve-card" aria-label="Week calendar">
@@ -345,7 +345,7 @@ export default function AgendaClient() {
   );
 }
 
-// How Stevie follows up on the appointment. The phone call is a member
+// How Steve follows up on the appointment. The phone call is a member
 // feature; the SMS reminder stays free.
 function AgendaWatch() {
   const member = isMember(usePlan());
@@ -370,7 +370,7 @@ function AgendaWatch() {
         <li data-locked={member ? undefined : ""}>
           <span className="agenda-watch-dot agenda-watch-call" aria-hidden="true" />
           <span>
-            <strong>Stevie calls you 1 h before</strong>
+            <strong>Steve calls you 1 h before</strong>
             <span>With the address and what to bring</span>
           </span>
           {member ? <span className="agenda-watch-on">On</span> : <PremiumTag />}

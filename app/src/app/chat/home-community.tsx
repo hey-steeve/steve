@@ -11,7 +11,7 @@ import { Avatars, Eyebrow, TrophyIcon, WatchIcon } from "../challenges/community
 import "./home-community.css";
 
 export const sleepDiscussPrompt =
-  "Stevie noticed I’ve been sleeping worse for about ten days. Can we talk about it?";
+  "Steve noticed I’ve been sleeping worse for about ten days. Can we talk about it?";
 
 export function HomeSignalCard(props: { readonly onDiscuss: () => void }) {
   const [state, setState] = useState<"open" | "fine" | "hidden">("open");

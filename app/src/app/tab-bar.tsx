@@ -12,7 +12,7 @@ export { appTabs, tabIndexFor };
 // start its indicator on the tab the user just left and slide to the new one.
 let lastTab: number | null = null;
 
-export type StevieActions = {
+export type SteveActions = {
   readonly onWrite: () => void;
 };
 
@@ -21,7 +21,7 @@ export const writeHref = "/chat?ecrire=1";
 export function AppTabBar(props: {
   readonly current: string;
   readonly floating?: boolean;
-  readonly stevie?: StevieActions;
+  readonly steve?: SteveActions;
 }) {
   const target = tabIndexFor(props.current);
   const [shown, setShown] = useState<number | null>(() => lastTab ?? target);
@@ -39,7 +39,7 @@ export function AppTabBar(props: {
   const indicator = shown ?? target ?? 0;
   return (
     <div className={props.floating === true ? "app-tabbar app-tabbar-floating" : "app-tabbar"}>
-      <nav className="app-tabs" aria-label="Stevie spaces">
+      <nav className="app-tabs" aria-label="Steve spaces">
         <span
           className="app-tab-indicator"
           data-hidden={shown === null ? "" : undefined}
@@ -59,15 +59,15 @@ export function AppTabBar(props: {
           </Link>
         ))}
       </nav>
-      {props.stevie === undefined ? (
-        <Link className="app-tab-fab" href={writeHref} aria-label="Talk to Stevie" title="Talk to Stevie">
-          <StevieFace />
+      {props.steve === undefined ? (
+        <Link className="app-tab-fab" href={writeHref} aria-label="Talk to Steve" title="Talk to Steve">
+          <SteveFace />
           <span className="app-tab-fab-badge" aria-hidden="true">
             <ChatIcon size={13} />
           </span>
         </Link>
       ) : (
-        <StevieLauncher {...props.stevie} />
+        <SteveLauncher {...props.steve} />
       )}
     </div>
   );
@@ -109,23 +109,23 @@ const tabIcons = [
   </Svg>,
 ];
 
-function StevieFace() {
+function SteveFace() {
   return <img className="app-tab-fab-face" src={headerAvatarSrc} alt="" width={56} height={56} />;
 }
 
-// The round button at the end of the tab bar is Stevie. On the home it opens
+// The round button at the end of the tab bar is Steve. On the home it opens
 // the chat bar straight away; elsewhere it goes to the home with the chat bar
 // open.
-function StevieLauncher(props: StevieActions) {
+function SteveLauncher(props: SteveActions) {
   return (
     <button
       type="button"
-      className="app-tab-fab app-tab-stevie"
-      aria-label="Talk to Stevie"
-      title="Talk to Stevie"
+      className="app-tab-fab app-tab-steve"
+      aria-label="Talk to Steve"
+      title="Talk to Steve"
       onClick={props.onWrite}
     >
-      <StevieFace />
+      <SteveFace />
       <span className="app-tab-fab-badge" aria-hidden="true">
         <ChatIcon size={13} />
       </span>

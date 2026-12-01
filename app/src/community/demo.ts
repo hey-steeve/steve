@@ -139,7 +139,7 @@ export const demoRewards: readonly Reward[] = [
 ];
 
 export const referral = {
-  code: "STEVIE-7X7",
+  code: "STEVE-7X7",
   berries: 50,
   invited: 2,
   joined: 1,

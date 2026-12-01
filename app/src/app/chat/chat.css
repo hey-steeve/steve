@@ -1216,7 +1216,7 @@
   }
 }
 
-/* Calling Stevie is green, with a white phone, wherever it shows. */
+/* Calling Steve is green, with a white phone, wherever it shows. */
 .chat-thread-call {
   background: var(--color-call);
   color: #fff;

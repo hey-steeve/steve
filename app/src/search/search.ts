@@ -29,9 +29,9 @@ const pages: readonly SearchEntry[] = [
   { kind: "page", title: "My profile", detail: "Identity, preferences", href: "/profile", keywords: "account" },
   { kind: "page", title: "Vault", detail: "Your documents, protected by Face ID", href: "/vault", keywords: "documents prescription report" },
   { kind: "page", title: "Directory", detail: "Find a practitioner", href: "/directory", keywords: "doctor gp" },
-  { kind: "page", title: "Appointments", detail: "Stevie calls the practice", href: "/booking", keywords: "book appointment" },
+  { kind: "page", title: "Appointments", detail: "Steve calls the practice", href: "/booking", keywords: "book appointment" },
   { kind: "page", title: "Reminders", detail: "Texts and calls", href: "/reminders", keywords: "medication" },
-  { kind: "page", title: "Inbox", detail: "Your Stevie address", href: "/inbox", keywords: "email mail" },
+  { kind: "page", title: "Inbox", detail: "Your Steve address", href: "/inbox", keywords: "email mail" },
 ];
 
 // Titles only: document content stays behind the Vault lock.
