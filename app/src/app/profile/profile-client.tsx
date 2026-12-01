@@ -121,7 +121,7 @@ export default function ProfileClient(props: {
 
       <MembershipCard member={member} />
 
-      <MemoryCard variant="profile" />
+      <MemoryCard variant="profile" memory={memory} />
       <AgentStyleCard />
 
       <ProfileChallenges />

@@ -34,10 +34,12 @@ export function memoryFacts(memory: PatientMemory): readonly MemoryFact[] {
 
 const freeFacts = 2;
 
-export function MemoryCard(props: { readonly variant?: "home" | "profile" }) {
+export function MemoryCard(props: {
+  readonly variant?: "home" | "profile";
+  readonly memory?: PatientMemory;
+}) {
   const member = isMember(usePlan());
-  const [memory] = useState(loadDemoPatientMemory);
-  const facts = memoryFacts(memory);
+  const facts = memoryFacts(props.memory ?? loadDemoPatientMemory());
   const shown = member ? facts : facts.slice(0, freeFacts);
   const hidden = facts.length - shown.length;
   const home = props.variant !== "profile";

@@ -103,3 +103,26 @@ it("adds a preference via the in-memory profile store and rejects duplicates", a
     "This preference is already saved.",
   );
 });
+
+it("removes a deleted preference from the memory card", async () => {
+  const container = await mount();
+  const card = container.querySelector(".home-memory");
+  const preference = "Créneaux après 18 h en semaine";
+  expect(card?.textContent).toContain(preference);
+
+  await act(async () => {
+    buttonWithText(container, "Preferences").click();
+  });
+  const preferenceRow = [...container.querySelectorAll(".profile-entry-row")].find((row) =>
+    row.textContent?.includes(preference),
+  );
+  if (preferenceRow === undefined) {
+    throw new Error(`Missing preference: ${preference}`);
+  }
+  await act(async () => {
+    buttonWithText(preferenceRow, "Remove").click();
+  });
+
+  expect(container.querySelector('[role="status"]')?.textContent).toBe("Preference removed.");
+  expect(card?.textContent).not.toContain(preference);
+});
