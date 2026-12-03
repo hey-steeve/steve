@@ -28,7 +28,8 @@ export type NotificationDispatchOutcome =
       readonly reason:
         | "appointment-missing"
         | "agenda-unavailable"
-        | "state-changed";
+        | "state-changed"
+        | "rescheduled";
     }
   | {
       readonly notificationId: string;
@@ -253,6 +254,11 @@ export function createNotificationService(
           if (appointment === null || appointment === undefined || !validateAppointment(appointment, item.appointmentId).ok) {
             const reason = appointment === null ? "appointment-missing" : "agenda-unavailable";
             outcomes.push({ notificationId, outcome: "skipped", reason });
+            continue;
+          }
+          const current = build(item.appointmentId, item.kind, item.dueAt, appointment.startAt);
+          if (!current.ok || current.value.text !== item.text) {
+            outcomes.push({ notificationId, outcome: "skipped", reason: "rescheduled" });
             continue;
           }
           const sent: Notification = { ...item, state: { status: "sent", sentAt: iso } };

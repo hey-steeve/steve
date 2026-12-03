@@ -164,7 +164,9 @@ The package depends on `@steve/shared`. It still does not import
   carry the title or the place.
 - `dispatchDue()` takes pending notifications with `dueAt` at or before the
   injected clock, in `dueAt` then id order. It checks Agenda again. A missing
-  appointment is skipped and stays pending. It marks the notification `sent`
+  appointment is skipped and stays pending. A notification whose appointment
+  moved (its text no longer matches the current `startAt`) is skipped as
+  `rescheduled` and stays pending. It marks the notification `sent`
   with a state-checked replace, then appends one `notification-sent` action
   log entry (`subject: notification`, `detail: kind=<kind>`) through
   `ActionLogWriter`. If the append fails, the notification returns to
@@ -173,8 +175,9 @@ The package depends on `@steve/shared`. It still does not import
   is no push delivery.
 - `NotificationStorage` has `create`, `get`, `list`, and a state-checked
   `replace`. `InMemoryNotificationStorage` is bounded. At the cap, `create`
-  returns `full` and drops nothing. A durable server-only file adapter follows
-  in the next part of #152; until then notifications are kept in memory.
+  returns `full` and drops nothing. A durable server-only file adapter lives in
+  `app/src/server/persistence/notification-file.ts`. It is still single
+  process and single writer.
 - Limits: single process, single writer. No timer. No push delivery. A plan
   that hits the cap between its two creates can leave the reminder stored
   without the question. After a partial plan the retry is refused as
@@ -330,8 +333,8 @@ pnpm --filter @steve/reminders typecheck
 
 - Twilio, real SMS, and real outbound calls.
 - Distributed locking.
-- Durable notification storage: a server-only file adapter in `app/` follows in
-  the next part of #152.
+- A multi-process or multi-writer notification store (the file adapter is
+  single process and single writer).
 - The user's answer to a `done-question` and the agenda glue (#159).
 - Push delivery of notifications.
 - An application-level scheduler or worker that calls `dispatchDue`.

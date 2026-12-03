@@ -295,6 +295,57 @@ describe("dispatchDue", () => {
     expect(listed.ok && listed.value.map((n) => n.state.status)).toEqual(["pending", "pending"]);
   });
 
+  describe("rescheduled appointment", () => {
+    const MOVED = "2026-11-28T11:00:00.000Z";
+
+    async function moved(at: string, endAt: string) {
+      let startAt = START;
+      const env = setup({ appointment: () => ({ id: "apt_1", startAt, endAt: END }) });
+      await env.service.planForAppointment(plan);
+      const before = await ids(env.storage);
+      startAt = MOVED;
+      env.setTime(at);
+      return { env, before, back: () => (startAt = START), endAt };
+    }
+
+    it("skips a due reminder and a due question, leaving both pending", async () => {
+      const { env } = await moved("2026-11-28T10:30:00.000Z", END);
+      const result = await env.service.dispatchDue();
+      expect(result.ok && result.value.outcomes).toEqual([
+        { notificationId: "apt_1:reminder-before", outcome: "skipped", reason: "rescheduled" },
+        { notificationId: "apt_1:done-question", outcome: "skipped", reason: "rescheduled" },
+      ]);
+      expect(env.logged).toEqual([]);
+      const listed = await env.service.list();
+      expect(listed.ok && listed.value.map((n) => n.state.status)).toEqual(["pending", "pending"]);
+    });
+
+    it("skips only the question when only it is due", async () => {
+      const { env } = await moved(END, END);
+      await env.storage.replace(
+        "apt_1:reminder-before",
+        "pending",
+        { id: "apt_1:reminder-before", appointmentId: "apt_1", dueAt: REMIND, kind: "reminder-before", text: `Reminder: your appointment starts at ${START}.`, state: { status: "sent", sentAt: REMIND } },
+      );
+      const result = await env.service.dispatchDue();
+      expect(result.ok && result.value.outcomes).toEqual([
+        { notificationId: "apt_1:done-question", outcome: "skipped", reason: "rescheduled" },
+      ]);
+    });
+
+    it("sends when startAt is unchanged or back to the original", async () => {
+      const { env, back } = await moved(REMIND, END);
+      const skipped = await env.service.dispatchDue();
+      expect(skipped.ok && skipped.value.outcomes[0]?.outcome).toBe("skipped");
+      back();
+      const sent = await env.service.dispatchDue();
+      expect(sent.ok && sent.value.outcomes).toEqual([
+        { notificationId: "apt_1:reminder-before", outcome: "sent" },
+      ]);
+      expect(env.logged).toHaveLength(1);
+    });
+  });
+
   it("skips on a state conflict and logs nothing", async () => {
     const inner = new InMemoryNotificationStorage();
     const storage: NotificationStorage = {
@@ -449,7 +500,12 @@ describe("dispatchDue", () => {
   });
 
   it("dispatches in dueAt then id order whatever the adapter order", async () => {
-    const make = (id: string, dueAt: string): Notification => ({ ...good, id, dueAt });
+    const make = (id: string, dueAt: string): Notification => ({
+      ...good,
+      id,
+      dueAt,
+      text: `Reminder: your appointment starts at ${START}.`,
+    });
     const items = [
       make("b", "2026-11-28T08:00:00.000Z"),
       make("a", "2026-11-28T08:00:00.000Z"),
