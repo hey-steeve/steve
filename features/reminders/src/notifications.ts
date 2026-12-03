@@ -11,6 +11,7 @@ import type {
   ReminderError,
   ReminderResult,
 } from "./contracts.ts";
+import { compareNotifications } from "./notification-storage.ts";
 import type { NotificationStorage } from "./notification-storage.ts";
 import { parseTimestamp, validIdentifier, validateAppointment } from "./validation.ts";
 
@@ -133,6 +134,25 @@ export function createNotificationService(
 ): NotificationService {
   const { agendaSource, storage, actionLog, now } = deps;
 
+  async function listValid(): Promise<ReminderResult<Notification[]>> {
+    try {
+      const raw: unknown = await storage.list();
+      if (!Array.isArray(raw) || raw.length > reminderLimits.storedReminders) {
+        throw new Error();
+      }
+      const entries: readonly unknown[] = raw;
+      const items: Notification[] = [];
+      for (const entry of entries) {
+        const parsed = parseNotification(entry);
+        if (!parsed.ok) throw new Error();
+        items.push(parsed.value);
+      }
+      return { ok: true, value: items.sort(compareNotifications) };
+    } catch {
+      return failure("STORAGE_FAILURE", "Notification storage failed.");
+    }
+  }
+
   return {
     async planForAppointment(input) {
       let rawId: unknown;
@@ -203,6 +223,7 @@ export function createNotificationService(
           if (created === "full") {
             return failure("STORAGE_FULL", "Notification storage is full.");
           }
+          if (created !== "created") throw new Error();
         }
       } catch {
         return failure("STORAGE_FAILURE", "Notification storage failed.");
@@ -214,28 +235,24 @@ export function createNotificationService(
       const clock = readClock(now);
       if (!clock.ok) return clock;
       const { iso, epoch } = clock.value;
-      let all: readonly Notification[];
-      try {
-        all = await storage.list();
-      } catch {
-        return failure("STORAGE_FAILURE", "Notification storage failed.");
-      }
-      const due = all.filter(
+      const all = await listValid();
+      if (!all.ok) return all;
+      const due = all.value.filter(
         (item) => item.state.status === "pending" && Date.parse(item.dueAt) <= epoch,
       );
       const outcomes: NotificationDispatchOutcome[] = [];
       for (const item of due) {
         const notificationId = item.id;
         try {
-          let appointment: AgendaAppointment | null;
+          let appointment: AgendaAppointment | null | undefined;
           try {
             appointment = await agendaSource.getAppointment(item.appointmentId);
           } catch {
-            outcomes.push({ notificationId, outcome: "skipped", reason: "agenda-unavailable" });
-            continue;
+            appointment = undefined;
           }
-          if (appointment === null) {
-            outcomes.push({ notificationId, outcome: "skipped", reason: "appointment-missing" });
+          if (appointment === null || appointment === undefined || !validateAppointment(appointment, item.appointmentId).ok) {
+            const reason = appointment === null ? "appointment-missing" : "agenda-unavailable";
+            outcomes.push({ notificationId, outcome: "skipped", reason });
             continue;
           }
           const sent: Notification = { ...item, state: { status: "sent", sentAt: iso } };
@@ -253,7 +270,7 @@ export function createNotificationService(
               subject: { kind: "notification", id: notificationId },
               outcome: { status: "success", detail: `kind=${item.kind}` },
             });
-            logged = result.ok;
+            logged = result.ok === true;
           } catch {
             logged = false;
           }
@@ -261,12 +278,17 @@ export function createNotificationService(
             outcomes.push({ notificationId, outcome: "sent" });
             continue;
           }
+          let restored = "";
           try {
-            await storage.replace(notificationId, "sent", item);
+            restored = await storage.replace(notificationId, "sent", item);
           } catch {
-            // The outcome below still reports the failure.
+            // restored stays empty: reported as storage-failed.
           }
-          outcomes.push({ notificationId, outcome: "failed", reason: "log-failed" });
+          outcomes.push({
+            notificationId,
+            outcome: "failed",
+            reason: restored === "updated" ? "log-failed" : "storage-failed",
+          });
         } catch {
           outcomes.push({ notificationId, outcome: "failed", reason: "storage-failed" });
         }
@@ -275,11 +297,7 @@ export function createNotificationService(
     },
 
     async list() {
-      try {
-        return { ok: true, value: await storage.list() };
-      } catch {
-        return failure("STORAGE_FAILURE", "Notification storage failed.");
-      }
+      return listValid();
     },
   };
 }

@@ -177,7 +177,8 @@ The package depends on `@steve/shared`. It still does not import
   in the next part of #152; until then notifications are kept in memory.
 - Limits: single process, single writer. No timer. No push delivery. A plan
   that hits the cap between its two creates can leave the reminder stored
-  without the question.
+  without the question. After a partial plan the retry is refused as
+  `DUPLICATE_REMINDER`; part 2 or a follow-up handles repair.
 
 ## Scripted sender
 

@@ -19,6 +19,8 @@ export interface NotificationStorage {
 }
 
 export function compareNotifications(a: Notification, b: Notification): number {
+  const delta = Date.parse(a.dueAt) - Date.parse(b.dueAt);
+  if (Number.isFinite(delta) && delta !== 0) return delta;
   if (a.dueAt !== b.dueAt) return a.dueAt < b.dueAt ? -1 : 1;
   if (a.id === b.id) return 0;
   return a.id < b.id ? -1 : 1;
@@ -29,8 +31,14 @@ export class InMemoryNotificationStorage implements NotificationStorage {
   readonly #capacity: number;
 
   constructor(capacity: number = reminderLimits.storedReminders) {
-    if (!Number.isSafeInteger(capacity) || capacity < 1) {
-      throw new RangeError("capacity must be a positive integer.");
+    if (
+      !Number.isSafeInteger(capacity) ||
+      capacity < 1 ||
+      capacity > reminderLimits.storedReminders
+    ) {
+      throw new RangeError(
+        `capacity must be between 1 and ${reminderLimits.storedReminders}.`,
+      );
     }
     this.#capacity = capacity;
   }
@@ -62,6 +70,7 @@ export class InMemoryNotificationStorage implements NotificationStorage {
   ): Promise<NotificationStorageReplaceResult> {
     const current = this.#items.get(id);
     if (current === undefined) return "not-found";
+    if (notification.id !== id) return "state-conflict";
     if (current.state.status !== expectedStatus) return "state-conflict";
     this.#items.set(id, structuredClone(notification));
     return "updated";

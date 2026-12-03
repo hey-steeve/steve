@@ -50,6 +50,15 @@ function setup(options: {
   };
 }
 
+function anything(value: unknown): value is never {
+  return value === value || value !== value;
+}
+
+function loose(value: unknown): never {
+  if (anything(value)) return value;
+  throw new Error("unreachable");
+}
+
 const plan = { appointmentId: "apt_1", minutesBefore: 60 };
 
 async function ids(storage: NotificationStorage): Promise<string[]> {
@@ -139,6 +148,22 @@ describe("planForAppointment", () => {
     const { service } = setup({ storage });
     const result = await service.planForAppointment(plan);
     expect(result.ok === false && result.error.code).toBe("DUPLICATE_REMINDER");
+  });
+
+  it.each([
+    ["unknown", async () => loose("unknown")],
+    ["throws", async () => Promise.reject(new Error("down"))],
+  ])("reports STORAGE_FAILURE when create %s", async (_name, create) => {
+    const inner = new InMemoryNotificationStorage();
+    const storage: NotificationStorage = {
+      create,
+      get: (id) => inner.get(id),
+      list: () => inner.list(),
+      replace: (id, status, n) => inner.replace(id, status, n),
+    };
+    const { service } = setup({ storage });
+    const result = await service.planForAppointment(plan);
+    expect(result.ok === false && result.error.code).toBe("STORAGE_FAILURE");
   });
 
   it("refuses a reminder time that is not in the future", async () => {
@@ -317,6 +342,135 @@ describe("dispatchDue", () => {
     expect(logged[0]?.at).toBe("2026-11-28T09:05:00.000Z");
   });
 
+  const withStorage = (overrides: Partial<NotificationStorage>) => {
+    const inner = new InMemoryNotificationStorage();
+    const calls = { replace: 0 };
+    const storage: NotificationStorage = {
+      create: (n) => inner.create(n),
+      get: (id) => inner.get(id),
+      list: () => inner.list(),
+      replace: (id, status, n) => {
+        calls.replace += 1;
+        return inner.replace(id, status, n);
+      },
+      ...overrides,
+    };
+    return { inner, calls, storage };
+  };
+
+  it.each([
+    ["state-conflict", async () => "state-conflict" as const],
+    ["throws", async () => Promise.reject(new Error("down"))],
+  ])("reports storage-failed when the put-back %s after a log failure", async (_name, putBack) => {
+    const inner = new InMemoryNotificationStorage();
+    let replaces = 0;
+    const storage: NotificationStorage = {
+      create: (n) => inner.create(n),
+      get: (id) => inner.get(id),
+      list: () => inner.list(),
+      replace: (id, status, n) => {
+        replaces += 1;
+        return replaces === 1 ? inner.replace(id, status, n) : putBack();
+      },
+    };
+    const { service, setTime } = setup({ storage, append: async () => ({ ok: false, error: { kind: "full" } }) });
+    await service.planForAppointment(plan);
+    setTime(REMIND);
+    const result = await service.dispatchDue();
+    expect(result.ok && result.value.outcomes).toEqual([
+      { notificationId: "apt_1:reminder-before", outcome: "failed", reason: "storage-failed" },
+    ]);
+    expect(replaces).toBe(2);
+  });
+
+  it("treats a log result whose ok is not true as a log failure", async () => {
+    const { service, setTime, storage } = setup({
+      append: async () => loose({ ok: "yes" }),
+    });
+    await service.planForAppointment(plan);
+    setTime(REMIND);
+    const result = await service.dispatchDue();
+    expect(result.ok && result.value.outcomes).toEqual([
+      { notificationId: "apt_1:reminder-before", outcome: "failed", reason: "log-failed" },
+    ]);
+    expect((await storage.get("apt_1:reminder-before"))?.state).toEqual({ status: "pending" });
+  });
+
+  it.each([
+    ["malformed", () => ({ id: "other", startAt: "not-a-date" })],
+    ["undefined", () => undefined],
+    ["a mismatched id", () => ({ id: "other", startAt: START })],
+  ])("skips as agenda-unavailable when the agenda returns %s", async (_name, value) => {
+    const { service, logged, setTime, storage } = setup({
+      appointment: () => ({ id: "apt_1", startAt: START, endAt: END }),
+    });
+    await service.planForAppointment(plan);
+    const bad = createNotificationService({
+      agendaSource: { getAppointment: async () => loose(value()) },
+      storage,
+      actionLog: { append: async () => Promise.reject(new Error("must not log")) },
+      now: () => new Date(REMIND),
+    });
+    setTime(REMIND);
+    const result = await bad.dispatchDue();
+    expect(result.ok && result.value.outcomes).toEqual([
+      { notificationId: "apt_1:reminder-before", outcome: "skipped", reason: "agenda-unavailable" },
+    ]);
+    expect(logged).toEqual([]);
+    expect((await storage.get("apt_1:reminder-before"))?.state).toEqual({ status: "pending" });
+  });
+
+  const good: Notification = {
+    id: "x:reminder-before",
+    appointmentId: "apt_1",
+    kind: "reminder-before",
+    dueAt: REMIND,
+    text: "t",
+    state: { status: "pending" },
+  };
+
+  it.each([
+    ["a non-array", () => ({})],
+    ["an invalid item", () => [{ id: "x" }]],
+    ["an impossible date", () => [{ ...good, dueAt: "2026-02-30T09:00:00Z" }]],
+    ["too many items", () => Array.from({ length: reminderLimits.storedReminders + 1 }, () => good)],
+    ["a throw", () => {
+      throw new Error("down");
+    }],
+  ])("reports STORAGE_FAILURE when list returns %s", async (_name, list) => {
+    const { storage, calls } = withStorage({ list: async () => loose(list()) });
+    const { service, logged, setTime } = setup({ storage });
+    setTime(REMIND);
+    for (const result of [await service.dispatchDue(), await service.list()]) {
+      expect(result.ok === false && result.error.code).toBe("STORAGE_FAILURE");
+    }
+    expect(calls.replace).toBe(0);
+    expect(logged).toEqual([]);
+  });
+
+  it("dispatches in dueAt then id order whatever the adapter order", async () => {
+    const make = (id: string, dueAt: string): Notification => ({ ...good, id, dueAt });
+    const items = [
+      make("b", "2026-11-28T08:00:00.000Z"),
+      make("a", "2026-11-28T08:00:00.000Z"),
+      make("c", "2026-11-28T07:00:00.000Z"),
+    ];
+    const { storage } = withStorage({ list: async () => items, replace: async () => "updated" });
+    const { service, logged, setTime } = setup({ storage });
+    setTime(REMIND);
+    const result = await service.dispatchDue();
+    expect(result.ok && result.value.outcomes.map((o) => o.notificationId)).toEqual(["c", "a", "b"]);
+    expect(logged.length).toBe(3);
+  });
+
+  it("returns copies from list", async () => {
+    const { service, storage } = setup();
+    await service.planForAppointment(plan);
+    const listed = await service.list();
+    if (listed.ok) for (const item of listed.value) Object.assign(item, { text: "mutated" });
+    expect((await storage.get("apt_1:reminder-before"))?.text).toContain("Reminder");
+  });
+
   it("reports a clock failure", async () => {
     const { service, setTime } = setup();
     setTime("garbage");
@@ -356,6 +510,24 @@ describe("InMemoryNotificationStorage", () => {
     expect(await storage.replace("a", "pending", sent)).toBe("updated");
     expect(await storage.replace("a", "pending", sent)).toBe("state-conflict");
     expect(await storage.get("a")).toEqual(sent);
+  });
+
+  it("orders by instant before text, then id", async () => {
+    const storage = new InMemoryNotificationStorage();
+    await storage.create(make("a", "2026-11-28T09:00:00Z"));
+    await storage.create(make("b", "2026-11-28T10:00:00+02:00"));
+    await storage.create(make("c", "2026-11-28T09:00:00.000Z"));
+    expect(await ids(storage)).toEqual(["b", "c", "a"]);
+  });
+
+  it("refuses a replace with another id and a capacity over the limit", async () => {
+    const storage = new InMemoryNotificationStorage();
+    const item = make("a", "2026-01-01T00:00:00.000Z");
+    await storage.create(item);
+    expect(await storage.replace("a", "pending", make("z", item.dueAt))).toBe("state-conflict");
+    expect((await storage.get("a"))?.id).toBe("a");
+    expect(() => new InMemoryNotificationStorage(reminderLimits.storedReminders + 1)).toThrow(RangeError);
+    expect(() => new InMemoryNotificationStorage(reminderLimits.storedReminders)).not.toThrow();
   });
 
   it("copies on write and read", async () => {
