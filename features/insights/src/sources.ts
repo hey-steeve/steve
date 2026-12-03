@@ -66,11 +66,11 @@ export type BiomarkerSynthesis = {
 };
 
 /** Public page per LOINC code. Other codes cite the lab report only. */
-export const explainerByCode: Readonly<Record<string, SourceId>> = {
-  "718-7": "medlineplus-hemoglobin",
-  "2276-4": "medlineplus-ferritin",
-  "1558-6": "medlineplus-glucose",
-  "13457-7": "medlineplus-cholesterol",
-  "3016-3": "medlineplus-tsh",
-  "1989-3": "medlineplus-vitamin-d",
-};
+export const explainerByCode: ReadonlyMap<string, SourceId> = new Map<string, SourceId>([
+  ["718-7", "medlineplus-hemoglobin"],
+  ["2276-4", "medlineplus-ferritin"],
+  ["1558-6", "medlineplus-glucose"],
+  ["13457-7", "medlineplus-cholesterol"],
+  ["3016-3", "medlineplus-tsh"],
+  ["1989-3", "medlineplus-vitamin-d"],
+]);

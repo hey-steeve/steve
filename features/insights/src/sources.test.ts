@@ -25,7 +25,7 @@ describe("allowedSources", () => {
 
   it("points every explainer code at an allowed source", () => {
     const ids: readonly string[] = allowedSources.map((s) => s.id);
-    for (const id of Object.values(explainerByCode)) {
+    for (const id of explainerByCode.values()) {
       expect(ids).toContain(id);
     }
   });

@@ -240,3 +240,13 @@ describe("synthesizeBiomarkers action log", () => {
     expect(r.ok && r.value.syntheses).toHaveLength(6);
   });
 });
+
+describe("buildBiomarkerSynthesis, inherited object keys", () => {
+  it.each(["constructor", "toString"])(
+    "cites the lab report only for code %s",
+    (code) => {
+      const s = one(code, [["2026-01-01T00:00:00Z", 5]]);
+      expect(s.possibleReadings[0]?.sources).toEqual(["lab-report"]);
+    },
+  );
+});
