@@ -385,8 +385,6 @@ export function createNotificationService(
       } catch {
         return failure("INVALID_INPUT", "Answer input is invalid.");
       }
-      const clock = readClock(now);
-      if (!clock.ok) return clock;
       const value = notificationAnswerValues.find((item) => item === rawValue);
       if (value === undefined) {
         return failure("INVALID_INPUT", "value must be done or not-done.", "value");
@@ -394,7 +392,11 @@ export function createNotificationService(
       if (typeof rawId !== "string" || rawId === "") {
         return failure("INVALID_INPUT", "notificationId is invalid.", "notificationId");
       }
-      return runExclusive(rawId, () => answerLocked(rawId, value, clock.value));
+      return runExclusive(rawId, async () => {
+        const clock = readClock(now);
+        if (!clock.ok) return clock;
+        return answerLocked(rawId, value, clock.value);
+      });
     },
 
     async planForAppointment(input) {

@@ -13,7 +13,7 @@ import {
   copyWindow,
   isNonEmptyString,
   isRecord,
-  isValidWindow,
+  snapshotWindow,
 } from "./validation.ts";
 
 export const MAX_SCRIPTED_PRACTITIONERS = 50;
@@ -141,33 +141,34 @@ function copyValidScenarios(
 }
 
 function copyValidStep(step: ScriptedPracticeStep): ScriptedPracticeStep {
-  if (!isRecord(step) || typeof step["kind"] !== "string") {
+  if (!isRecord(step)) {
     throw new TypeError("Invalid scripted practice step");
   }
 
-  if (step["kind"] === "refused" || step["kind"] === "unavailable") {
-    return { kind: step["kind"] };
+  const kind = step["kind"];
+
+  if (typeof kind !== "string") {
+    throw new TypeError("Invalid scripted practice step");
   }
 
-  if (step["kind"] === "failure") {
+  if (kind === "refused" || kind === "unavailable") {
+    return { kind };
+  }
+
+  if (kind === "failure") {
     return { kind: "failure" };
   }
 
-  if (step["kind"] === "script") {
+  if (kind === "script") {
     const script = step["script"];
     return { kind: "script", script: copyValidScript(script) };
   }
 
-  if (
-    step["kind"] === "confirmed" &&
-    isNonEmptyString(step["confirmationId"]) &&
-    isValidWindow(step["slot"])
-  ) {
-    return {
-      kind: "confirmed",
-      confirmationId: step["confirmationId"],
-      slot: copyWindow(step["slot"]),
-    };
+  const confirmationId = step["confirmationId"];
+  const slot = kind === "confirmed" ? snapshotWindow(step["slot"]) : undefined;
+
+  if (kind === "confirmed" && isNonEmptyString(confirmationId) && slot !== undefined) {
+    return { kind: "confirmed", confirmationId, slot };
   }
 
   throw new TypeError("Invalid scripted practice step");

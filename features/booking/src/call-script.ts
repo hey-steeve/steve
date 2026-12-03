@@ -3,7 +3,7 @@ import {
   copyWindow,
   isNonEmptyString,
   isRecord,
-  isValidWindow,
+  snapshotWindow,
 } from "./validation.ts";
 
 export const MAX_CALL_SCRIPT_TURNS = 20;
@@ -110,10 +110,10 @@ function copyValidResult(result: unknown): CallScriptResult {
     }
 
     const confirmationId = own(result, "confirmationId");
-    const slot = own(result, "slot");
+    const slot = snapshotWindow(own(result, "slot"));
 
-    if (kind === "confirmed" && isNonEmptyString(confirmationId) && isValidWindow(slot)) {
-      return { kind: "confirmed", confirmationId, slot: copyWindow(slot) };
+    if (kind === "confirmed" && isNonEmptyString(confirmationId) && slot !== undefined) {
+      return { kind: "confirmed", confirmationId, slot };
     }
   }
 
