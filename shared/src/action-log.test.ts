@@ -7,6 +7,7 @@ import {
   parseActionLogEntry,
   parseNewActionLogEntry,
 } from "./index.js";
+import { isIsoTimestamp } from "./contract-error.js";
 import type {
   ActionActor,
   ActionLogAppendError,
@@ -296,5 +297,28 @@ describe("types", () => {
     // @ts-expect-error steve takes no partnerId
     const extra: ActionActor = { kind: "steve", partnerId: "p" };
     expect([missing, notSimulated, extra]).toHaveLength(3);
+  });
+});
+
+describe("calendar-valid timestamps", () => {
+  it.each([
+    ["30 Feb 2026", "2026-02-30T09:30:00Z", false],
+    ["31 Apr", "2026-04-31T09:30:00Z", false],
+    ["31 Jun", "2026-06-31T09:30:00Z", false],
+    ["31 Sep", "2026-09-31T09:30:00Z", false],
+    ["31 Nov", "2026-11-31T09:30:00Z", false],
+    ["29 Feb 2025 (not leap)", "2025-02-29T09:30:00Z", false],
+    ["29 Feb 2100 (not leap)", "2100-02-29T09:30:00Z", false],
+    ["29 Feb 2028 (leap)", "2028-02-29T09:30:00Z", true],
+    ["29 Feb 2000 (leap)", "2000-02-29T09:30:00Z", true],
+    ["31 Jan", "2026-01-31T09:30:00Z", true],
+    ["30 Apr", "2026-04-30T09:30:00Z", true],
+    ["31 Jan with offset", "2026-01-31T23:30:00+02:00", true],
+    ["fractional seconds", "2026-01-31T23:30:00.123-05:00", true],
+  ])("%s", (_name, at, valid) => {
+    expect(isIsoTimestamp(at)).toBe(valid);
+    const result = parseNewActionLogEntry(withPatch(newEntry, { at }));
+    expect(result.ok).toBe(valid);
+    if (!valid) expect(paths(result.ok ? { ok: true } : result)).toEqual(["at"]);
   });
 });
