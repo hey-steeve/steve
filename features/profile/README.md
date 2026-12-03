@@ -11,6 +11,7 @@
 - Preferences.
 - Call history.
 - Lab results as FHIR R4 `Observation` resources.
+- Synthetic documents (`documents`), with their text held in fixture modules and read by id with `findDocument`.
 
 ## Does not
 
@@ -37,7 +38,7 @@
 
 `loadDemoPatientMemory` returns the demo patient Peter Parker. He is 32 on `2026-11-22`. His child Lina is 4 on that date. The record has `demo: true`. `createInMemoryProfileStore` seeds from `loadDemoPatientMemory` by default and bounds preferences, declared history, and call history.
 
-Practitioner names, practice names, and street names are invented. Identifiers follow `DEMO-RPPS-0001`, with a different four-digit suffix for each practitioner. They are placeholders, not RPPS numbers and not ADELI numbers. The record has no phone, no email, and no document. The knee X-ray is one sentence in the declared history.
+Practitioner names, practice names, and street names are invented. Identifiers follow `DEMO-RPPS-0001`, with a different four-digit suffix for each practitioner. They are placeholders, not RPPS numbers and not ADELI numbers. The record has no phone and no email. It has three synthetic documents: a letter, a lab report, and a prescription. The knee X-ray is one sentence in the declared history.
 
 Lab results are `labObservations`: synthetic FHIR R4 `Observation` resources on three dates, with LOINC codes and UCUM units. The reference range and the H, L, N flag are lab data, copied as given and never computed. FHIR system URLs are a closed list (`FHIR_SYSTEMS`); the parser accepts one only at its expected position. Grouping into reports is not built yet.
 

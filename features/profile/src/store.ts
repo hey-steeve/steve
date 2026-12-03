@@ -63,6 +63,7 @@ function cloneMemory(memory: PatientMemory): PatientMemory {
     preferences: [...memory.preferences],
     callHistory: memory.callHistory.map((call) => ({ ...call })),
     labObservations: memory.labObservations.map(cloneObservation),
+    documents: memory.documents.map((document) => ({ ...document })),
   };
 }
 
