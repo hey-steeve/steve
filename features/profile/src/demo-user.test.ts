@@ -6,6 +6,7 @@ import {
   parsePatientMemory,
   PatientMemoryParseError,
 } from "./index.ts";
+import { loincDisplay } from "./demo-user.ts";
 import { expect, it } from "vitest";
 
 const asOf = "2026-11-22";
@@ -406,4 +407,28 @@ it("keeps a load free of an earlier seed mutation", () => {
   const seed = createDemoPatientMemorySeed();
   seed.identity.givenName = "Wade";
   expect(loadDemoPatientMemory().identity.givenName).toBe("Peter");
+});
+
+const frenchName: Record<string, string> = {
+  "718-7": "Hémoglobine",
+  "2276-4": "Ferritine",
+  "1558-6": "Glycémie à jeun",
+  "13457-7": "Cholestérol LDL",
+  "3016-3": "TSH",
+  "1989-3": "Vitamine D",
+};
+
+it("gives each lab observation its official LOINC display and a French text", () => {
+  const observations = createDemoPatientMemorySeed().labObservations;
+  expect(observations).toHaveLength(15);
+  for (const observation of observations) {
+    const coding = observation.code.coding[0];
+    if (coding === undefined) {
+      throw new Error("missing coding");
+    }
+    const table: Record<string, string> = loincDisplay;
+    expect(coding.display).toBe(table[coding.code]);
+    expect(coding.display).not.toBe(observation.code.text);
+    expect(observation.code.text).toBe(frenchName[coding.code]);
+  }
 });

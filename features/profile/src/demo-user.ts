@@ -19,10 +19,21 @@ function quantity(value: number, unit: string, code: string) {
   return { value, unit, system: ucumSystem, code };
 }
 
+// Official LOINC display names. The French name stays in code.text.
+export const loincDisplay = {
+  "718-7": "Hemoglobin [Mass/volume] in Blood",
+  "2276-4": "Ferritin [Mass/volume] in Serum or Plasma",
+  "1558-6": "Fasting glucose [Mass/volume] in Serum or Plasma",
+  "13457-7":
+    "Cholesterol in LDL [Mass/volume] in Serum or Plasma by calculation",
+  "3016-3": "Thyrotropin [Units/volume] in Serum or Plasma",
+  "1989-3": "25-hydroxyvitamin D3 [Mass/volume] in Serum or Plasma",
+} as const;
+
 // The range and the flag are lab data. They are copied as given, never computed.
 function demoObservation(
   id: string,
-  loinc: string,
+  loinc: keyof typeof loincDisplay,
   name: string,
   at: string,
   value: number,
@@ -41,7 +52,7 @@ function demoObservation(
       },
     ],
     code: {
-      coding: [{ system: loincSystem, code: loinc, display: name }],
+      coding: [{ system: loincSystem, code: loinc, display: loincDisplay[loinc] }],
       text: name,
     },
     effectiveDateTime: at,
