@@ -346,6 +346,116 @@ describe("dispatchDue", () => {
     });
   });
 
+  describe("validated snapshot, instants and endAt", () => {
+    async function dueWith(
+      planned: { startAt: string; endAt?: string },
+      current: () => AgendaAppointment,
+      at: string,
+    ) {
+      let live: () => AgendaAppointment = () => ({ id: "apt_1", ...planned });
+      const env = setup({ appointment: () => live() });
+      await env.service.planForAppointment(plan);
+      live = current;
+      env.setTime(at);
+      const result = await env.service.dispatchDue();
+      return { env, outcomes: result.ok ? result.value.outcomes : [] };
+    }
+
+    it("sends when the same instant is written with another offset or fraction", async () => {
+      const { env, outcomes } = await dueWith(
+        { startAt: "2026-11-28T11:00:00+01:00" },
+        () => ({ id: "apt_1", startAt: "2026-11-28T10:00:00.000Z" }),
+        REMIND,
+      );
+      expect(outcomes).toEqual([{ notificationId: "apt_1:reminder-before", outcome: "sent" }]);
+      const listed = await env.service.list();
+      expect(listed.ok && listed.value[0]?.text).toBe(
+        "Reminder: your appointment starts at 2026-11-28T11:00:00+01:00.",
+      );
+    });
+
+    it("skips a different instant as rescheduled", async () => {
+      const { outcomes } = await dueWith(
+        { startAt: "2026-11-28T11:00:00+01:00" },
+        () => ({ id: "apt_1", startAt: "2026-11-28T10:00:01.000Z" }),
+        REMIND,
+      );
+      expect(outcomes).toEqual([
+        { notificationId: "apt_1:reminder-before", outcome: "skipped", reason: "rescheduled" },
+      ]);
+    });
+
+    it.each(["t", "Reminder: your appointment starts at nope.", `Reminder: your appointment starts at ${START}`,
+      `Reminded: your appointment starts at ${START}.`, `Reminder: your appointment starts at ${START}!`])(
+      "skips a stored text that does not match the template (%s)",
+      async (text) => {
+        const storage = new InMemoryNotificationStorage();
+        await storage.create({
+          id: "apt_1:reminder-before",
+          appointmentId: "apt_1",
+          dueAt: REMIND,
+          kind: "reminder-before",
+          text,
+          state: { status: "pending" },
+        });
+        const env = setup({ storage });
+        env.setTime(REMIND);
+        const result = await env.service.dispatchDue();
+        expect(result.ok && result.value.outcomes).toEqual([
+          { notificationId: "apt_1:reminder-before", outcome: "skipped", reason: "rescheduled" },
+        ]);
+      },
+    );
+
+    it.each([
+      ["extended", { endAt: "2026-11-28T11:00:00.000Z" }],
+      ["removed", {}],
+      ["earlier", { endAt: "2026-11-28T10:15:00.000Z" }],
+    ])("skips the due question when endAt is %s", async (_name, change) => {
+      const { env, outcomes } = await dueWith(
+        { startAt: START, endAt: END },
+        () => ({ id: "apt_1", startAt: START, ...change }),
+        END,
+      );
+      expect(outcomes.filter((o) => o.notificationId.endsWith("done-question"))).toEqual([
+        { notificationId: "apt_1:done-question", outcome: "skipped", reason: "rescheduled" },
+      ]);
+      expect(env.logged.map((e) => e.subject.id)).not.toContain("apt_1:done-question");
+    });
+
+    it("sends the question when endAt is the same instant with another offset", async () => {
+      const { outcomes } = await dueWith(
+        { startAt: START, endAt: END },
+        () => ({ id: "apt_1", startAt: START, endAt: "2026-11-28T11:30:00+01:00" }),
+        END,
+      );
+      expect(outcomes).toContainEqual({ notificationId: "apt_1:done-question", outcome: "sent" });
+    });
+
+    it.each([
+      ["throws", () => { throw new Error("boom"); }],
+      ["is invalid", () => "not a date"],
+      ["changes", () => "2026-11-28T12:00:00.000Z"],
+    ])("gives one consistent result when startAt %s after validation", async (_name, later) => {
+      let reads = 0;
+      const flaky: AgendaAppointment = {
+        id: "apt_1",
+        get startAt(): string {
+          reads += 1;
+          return reads <= 1 ? START : String(later());
+        },
+      };
+      let live: () => AgendaAppointment = () => ({ id: "apt_1", startAt: START });
+      const env = setup({ appointment: () => live() });
+      await env.service.planForAppointment({ appointmentId: "apt_1", minutesBefore: 60 });
+      live = () => flaky;
+      env.setTime(REMIND);
+      const result = await env.service.dispatchDue();
+      const outcomes = result.ok ? result.value.outcomes : [];
+      expect(outcomes).toEqual([{ notificationId: "apt_1:reminder-before", outcome: "sent" }]);
+    });
+  });
+
   it("skips on a state conflict and logs nothing", async () => {
     const inner = new InMemoryNotificationStorage();
     const storage: NotificationStorage = {

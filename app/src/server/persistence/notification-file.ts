@@ -43,7 +43,11 @@ export function createFileNotificationStorage(options: {
 }): NotificationStorage {
   const { path } = options;
   const maxEntries = options.maxEntries ?? reminderLimits.storedReminders;
-  if (!Number.isInteger(maxEntries) || maxEntries < 1) {
+  if (
+    !Number.isSafeInteger(maxEntries) ||
+    maxEntries < 1 ||
+    maxEntries > reminderLimits.storedReminders
+  ) {
     throw new RangeError("notification file: invalid maxEntries");
   }
   const checked = (notification: Notification): Notification => {

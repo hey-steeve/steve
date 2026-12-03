@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createNotificationService } from "@steve/reminders";
+import { createNotificationService, reminderLimits } from "@steve/reminders";
 import type { NotificationStorage } from "@steve/reminders";
 import type { NewActionLogEntry, Notification } from "@steve/shared";
 import { createFileNotificationStorage } from "./notification-file.ts";
@@ -42,6 +42,19 @@ describe("createFileNotificationStorage", () => {
     await storage.create(make("b"));
     expect(await storage.create(make("c"))).toBe("full");
     expect((await storage.list()).length).toBe(2);
+  });
+
+  it.each([0, -1, 1.5, Number.NaN, reminderLimits.storedReminders + 1])(
+    "rejects maxEntries %s",
+    (maxEntries) => {
+      expect(() => createFileNotificationStorage({ path, maxEntries })).toThrow(RangeError);
+    },
+  );
+
+  it("accepts the maximum maxEntries", () => {
+    expect(() =>
+      createFileNotificationStorage({ path, maxEntries: reminderLimits.storedReminders }),
+    ).not.toThrow();
   });
 
   it("orders by dueAt then id", async () => {

@@ -107,16 +107,38 @@ function snapshotAppointment(
   return { ok: true, value: { startAt, endAt: end.value.iso } };
 }
 
+function notificationText(kind: NotificationKind, startAt: string): string {
+  return kind === "reminder-before"
+    ? `Reminder: your appointment starts at ${startAt}.`
+    : `Did your appointment of ${startAt} take place? Answer done or not done.`;
+}
+
+const START_SENTINEL = "\u0000";
+
+/** Start time embedded in a stored text, or undefined when the text does not match the template. */
+function embeddedStartEpoch(kind: NotificationKind, text: string): number | undefined {
+  const parts = notificationText(kind, START_SENTINEL).split(START_SENTINEL);
+  const [prefix, suffix] = parts;
+  if (parts.length !== 2 || prefix === undefined || suffix === undefined) return undefined;
+  if (
+    text.length < prefix.length + suffix.length ||
+    !text.startsWith(prefix) ||
+    !text.endsWith(suffix)
+  ) {
+    return undefined;
+  }
+  const slice = text.slice(prefix.length, text.length - suffix.length);
+  const parsed = parseTimestamp(slice, "startAt");
+  return parsed.ok ? parsed.value.epoch : undefined;
+}
+
 function build(
   appointmentId: string,
   kind: NotificationKind,
   dueAt: string,
   startAt: string,
 ): ReminderResult<Notification> {
-  const text =
-    kind === "reminder-before"
-      ? `Reminder: your appointment starts at ${startAt}.`
-      : `Did your appointment of ${startAt} take place? Answer done or not done.`;
+  const text = notificationText(kind, startAt);
   const parsed = parseNotification({
     id: `${appointmentId}:${kind}`,
     appointmentId,
@@ -251,13 +273,24 @@ export function createNotificationService(
           } catch {
             appointment = undefined;
           }
-          if (appointment === null || appointment === undefined || !validateAppointment(appointment, item.appointmentId).ok) {
+          if (appointment === null || appointment === undefined) {
             const reason = appointment === null ? "appointment-missing" : "agenda-unavailable";
             outcomes.push({ notificationId, outcome: "skipped", reason });
             continue;
           }
-          const current = build(item.appointmentId, item.kind, item.dueAt, appointment.startAt);
-          if (!current.ok || current.value.text !== item.text) {
+          const snapshot = snapshotAppointment(appointment, item.appointmentId);
+          if (!snapshot.ok) {
+            const reason = snapshot.error.field === "endAt" ? "rescheduled" : "agenda-unavailable";
+            outcomes.push({ notificationId, outcome: "skipped", reason });
+            continue;
+          }
+          const currentStart = parseTimestamp(snapshot.value.startAt, "startAt");
+          const storedStart = embeddedStartEpoch(item.kind, item.text);
+          const endMatches =
+            item.kind !== "done-question" ||
+            (snapshot.value.endAt !== undefined &&
+              Date.parse(snapshot.value.endAt) === Date.parse(item.dueAt));
+          if (!currentStart.ok || storedStart !== currentStart.value.epoch || !endMatches) {
             outcomes.push({ notificationId, outcome: "skipped", reason: "rescheduled" });
             continue;
           }
