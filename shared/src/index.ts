@@ -41,3 +41,16 @@ export type {
   ContractIssue,
   ParseResult,
 } from "./contract-error.ts";
+export {
+  notificationAnswerValues,
+  notificationKinds,
+  parseNotification,
+  parseNotificationAnswer,
+} from "./notification.ts";
+export type {
+  DoneQuestion,
+  Notification,
+  NotificationAnswer,
+  NotificationKind,
+  ReminderBefore,
+} from "./notification.ts";
