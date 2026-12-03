@@ -1,7 +1,10 @@
 export { InMemoryReminderStorage } from "./in-memory-storage.ts";
 export { createReminderService } from "./reminders.ts";
 export { createNotificationService } from "./notifications.ts";
-export { InMemoryNotificationStorage } from "./notification-storage.ts";
+export {
+  InMemoryNotificationStorage,
+  compareNotifications,
+} from "./notification-storage.ts";
 export { reminderChannels, reminderLimits } from "./contracts.ts";
 export {
   MAX_SCRIPTED_HISTORY_ENTRIES,

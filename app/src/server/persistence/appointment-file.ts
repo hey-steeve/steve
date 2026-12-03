@@ -1,21 +1,11 @@
-import { randomBytes } from "node:crypto";
-import {
-  closeSync,
-  fsyncSync,
-  mkdirSync,
-  openSync,
-  readFileSync,
-  renameSync,
-  rmSync,
-} from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { readFileSync } from "node:fs";
 import { agendaLimits } from "@steve/agenda";
 import type {
   AppointmentLocation,
   AppointmentStorage,
   ConfirmedAppointment,
 } from "@steve/agenda";
-import { writeAllSync } from "./action-log-file.ts";
+import { writeJsonAtomic } from "./atomic-json.ts";
 
 type Record_ = Record<string, unknown>;
 
@@ -110,40 +100,6 @@ function readAppointments(path: string): ConfirmedAppointment[] {
   return appointments;
 }
 
-function fsyncDirectory(dir: string): void {
-  try {
-    const fd = openSync(dir, "r");
-    try {
-      fsyncSync(fd);
-    } finally {
-      closeSync(fd);
-    }
-  } catch (error) {
-    if (isRecord(error) && (error["code"] === "EINVAL" || error["code"] === "EPERM")) return;
-    throw error;
-  }
-}
-
-function writeAppointments(path: string, appointments: readonly ConfirmedAppointment[]): void {
-  const dir = dirname(path);
-  mkdirSync(dir, { recursive: true, mode: 0o700 });
-  const temp = join(dir, `.${basename(path)}.${process.pid}.${randomBytes(8).toString("hex")}.tmp`);
-  const fd = openSync(temp, "wx", 0o600);
-  try {
-    try {
-      writeAllSync(fd, JSON.stringify(appointments));
-      fsyncSync(fd);
-    } finally {
-      closeSync(fd);
-    }
-    renameSync(temp, path);
-  } catch (error) {
-    rmSync(temp, { force: true });
-    throw error;
-  }
-  fsyncDirectory(dir);
-}
-
 /**
  * File-backed appointment storage. Single process, single writer. There is no
  * lock across processes: each write reads the whole file, then replaces it, so
@@ -171,14 +127,14 @@ export function createFileAppointmentStorage(options: {
       }
       const copy = parseAppointment(structuredClone(appointment));
       if (copy === undefined) throw new Error("appointment file: invalid entry");
-      writeAppointments(path, [...appointments, copy]);
+      writeJsonAtomic(path, [...appointments, copy]);
       return { status: "created" };
     },
     delete(id) {
       const appointments = readAppointments(path);
       const found = appointments.find((item) => item.id === id);
       if (found === undefined) return { status: "not-found" };
-      writeAppointments(
+      writeJsonAtomic(
         path,
         appointments.filter((item) => item.id !== id),
       );
