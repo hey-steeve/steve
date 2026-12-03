@@ -35,6 +35,22 @@ describe("createAgendaNotificationSource", () => {
     expect(await createAgendaNotificationSource(agendaWith()).getAppointment("zz")).toBeNull();
   });
 
+  it("reads result.value once", async () => {
+    const agenda = agendaWith();
+    const found = agenda.get("apt_1");
+    if (found.status !== "success") throw new Error("missing");
+    let reads = 0;
+    const result = {
+      status: "success" as const,
+      get value() {
+        reads += 1;
+        return reads === 1 ? found.value : { ...found.value, id: "other", startsAt: ENDS };
+      },
+    };
+    const source = createAgendaNotificationSource({ ...agenda, get: () => result });
+    expect(await source.getAppointment("apt_1")).toEqual({ id: "apt_1", startAt: STARTS, endAt: ENDS });
+  });
+
   it("throws a generic error on a storage error", async () => {
     const agenda = agendaWith();
     const broken: Agenda = {

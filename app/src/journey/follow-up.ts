@@ -7,8 +7,8 @@ export function createAgendaNotificationSource(agenda: Agenda): AgendaSource {
     async getAppointment(id) {
       const result = agenda.get(id);
       if (result.status === "success") {
-        const { startsAt, endsAt } = result.value;
-        return { id: result.value.id, startAt: startsAt, endAt: endsAt };
+        const { id: appointmentId, startsAt, endsAt } = result.value;
+        return { id: appointmentId, startAt: startsAt, endAt: endsAt };
       }
       if (result.error.kind === "not-found") return null;
       throw new Error("follow-up: agenda unavailable");

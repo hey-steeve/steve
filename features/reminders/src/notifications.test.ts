@@ -900,6 +900,78 @@ describe("answer", () => {
     expect(logged.length).toBe(1);
   });
 
+  it("succeeds when the storage list fails after the answer is committed", async () => {
+    const inner = new InMemoryNotificationStorage();
+    let broken = false;
+    const storage: NotificationStorage = {
+      create: (n) => inner.create(n),
+      get: (id) => inner.get(id),
+      list: async () => {
+        if (broken) throw new Error("list down");
+        return inner.list();
+      },
+      replace: (id, expected, n) => inner.replace(id, expected, n),
+    };
+    const env = await sentEnv({ storage });
+    broken = true;
+    const result = await env.service.answer({ notificationId: QID, value: "done" });
+    expect(result.ok && result.value.followUp).toBe("done");
+    expect((await inner.get(QID))?.state.status).toBe("answered");
+    expect(env.logged.length).toBe(1);
+  });
+
+  it("reports CLOCK_FAILURE when the clock is before sentAt, and writes nothing", async () => {
+    const env = await sentEnv();
+    env.setTime("2026-11-28T10:29:59.999Z");
+    const result = await env.service.answer({ notificationId: QID, value: "done" });
+    expect(result).toEqual({
+      ok: false,
+      error: { code: "CLOCK_FAILURE", message: "Notification clock failed." },
+    });
+    expect((await env.storage.get(QID))?.state).toEqual({ status: "sent", sentAt: END });
+    expect(env.logged).toEqual([]);
+  });
+
+  it("accepts a clock equal to sentAt", async () => {
+    const env = await sentEnv();
+    env.setTime(END);
+    const result = await env.service.answer({ notificationId: QID, value: "done" });
+    expect(result.ok && result.value.followUp).toBe("done");
+  });
+
+  it("reports STORAGE_FAILURE when storage returns another id, and writes nothing", async () => {
+    const inner = new InMemoryNotificationStorage();
+    const replaced: string[] = [];
+    const env0 = await sentEnv({ storage: inner });
+    const original = await inner.get(QID);
+    if (original === null) throw new Error("missing");
+    const storage: NotificationStorage = {
+      create: (n) => inner.create(n),
+      get: async () => ({ ...original, id: "apt_2:done-question", appointmentId: "apt_2" }),
+      list: () => inner.list(),
+      replace: async (id, expected, n) => {
+        replaced.push(id);
+        return inner.replace(id, expected, n);
+      },
+    };
+    const service = createNotificationService({
+      agendaSource: { getAppointment: async () => null },
+      storage,
+      actionLog: {
+        append: async (entry) => {
+          env0.logged.push(entry);
+          return { ok: true, value: { ...entry, id: "l", seq: 1 } };
+        },
+      },
+      now: () => new Date(ANSWERED_AT),
+    });
+    const result = await service.answer({ notificationId: QID, value: "done" });
+    expect(result.ok === false && result.error.code).toBe("STORAGE_FAILURE");
+    expect(replaced).toEqual([]);
+    expect(env0.logged).toEqual([]);
+    expect((await inner.get(QID))?.state.status).toBe("sent");
+  });
+
   it("reports STORAGE_FAILURE when the put-back fails", async () => {
     const inner = new InMemoryNotificationStorage();
     const storage: NotificationStorage = {
@@ -945,6 +1017,9 @@ describe("followUpState", () => {
     ["sent", [reminder, question({ status: "sent", sentAt: END })], "awaiting-answer"],
     ["done", [reminder, answer("done")], "done"],
     ["not-done", [reminder, answer("not-done")], "not-done"],
+    ["sent then done", [question({ status: "sent", sentAt: END }), answer("done")], "done"],
+    ["not-done then sent", [answer("not-done"), question({ status: "sent", sentAt: END })], "not-done"],
+    ["done then sent", [answer("done"), question({ status: "sent", sentAt: END })], "done"],
   ] as const)("%s is %s", (_name, items, expected) => {
     expect(followUpState(items)).toBe(expected);
   });

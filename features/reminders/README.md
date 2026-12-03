@@ -325,12 +325,15 @@ the follow-up state of that appointment.
 The follow-up state is derived, not stored. It reads the `done-question` of the
 appointment: none or `pending` is `upcoming`, `sent` is `awaiting-answer`,
 answered `done` is `done`, answered `not-done` is `not-done`. Without `endAt`
-there is no question, so the follow-up stays `upcoming`.
+there is no question, so the follow-up stays `upcoming`. `answer` does not read
+storage again: it derives the state from the answered question it just wrote.
+An answered question wins over a sent one.
 
 Errors: `INVALID_INPUT` for a bad value or id, a `reminder-before`, a question
 not sent yet, an already answered question, and a state conflict (two
 concurrent answers: one wins). `REMINDER_NOT_FOUND` for an unknown id.
-`STORAGE_FAILURE` for a storage error. The clock is read before any write.
+`STORAGE_FAILURE` for a storage error or a stored id that differs from the
+requested one. `CLOCK_FAILURE` for a bad clock or a clock before `sentAt`. The clock is read before any write.
 
 A success writes one action log entry (actor user, action `answer`, subject
 kind `answer`). If the log fails, the notification goes back to `sent` and the

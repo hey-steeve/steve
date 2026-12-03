@@ -34,14 +34,15 @@ export type AnswerNotificationOutput = {
 
 /** Follow-up state of ONE appointment, read from its done-question. No question: upcoming. */
 export function followUpState(notifications: readonly Notification[]): FollowUpState {
+  let awaiting = false;
   for (const item of notifications) {
     if (item.kind !== "done-question") continue;
-    if (item.state.status === "sent") return "awaiting-answer";
     if (item.state.status === "answered") {
       return item.state.answer.value === "done" ? "done" : "not-done";
     }
+    if (item.state.status === "sent") awaiting = true;
   }
-  return "upcoming";
+  return awaiting ? "awaiting-answer" : "upcoming";
 }
 
 export type NotificationDispatchOutcome =
@@ -228,7 +229,7 @@ export function createNotificationService(
           return failure("REMINDER_NOT_FOUND", "Notification was not found.", "notificationId");
         }
         const parsed = parseNotification(raw);
-        if (!parsed.ok) throw new Error();
+        if (!parsed.ok || parsed.value.id !== id) throw new Error();
         original = parsed.value;
       } catch {
         return failure("STORAGE_FAILURE", "Notification storage failed.");
@@ -243,6 +244,9 @@ export function createNotificationService(
       if (state.status === "answered") {
         return failure("INVALID_INPUT", "Notification was already answered.", "notificationId");
       }
+      if (clock.value.epoch < Date.parse(state.sentAt)) {
+        return failure("CLOCK_FAILURE", "Notification clock failed.");
+      }
       const checked = parseNotification({
         ...original,
         state: {
@@ -251,7 +255,7 @@ export function createNotificationService(
           answer: { value, answeredAt: clock.value.iso },
         },
       });
-      if (!checked.ok) return failure("INVALID_INPUT", "Answer is invalid.");
+      if (!checked.ok) return failure("CLOCK_FAILURE", "Notification clock failed.");
       const answered = checked.value;
       try {
         const replaced = await storage.replace(id, "sent", answered);
@@ -289,12 +293,9 @@ export function createNotificationService(
           ? failure("DEPENDENCY_FAILURE", "Answer was not logged.")
           : failure("STORAGE_FAILURE", "Answer is stored but was not logged.");
       }
-      const all = await listValid();
-      if (!all.ok) return all;
-      const related = all.value.filter((item) => item.appointmentId === answered.appointmentId);
       return {
         ok: true,
-        value: { followUp: followUpState(related), notification: structuredClone(answered) },
+        value: { followUp: followUpState([answered]), notification: structuredClone(answered) },
       };
     },
 
