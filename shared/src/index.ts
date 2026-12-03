@@ -17,3 +17,27 @@ export type {
   Practitioner,
   PractitionerAddress,
 } from "./directory.ts";
+export {
+  actionActorKinds,
+  actionKinds,
+  actionOutcomes,
+  actionSubjectKinds,
+  parseActionLogEntry,
+  parseNewActionLogEntry,
+} from "./action-log.ts";
+export type {
+  ActionActor,
+  ActionKind,
+  ActionLogAppendError,
+  ActionLogAppendResult,
+  ActionLogEntry,
+  ActionLogWriter,
+  ActionOutcome,
+  ActionSubject,
+  NewActionLogEntry,
+} from "./action-log.ts";
+export type {
+  ContractError,
+  ContractIssue,
+  ParseResult,
+} from "./contract-error.ts";
