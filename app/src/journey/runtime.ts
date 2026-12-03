@@ -63,19 +63,25 @@ export type JourneyRuntime = {
   acceptProposal(input: AcceptInput): Promise<AcceptResult>;
 };
 
+const CLOCK_MESSAGE = "journey: invalid clock";
+const isInvalidClock = (error: unknown): boolean => error instanceof TypeError && error.message === CLOCK_MESSAGE;
+
 const fail = (step: JourneyStep, reason: string): JourneyError => ({ kind: "error", step, reason });
 
 /** Server only: uses node:crypto, node:path and the file adapters. */
 export function createJourneyRuntime(options: { readonly dataDir: string; readonly now: () => Date }): JourneyRuntime {
   const { dataDir, now } = options;
-  if (typeof dataDir !== "string" || dataDir === "" || typeof now !== "function") {
+  if (typeof dataDir !== "string" || dataDir.trim() === "" || dataDir.includes("\0") || typeof now !== "function") {
     throw new TypeError("journey: invalid options");
   }
   const readClock = (): Date => {
-    const value = now();
-    if (!(value instanceof Date) || !Number.isFinite(value.getTime())) {
-      throw new TypeError("journey: invalid clock");
+    let value: unknown;
+    try {
+      value = now();
+    } catch {
+      throw new TypeError(CLOCK_MESSAGE);
     }
+    if (!(value instanceof Date) || !Number.isFinite(value.getTime())) throw new TypeError(CLOCK_MESSAGE);
     return value;
   };
   const checkedNow = () => readClock();
@@ -95,6 +101,22 @@ export function createJourneyRuntime(options: { readonly dataDir: string; readon
     now: checkedNow,
   });
 
+  const chains = new Map<string, Promise<void>>();
+
+  /** Per-id exclusive queue. One runtime instance only. */
+  function runExclusive<T>(id: string, task: () => Promise<T>): Promise<T> {
+    const run = (chains.get(id) ?? Promise.resolve()).then(task, task);
+    const tail = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    chains.set(id, tail);
+    void tail.then(() => {
+      if (chains.get(id) === tail) chains.delete(id);
+    });
+    return run;
+  }
+
   async function log(
     writer: ActionLogWriter,
     actor: ActionActor,
@@ -111,7 +133,7 @@ export function createJourneyRuntime(options: { readonly dataDir: string; readon
       });
       return result.ok;
     } catch (error) {
-      if (error instanceof TypeError) throw error;
+      if (isInvalidClock(error)) throw error;
       return false;
     }
   }
@@ -137,46 +159,57 @@ export function createJourneyRuntime(options: { readonly dataDir: string; readon
       return { kind: "proposal", proposal };
     },
 
-    async acceptProposal(input) {
-      const proposalId = input.proposalId;
-      const request = input.request;
-      const candidates = input.candidates;
-      const caller = input.caller;
-      const location = input.location;
-
-      const history = await actionLog.read({ subject: { kind: "proposal", id: proposalId } });
-      if (!history.some((e) => e.actor.kind === "steve")) return fail("acceptance", "unknown proposal");
-      if (history.some((e) => e.actor.kind === "user")) return fail("acceptance", "already accepted");
-      if (!(await log(actionLog, { kind: "user" }, proposalId, "accepted"))) {
-        return fail("acceptance", "action log failed");
-      }
-
-      let booking: BookingResult;
-      try {
-        booking = await bookAppointment(request, candidates, caller, { actionLog, now: checkedNow });
-      } catch (error) {
-        if (error instanceof TypeError && error.message === "journey: invalid clock") throw error;
-        return fail("booking", "booking failed");
-      }
-
-      let registered: RegisterBookingResult;
-      try {
-        registered = await registerConfirmedBooking({ booking, location }, { agenda, actionLog, clock: { now: checkedNow } });
-      } catch (error) {
-        if (error instanceof TypeError) throw error;
-        return fail("calendar", "calendar failed");
-      }
-      if (registered.status === "error") return fail("calendar", registered.error.kind);
-      if (registered.status === "skipped") {
-        return { kind: "accepted", proposalId, booking, calendar: "skipped", notifications: [] };
-      }
-
-      const planned = await planFollowUp(
-        { appointmentId: registered.appointment.id, minutesBefore: REMINDER_MINUTES_BEFORE },
-        notifications,
-      );
-      if (!planned.ok) return fail("notifications", planned.error.code);
-      return { kind: "accepted", proposalId, booking, calendar: "registered", notifications: planned.value };
+    acceptProposal(input) {
+      return runExclusive(input.proposalId, () => acceptLocked(input));
     },
   };
+
+  async function acceptLocked(input: AcceptInput): Promise<AcceptResult> {
+    const proposalId = input.proposalId;
+    const request = input.request;
+    const candidates = input.candidates;
+    const caller = input.caller;
+    const location = input.location;
+
+    let history: Awaited<ReturnType<ActionLog["read"]>>;
+    try {
+      history = await actionLog.read({ subject: { kind: "proposal", id: proposalId } });
+    } catch (error) {
+      if (isInvalidClock(error)) throw error;
+      return fail("acceptance", "action log failed");
+    }
+    if (!history.some((e) => e.actor.kind === "steve")) return fail("acceptance", "unknown proposal");
+    if (history.some((e) => e.actor.kind === "user")) return fail("acceptance", "already accepted");
+    if (!(await log(actionLog, { kind: "user" }, proposalId, "accepted"))) {
+      return fail("acceptance", "action log failed");
+    }
+
+    let booking: BookingResult;
+    try {
+      booking = await bookAppointment(request, candidates, caller, { actionLog, now: checkedNow });
+    } catch (error) {
+      if (isInvalidClock(error)) throw error;
+      return fail("booking", "booking failed");
+    }
+
+    let registered: RegisterBookingResult;
+    try {
+      registered = await registerConfirmedBooking({ booking, location }, { agenda, actionLog, clock: { now: checkedNow } });
+    } catch (error) {
+      if (isInvalidClock(error)) throw error;
+      return fail("calendar", "calendar failed");
+    }
+    if (registered.status === "error") return fail("calendar", registered.error.kind);
+    if (registered.status === "skipped") {
+      return { kind: "accepted", proposalId, booking, calendar: "skipped", notifications: [] };
+    }
+
+    const planned = await planFollowUp(
+      { appointmentId: registered.appointment.id, minutesBefore: REMINDER_MINUTES_BEFORE },
+      notifications,
+    );
+    if (!planned.ok && planned.error.code === "CLOCK_FAILURE") throw new TypeError(CLOCK_MESSAGE);
+    if (!planned.ok) return fail("notifications", planned.error.code);
+    return { kind: "accepted", proposalId, booking, calendar: "registered", notifications: planned.value };
+  }
 }

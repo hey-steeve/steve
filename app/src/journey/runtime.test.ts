@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { appendFileSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -184,6 +184,32 @@ describe("acceptProposal", () => {
   });
 });
 
+describe("concurrency", () => {
+  it("lets one of two concurrent acceptances book", async () => {
+    const runtime = build();
+    await runtime.propose(observation("H"));
+    const first = accept([[confirm]]);
+    const second = accept([[confirm]]);
+    const results = await Promise.all([runtime.acceptProposal(first.input), runtime.acceptProposal(second.input)]);
+    expect(results.map((r) => r.kind)).toEqual(["accepted", "error"]);
+    expect(results[1]).toEqual({ kind: "error", step: "acceptance", reason: "already accepted" });
+    expect(first.caller.getHistory()).toHaveLength(1);
+    expect(second.caller.getHistory()).toHaveLength(0);
+    expect((await actions(runtime)).filter((a) => a === "proposal:user")).toHaveLength(1);
+  });
+});
+
+describe("action log read failure", () => {
+  it("returns an acceptance error", async () => {
+    const runtime = build();
+    await runtime.propose(observation("H"));
+    appendFileSync(join(dir, "action-log.jsonl"), "not json\n{}\n");
+    const { input, caller } = accept([[confirm]]);
+    expect(await runtime.acceptProposal(input)).toEqual({ kind: "error", step: "acceptance", reason: "action log failed" });
+    expect(caller.getHistory()).toHaveLength(0);
+  });
+});
+
 describe("full sequence and restart", () => {
   it("logs proposal, acceptance, call, booking, reminder, done-question, answer in order", async () => {
     const runtime = build();
@@ -237,6 +263,42 @@ describe("options and clock", () => {
     const runtime = createJourneyRuntime({ dataDir: dir, now: () => new Date("nope") });
     await expect(runtime.propose(observation("H"))).rejects.toThrow("journey: invalid clock");
     expect(await runtime.actionLog.read()).toEqual([]);
+  });
+
+  const badClocks: [string, () => Date][] = [
+    ["throws", () => { throw new Error("boom"); }],
+    ["is not a date", () => Object.create(null)],
+    ["is NaN", () => new Date(NaN)],
+  ];
+  it.each(badClocks)("rejects with a clock error when the clock %s", async (_name, clock) => {
+    const runtime = createJourneyRuntime({ dataDir: dir, now: clock });
+    await expect(runtime.propose(observation("H"))).rejects.toThrow(new TypeError("journey: invalid clock"));
+    const good = build();
+    await good.propose(observation("H"));
+    const broken = createJourneyRuntime({ dataDir: dir, now: clock });
+    await expect(broken.acceptProposal(accept([[confirm]]).input)).rejects.toThrow(new TypeError("journey: invalid clock"));
+  });
+
+  it("rejects with a clock error when the clock fails late in acceptance", async () => {
+    let calls = 0;
+    let limit = Infinity;
+    const counting = () => (++calls > limit ? new Date(NaN) : new Date(time));
+    const probe = createJourneyRuntime({ dataDir: dir, now: counting });
+    await probe.propose(observation("H"));
+    const before = calls;
+    await probe.acceptProposal(accept([[confirm]]).input);
+    const total = calls - before;
+    rmSync(dir, { recursive: true, force: true });
+    dir = mkdtempSync(join(tmpdir(), "journey-"));
+    calls = 0;
+    const runtime = createJourneyRuntime({ dataDir: dir, now: counting });
+    await runtime.propose(observation("H"));
+    limit = calls + total - 1;
+    await expect(runtime.acceptProposal(accept([[confirm]]).input)).rejects.toThrow(new TypeError("journey: invalid clock"));
+  });
+
+  it.each(["  ", "a\0b"])("rejects dataDir %j", (dataDir) => {
+    expect(() => createJourneyRuntime({ dataDir, now })).toThrow("journey: invalid options");
   });
 
   it("stamps entries with the injected clock", async () => {
