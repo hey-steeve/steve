@@ -5,6 +5,8 @@ export {
   generateDemoExport,
 } from "./generate-demo-export.ts";
 export type { HealthClock } from "./generate-demo-export.ts";
+export { evolution } from "./evolution.ts";
+export type { EvolutionPeriod, EvolutionPoint } from "./evolution.ts";
 export { HEALTH_RECORD_LIST, buildRecord } from "./records.ts";
 export type {
   HealthRecord,
