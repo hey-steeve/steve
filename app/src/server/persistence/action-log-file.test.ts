@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createActionLog } from "@steve/action-log";
 import type { NewActionLogEntry } from "@steve/shared";
-import { createFileActionLogStorage } from "./action-log-file.ts";
+import { createFileActionLogStorage, writeAllSync } from "./action-log-file.ts";
 
 const input: NewActionLogEntry = {
   actor: { kind: "steve" },
@@ -150,5 +150,34 @@ describe("file action log storage", () => {
   it("creates the directory with mode 0o700", async () => {
     await open().append(input);
     expect(statSync(join(dir, "nested")).mode & 0o777).toBe(0o700);
+  });
+});
+
+describe("writeAllSync", () => {
+  it("retries short writes until every byte is written, across a multi-byte character", () => {
+    const input = "a\u00e9\u20ac\ud83d\ude00z\n";
+    const chunks: Buffer[] = [];
+    const calls: Array<[number, number]> = [];
+    writeAllSync(7, input, (_fd, buffer, offset, length) => {
+      const n = Math.min(2, length);
+      calls.push([offset, length]);
+      chunks.push(Buffer.from(buffer.buffer, buffer.byteOffset + offset, n).subarray());
+      return n;
+    });
+    expect(Buffer.concat(chunks).toString("utf8")).toBe(input);
+    expect(Buffer.concat(chunks).equals(Buffer.from(input, "utf8"))).toBe(true);
+    expect(calls.length).toBeGreaterThan(1);
+    expect(calls.every(([offset], i) => offset === i * 2)).toBe(true);
+  });
+
+  it("throws when the writer makes no progress and does not call it again", () => {
+    let calls = 0;
+    expect(() =>
+      writeAllSync(7, "abc", () => {
+        calls += 1;
+        return 0;
+      }),
+    ).toThrow("action log: write made no progress");
+    expect(calls).toBe(1);
   });
 });
