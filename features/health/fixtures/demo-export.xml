@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <HealthData locale="en_US">
  <ExportDate value="2028-03-10 12:00:00 +0000"/>
- <Me HKCharacteristicTypeIdentifierDateOfBirth="1995-08-10" HKCharacteristicTypeIdentifierBiologicalSex="HKBiologicalSexMale" HKCharacteristicTypeIdentifierBloodType="HKBloodTypeNotSet"/>
+ <Me HKCharacteristicTypeIdentifierDateOfBirth="1994-04-07" HKCharacteristicTypeIdentifierBiologicalSex="HKBiologicalSexMale" HKCharacteristicTypeIdentifierBloodType="HKBloodTypeNotSet" HKCharacteristicTypeIdentifierFitzpatrickSkinType="HKFitzpatrickSkinTypeNotSet"/>
   <Record type="HKQuantityTypeIdentifierStepCount" sourceName="Steve Demo" unit="count" creationDate="2028-01-29 23:59:59 +0000" startDate="2028-01-29 00:00:00 +0000" endDate="2028-01-29 23:59:59 +0000" value="14000"/>
   <Record type="HKQuantityTypeIdentifierActiveEnergyBurned" sourceName="Steve Demo" unit="kcal" creationDate="2028-01-29 23:59:59 +0000" startDate="2028-01-29 00:00:00 +0000" endDate="2028-01-29 23:59:59 +0000" value="500"/>
   <Record type="HKQuantityTypeIdentifierBodyMass" sourceName="Steve Demo" unit="kg" creationDate="2028-01-29 07:30:00 +0000" startDate="2028-01-29 07:30:00 +0000" endDate="2028-01-29 07:30:00 +0000" value="73"/>

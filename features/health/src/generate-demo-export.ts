@@ -123,7 +123,7 @@ export function generateDemoExport(clock: HealthClock): string {
     '<?xml version="1.0" encoding="UTF-8"?>',
     '<HealthData locale="en_US">',
     ` <ExportDate value="${formatAppleDate(now)}"/>`,
-    ' <Me HKCharacteristicTypeIdentifierDateOfBirth="1995-08-10" HKCharacteristicTypeIdentifierBiologicalSex="HKBiologicalSexMale" HKCharacteristicTypeIdentifierBloodType="HKBloodTypeNotSet"/>',
+    ' <Me HKCharacteristicTypeIdentifierDateOfBirth="1994-04-07" HKCharacteristicTypeIdentifierBiologicalSex="HKBiologicalSexMale" HKCharacteristicTypeIdentifierBloodType="HKBloodTypeNotSet" HKCharacteristicTypeIdentifierFitzpatrickSkinType="HKFitzpatrickSkinTypeNotSet"/>',
     ...records.map(formatRecord),
     "</HealthData>",
     "",

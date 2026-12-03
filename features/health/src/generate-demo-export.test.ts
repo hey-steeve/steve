@@ -92,6 +92,11 @@ describe("content", () => {
     expect(xml.startsWith('<?xml version="1.0" encoding="UTF-8"?>\n<HealthData locale="en_US">\n')).toBe(true);
     expect(xml).toMatch(/<ExportDate value="2028-03-10 12:00:00 \+0000"\/>/);
     expect(xml).toMatch(/<Me /);
+    const me = xml.split("\n").find((line) => line.startsWith(" <Me "));
+    expect(me).toContain('HKCharacteristicTypeIdentifierDateOfBirth="1994-04-07"');
+    expect(me).toContain('HKCharacteristicTypeIdentifierBiologicalSex="HKBiologicalSexMale"');
+    expect(me).toContain('HKCharacteristicTypeIdentifierBloodType="HKBloodTypeNotSet"');
+    expect(me).toContain('HKCharacteristicTypeIdentifierFitzpatrickSkinType="HKFitzpatrickSkinTypeNotSet"');
     expect(xml.endsWith("</HealthData>\n")).toBe(true);
   });
 
