@@ -19,6 +19,21 @@ describe("createInMemoryProfileStore", () => {
     expect(first.preferences).not.toBe(second.preferences);
   });
 
+  it("deep-clones lab observations so a mutated snapshot does not leak", () => {
+    const store = createInMemoryProfileStore();
+    const first = store.get();
+    const observation = first.labObservations[0];
+    if (observation === undefined) throw new Error("no observation");
+    Object.assign(observation.valueQuantity, { value: 999 });
+    Object.assign(observation.referenceRange[0], { text: "changed" });
+    Object.assign(observation.interpretation[0].coding[0], { code: "L" });
+    Object.assign(observation.code.coding[0], { display: "changed" });
+    Object.assign(observation.category[0].coding[0], { code: "changed" });
+    const next = store.get();
+    expect(next.labObservations).toEqual(loadDemoPatientMemory().labObservations);
+    expect(next.labObservations).not.toBe(first.labObservations);
+  });
+
   it("adds and removes preferences with trimming, deduplication, and bounds", () => {
     const store = createInMemoryProfileStore();
     const initialCount = store.get().preferences.length;

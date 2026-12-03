@@ -1,10 +1,12 @@
 import {
   type DeclaredEntry,
+  isFhirSystem,
   createDemoPatientMemorySeed,
   loadDemoPatientMemory,
   parsePatientMemory,
   PatientMemoryParseError,
 } from "./index.ts";
+import { loincDisplay } from "./demo-user.ts";
 import { expect, it } from "vitest";
 
 const asOf = "2026-11-22";
@@ -115,6 +117,7 @@ const expected = {
     "Prévenir la veille si le rendez-vous est en journée.",
   ],
   callHistory: [],
+  labObservations: createDemoPatientMemorySeed().labObservations,
 };
 
 const realIdentifier =
@@ -261,14 +264,29 @@ it("keeps the knee X-ray as a history sentence", () => {
   );
 });
 
+function guardFailures(memory: unknown): string[] {
+  const failures: string[] = [];
+  walk(memory, (path, key, text) => {
+    if (key === "system" && isFhirSystem(text)) {
+      return;
+    }
+    if (
+      realIdentifier.test(text) ||
+      interpretation.test(text) ||
+      forbiddenKey.test(key)
+    ) {
+      failures.push(path);
+    }
+  });
+  return failures;
+}
+
 it("marks the fixture as demo and carries no real identifier", () => {
   const memory = loadDemoPatientMemory();
   expect(memory.demo).toBe(true);
+  expect(guardFailures(memory)).toEqual([]);
   const identifiers: string[] = [];
-  walk(memory, (path, key, text) => {
-    expect(text, path).not.toMatch(realIdentifier);
-    expect(text, path).not.toMatch(interpretation);
-    expect(key, path).not.toMatch(forbiddenKey);
+  walk(memory, (_path, key, text) => {
     if (key === "identifier") {
       expect(text).toMatch(/^DEMO-RPPS-\d{4}$/);
       identifiers.push(text);
@@ -276,6 +294,18 @@ it("marks the fixture as demo and carries no real identifier", () => {
   });
   expect(identifiers).toHaveLength(5);
   expect(new Set(identifiers).size).toBe(identifiers.length);
+});
+
+it("makes the fixture walk report an unlisted URL in a system field", () => {
+  const bad = structuredClone(createDemoPatientMemorySeed());
+  const coding = bad.labObservations[0]?.code.coding[0];
+  if (coding === undefined) {
+    throw new Error("missing coding");
+  }
+  Object.assign(coding, { system: "https://example.org/codes" });
+  expect(guardFailures(bad)).toEqual([
+    "labObservations[0].code.coding[0].system",
+  ]);
 });
 
 it("rejects a record that is not demo or that looks real", () => {
@@ -377,4 +407,28 @@ it("keeps a load free of an earlier seed mutation", () => {
   const seed = createDemoPatientMemorySeed();
   seed.identity.givenName = "Wade";
   expect(loadDemoPatientMemory().identity.givenName).toBe("Peter");
+});
+
+const frenchName: Record<string, string> = {
+  "718-7": "Hémoglobine",
+  "2276-4": "Ferritine",
+  "1558-6": "Glycémie à jeun",
+  "13457-7": "Cholestérol LDL",
+  "3016-3": "TSH",
+  "1989-3": "Vitamine D",
+};
+
+it("gives each lab observation its official LOINC display and a French text", () => {
+  const observations = createDemoPatientMemorySeed().labObservations;
+  expect(observations).toHaveLength(15);
+  for (const observation of observations) {
+    const coding = observation.code.coding[0];
+    if (coding === undefined) {
+      throw new Error("missing coding");
+    }
+    const table: Record<string, string> = loincDisplay;
+    expect(coding.display).toBe(table[coding.code]);
+    expect(coding.display).not.toBe(observation.code.text);
+    expect(observation.code.text).toBe(frenchName[coding.code]);
+  }
 });
