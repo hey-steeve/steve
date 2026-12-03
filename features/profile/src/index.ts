@@ -3,6 +3,17 @@ export {
   loadDemoPatientMemory,
 } from "./demo-user.ts";
 export {
+  FHIR_INTERPRETATION_CODES,
+  FHIR_SYSTEMS,
+  isFhirSystem,
+} from "./fhir-observation.ts";
+export type {
+  FhirInterpretationCode,
+  FhirObservation,
+  FhirQuantity,
+  FhirReferenceRange,
+} from "./fhir-observation.ts";
+export {
   PatientMemoryParseError,
   parsePatientMemory,
 } from "./memory.ts";
