@@ -8,6 +8,6 @@ export type {
 } from "./sources.ts";
 export { buildBiomarkerSynthesis, synthesizeBiomarkers } from "./synthesis.ts";
 export type { SynthesisOptions, SynthesisResult } from "./synthesis.ts";
-export { possibleReadingTexts } from "./readings.ts";
+export { possibleReadingDrafts, possibleReadingTexts } from "./readings.ts";
 export { trendDirection } from "./trend.ts";
 export type { TrendDirection } from "./trend.ts";

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { possibleReadingTexts } from "./readings.ts";
+import { possibleReadingDrafts } from "./readings.ts";
 import { buildBiomarkerSynthesis } from "./synthesis.ts";
 import { peterParkerObservations } from "./fixture.test-data.ts";
 
@@ -9,6 +9,9 @@ const diagnosticPhrases: readonly (readonly string[])[] = [
   ["diagnosis", "of"],
   ["diagnosed", "with"],
   ["souffrez", "de"],
+  ["vous", "avez"],
+  ["diagnostic", "de"],
+  ["you", "suffer", "from"],
 ];
 
 function words(text: string): string[] {
@@ -54,6 +57,11 @@ describe("diagnostic phrase check (placeholder)", () => {
       "diagnosed with",
     );
     expect(findDiagnosticPhrase("Vous souffrez de y")).toBe("souffrez de");
+    expect(findDiagnosticPhrase("Vous avez, un souci")).toBe("vous avez");
+    expect(findDiagnosticPhrase("Un DIAGNOSTIC de y")).toBe("diagnostic de");
+    expect(findDiagnosticPhrase("Do you  suffer, from x")).toBe(
+      "you suffer from",
+    );
   });
 
   it("does not flag near misses", () => {
@@ -68,7 +76,7 @@ describe("diagnostic phrase check (placeholder)", () => {
   });
 
   it("finds none in the readings texts", () => {
-    for (const text of Object.values(possibleReadingTexts).flat()) {
+    for (const text of possibleReadingDrafts) {
       expect(findDiagnosticPhrase(text)).toBeUndefined();
     }
   });
