@@ -316,6 +316,27 @@ safe. The supplied `InMemoryReminderStorage`:
 Storage and dependency failures are converted to bounded generic errors. The
 core does not log patient content.
 
+## Answer and follow-up state
+
+`NotificationService.answer({ notificationId, value })` takes `done` or
+`not-done` for a sent `done-question`. It returns the answered notification and
+the follow-up state of that appointment.
+
+The follow-up state is derived, not stored. It reads the `done-question` of the
+appointment: none or `pending` is `upcoming`, `sent` is `awaiting-answer`,
+answered `done` is `done`, answered `not-done` is `not-done`. Without `endAt`
+there is no question, so the follow-up stays `upcoming`.
+
+Errors: `INVALID_INPUT` for a bad value or id, a `reminder-before`, a question
+not sent yet, an already answered question, and a state conflict (two
+concurrent answers: one wins). `REMINDER_NOT_FOUND` for an unknown id.
+`STORAGE_FAILURE` for a storage error. The clock is read before any write.
+
+A success writes one action log entry (actor user, action `answer`, subject
+kind `answer`). If the log fails, the notification goes back to `sent` and the
+call returns `DEPENDENCY_FAILURE`; if that put-back fails, `STORAGE_FAILURE`.
+The file adapter is single process, so the state check is not cross-process.
+
 ## Safety boundaries
 
 The feature schedules and relays declared information. It does not diagnose,
@@ -335,7 +356,6 @@ pnpm --filter @steve/reminders typecheck
 - Distributed locking.
 - A multi-process or multi-writer notification store (the file adapter is
   single process and single writer).
-- The user's answer to a `done-question` and the agenda glue (#159).
 - Push delivery of notifications.
 - An application-level scheduler or worker that calls `dispatchDue`.
 - Integration with `app/` or a concrete Agenda adapter.

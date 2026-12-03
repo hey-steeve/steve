@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { parseNewActionLogEntry, parseNotification } from "@steve/shared";
-import type { ActionLogWriter, NewActionLogEntry, Notification } from "@steve/shared";
+import type { ActionLogAppendResult, ActionLogWriter, NewActionLogEntry, Notification } from "@steve/shared";
 import {
   InMemoryNotificationStorage,
   createNotificationService,
+  followUpState,
   reminderLimits,
 } from "./index.ts";
 import type { AgendaAppointment, NotificationStorage } from "./index.ts";
@@ -710,5 +711,241 @@ describe("InMemoryNotificationStorage", () => {
     expect((await storage.get("m"))?.text).toBe("t");
     for (const entry of await storage.list()) Object.assign(entry, { text: "list" });
     expect((await storage.get("m"))?.text).toBe("t");
+  });
+});
+
+describe("answer", () => {
+  const QID = "apt_1:done-question";
+  async function sentEnv(options: Parameters<typeof setup>[0] = {}) {
+    const env = setup(options);
+    await env.service.planForAppointment(plan);
+    env.setTime(END);
+    await env.service.dispatchDue();
+    env.logged.length = 0;
+    env.setTime("2026-11-28T11:00:00.000Z");
+    return env;
+  }
+  const ANSWERED_AT = "2026-11-28T11:00:00.000Z";
+
+  it.each([
+    ["done", "done"],
+    ["not-done", "not-done"],
+  ] as const)("stores answer %s, logs once and returns the follow-up", async (value, followUp) => {
+    const { service, storage, logged } = await sentEnv();
+    const result = await service.answer({ notificationId: QID, value });
+    const expected = {
+      id: QID,
+      appointmentId: "apt_1",
+      kind: "done-question",
+      dueAt: END,
+      text: `Did your appointment of ${START} take place? Answer done or not done.`,
+      state: { status: "answered", sentAt: END, answer: { value, answeredAt: ANSWERED_AT } },
+    };
+    expect(result).toEqual({ ok: true, value: { followUp, notification: expected } });
+    expect(await storage.get(QID)).toEqual(expected);
+    expect(logged).toEqual([
+      {
+        actor: { kind: "user" },
+        action: "answer",
+        at: ANSWERED_AT,
+        subject: { kind: "answer", id: QID },
+        outcome: { status: "success", detail: `answer=${value}` },
+      },
+    ]);
+    expect(parseNewActionLogEntry(logged[0]).ok).toBe(true);
+  });
+
+  it("rejects an unknown id", async () => {
+    const { service, logged } = await sentEnv();
+    const result = await service.answer({ notificationId: "nope", value: "done" });
+    expect(result.ok === false && result.error.code).toBe("REMINDER_NOT_FOUND");
+    expect(logged).toEqual([]);
+  });
+
+  it("rejects a question that is not sent", async () => {
+    const env = setup();
+    await env.service.planForAppointment(plan);
+    const result = await env.service.answer({ notificationId: QID, value: "done" });
+    expect(result).toEqual({
+      ok: false,
+      error: { code: "INVALID_INPUT", message: "Notification was not sent yet.", field: "notificationId" },
+    });
+    expect((await env.storage.get(QID))?.state).toEqual({ status: "pending" });
+    expect(env.logged).toEqual([]);
+  });
+
+  it("rejects a sent reminder-before", async () => {
+    const { service, storage, logged } = await sentEnv();
+    const result = await service.answer({ notificationId: "apt_1:reminder-before", value: "done" });
+    expect(result).toEqual({
+      ok: false,
+      error: { code: "INVALID_INPUT", message: "Only a done-question can be answered.", field: "notificationId" },
+    });
+    expect((await storage.get("apt_1:reminder-before"))?.state.status).toBe("sent");
+    expect(logged).toEqual([]);
+  });
+
+  it("rejects an already answered question and keeps the first answer", async () => {
+    const { service, storage, logged } = await sentEnv();
+    await service.answer({ notificationId: QID, value: "done" });
+    const again = await service.answer({ notificationId: QID, value: "not-done" });
+    expect(again).toEqual({
+      ok: false,
+      error: { code: "INVALID_INPUT", message: "Notification was already answered.", field: "notificationId" },
+    });
+    const stored = await storage.get(QID);
+    expect(stored?.state.status === "answered" && stored.state.answer.value).toBe("done");
+    expect(logged.length).toBe(1);
+  });
+
+  it.each([["maybe"], [""], [undefined], [1]])("rejects value %s", async (value) => {
+    const { service, storage, logged } = await sentEnv();
+    const result = await service.answer({ notificationId: QID, value: loose(value) });
+    expect(result.ok === false && result.error.field).toBe("value");
+    expect((await storage.get(QID))?.state.status).toBe("sent");
+    expect(logged).toEqual([]);
+  });
+
+  it.each([[""], [undefined], [5]])("rejects notificationId %s", async (id) => {
+    const { service } = await sentEnv();
+    const result = await service.answer({ notificationId: loose(id), value: "done" });
+    expect(result.ok === false && result.error.field).toBe("notificationId");
+  });
+
+  it("fails on an invalid clock without write or log", async () => {
+    const env = await sentEnv();
+    const storage = env.storage;
+    const logged: NewActionLogEntry[] = [];
+    const service = createNotificationService({
+      agendaSource: { getAppointment: async () => null },
+      storage,
+      actionLog: { append: async (e) => (logged.push(e), { ok: true, value: { ...e, id: "l", seq: 1 } }) },
+      now: () => new Date(Number.NaN),
+    });
+    const result = await service.answer({ notificationId: QID, value: "done" });
+    expect(result.ok === false && result.error.code).toBe("CLOCK_FAILURE");
+    expect((await storage.get(QID))?.state.status).toBe("sent");
+    expect(logged).toEqual([]);
+  });
+
+  it("lets only one of two concurrent answers win", async () => {
+    const env = await sentEnv();
+    const [a, b] = await Promise.all([
+      env.service.answer({ notificationId: QID, value: "done" }),
+      env.service.answer({ notificationId: QID, value: "not-done" }),
+    ]);
+    expect([a.ok, b.ok].sort()).toEqual([false, true]);
+    expect(env.logged.length).toBe(1);
+  });
+
+  it("returns an error on a state conflict and logs nothing", async () => {
+    const inner = new InMemoryNotificationStorage();
+    const storage: NotificationStorage = {
+      create: (n) => inner.create(n),
+      get: (id) => inner.get(id),
+      list: () => inner.list(),
+      replace: async (id, expected, n) =>
+        expected === "sent" && n.state.status === "answered"
+          ? "state-conflict"
+          : inner.replace(id, expected, n),
+    };
+    const env = await sentEnv({ storage });
+    const result = await env.service.answer({ notificationId: QID, value: "done" });
+    expect(result).toEqual({
+      ok: false,
+      error: { code: "INVALID_INPUT", message: "Notification state conflict.", field: "notificationId" },
+    });
+    expect((await storage.get(QID))?.state.status).toBe("sent");
+    expect(env.logged).toEqual([]);
+  });
+
+  it("maps a not-found replace", async () => {
+    const inner = new InMemoryNotificationStorage();
+    const storage: NotificationStorage = {
+      create: (n) => inner.create(n),
+      get: (id) => inner.get(id),
+      list: () => inner.list(),
+      replace: async (id, expected, n) =>
+        n.state.status === "answered" ? "not-found" : inner.replace(id, expected, n),
+    };
+    const env = await sentEnv({ storage });
+    const result = await env.service.answer({ notificationId: QID, value: "done" });
+    expect(result.ok === false && result.error.code).toBe("REMINDER_NOT_FOUND");
+  });
+
+  it.each([
+    ["ok false", async (): Promise<ActionLogAppendResult> => ({ ok: false, error: { kind: "full" } })],
+    ["a rejection", async (): Promise<ActionLogAppendResult> => { throw new Error("down"); }],
+  ])("puts the question back to sent when the log fails with %s", async (_name, fail) => {
+    let broken = false;
+    const logged: NewActionLogEntry[] = [];
+    const env = await sentEnv({
+      append: async (entry) => {
+        if (broken) return fail();
+        logged.push(entry);
+        return { ok: true, value: { ...entry, id: "l", seq: 1 } };
+      },
+    });
+    logged.length = 0;
+    broken = true;
+    const result = await env.service.answer({ notificationId: QID, value: "done" });
+    expect(result).toEqual({
+      ok: false,
+      error: { code: "DEPENDENCY_FAILURE", message: "Answer was not logged." },
+    });
+    expect((await env.storage.get(QID))?.state).toEqual({ status: "sent", sentAt: END });
+    broken = false;
+    const retry = await env.service.answer({ notificationId: QID, value: "not-done" });
+    expect(retry.ok && retry.value.followUp).toBe("not-done");
+    expect(logged.length).toBe(1);
+  });
+
+  it("reports STORAGE_FAILURE when the put-back fails", async () => {
+    const inner = new InMemoryNotificationStorage();
+    const storage: NotificationStorage = {
+      create: (n) => inner.create(n),
+      get: (id) => inner.get(id),
+      list: () => inner.list(),
+      replace: async (id, expected, n) =>
+        expected === "answered" ? "state-conflict" : inner.replace(id, expected, n),
+    };
+    let broken = false;
+    const env = await sentEnv({
+      storage,
+      append: async (entry) =>
+        broken ? { ok: false, error: { kind: "full" } } : { ok: true, value: { ...entry, id: "l", seq: 1 } },
+    });
+    broken = true;
+    const result = await env.service.answer({ notificationId: QID, value: "done" });
+    expect(result.ok === false && result.error.code).toBe("STORAGE_FAILURE");
+  });
+});
+
+describe("followUpState", () => {
+  const base = { appointmentId: "a", dueAt: END, text: "t" } as const;
+  const question = (state: Extract<Notification, { kind: "done-question" }>["state"]): Notification => ({
+    ...base,
+    id: "a:done-question",
+    kind: "done-question",
+    state,
+  });
+  const reminder: Notification = {
+    ...base,
+    id: "a:reminder-before",
+    kind: "reminder-before",
+    state: { status: "sent", sentAt: START },
+  };
+  const answer = (value: "done" | "not-done") =>
+    question({ status: "answered", sentAt: END, answer: { value, answeredAt: END } });
+
+  it.each([
+    ["nothing", [], "upcoming"],
+    ["only a reminder", [reminder], "upcoming"],
+    ["pending", [reminder, question({ status: "pending" })], "upcoming"],
+    ["sent", [reminder, question({ status: "sent", sentAt: END })], "awaiting-answer"],
+    ["done", [reminder, answer("done")], "done"],
+    ["not-done", [reminder, answer("not-done")], "not-done"],
+  ] as const)("%s is %s", (_name, items, expected) => {
+    expect(followUpState(items)).toBe(expected);
   });
 });
