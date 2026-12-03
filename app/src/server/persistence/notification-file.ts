@@ -57,10 +57,11 @@ export function createFileNotificationStorage(options: {
   };
   return {
     async create(notification) {
+      const copy = checked(notification);
       const items = readNotifications(path);
-      if (items.some((item) => item.id === notification.id)) return "duplicate";
+      if (items.some((item) => item.id === copy.id)) return "duplicate";
       if (items.length >= maxEntries) return "full";
-      writeJsonAtomic(path, [...items, checked(notification)]);
+      writeJsonAtomic(path, [...items, copy]);
       return "created";
     },
     async get(id) {
@@ -73,11 +74,12 @@ export function createFileNotificationStorage(options: {
       const items = readNotifications(path);
       const current = items.find((item) => item.id === id);
       if (current === undefined) return "not-found";
-      if (notification.id !== id) return "state-conflict";
+      const copy = checked(notification);
+      if (copy.id !== id) return "state-conflict";
       if (current.state.status !== expectedStatus) return "state-conflict";
       writeJsonAtomic(
         path,
-        items.map((item) => (item.id === id ? checked(notification) : item)),
+        items.map((item) => (item.id === id ? copy : item)),
       );
       return "updated";
     },

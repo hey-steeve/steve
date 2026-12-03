@@ -18,6 +18,7 @@ function setup(options: {
   storage?: NotificationStorage;
   append?: ActionLogWriter["append"];
   start?: string;
+  onNow?: () => void;
 } = {}) {
   let time = new Date(options.start ?? "2026-11-27T08:00:00.000Z");
   const logged: NewActionLogEntry[] = [];
@@ -36,7 +37,10 @@ function setup(options: {
     agendaSource: { getAppointment: async (id) => (present && id === "apt_1" ? appointment() : null) },
     storage,
     actionLog,
-    now: () => time,
+    now: () => {
+      options.onNow?.();
+      return time;
+    },
   });
   return {
     service,
@@ -755,6 +759,14 @@ describe("answer", () => {
     expect(parseNewActionLogEntry(logged[0]).ok).toBe(true);
   });
 
+  it("reads the clock exactly once per answer", async () => {
+    let reads = 0;
+    const { service } = await sentEnv({ onNow: () => void (reads += 1) });
+    reads = 0;
+    await service.answer({ notificationId: QID, value: "done" });
+    expect(reads).toBe(1);
+  });
+
   it("rejects an unknown id", async () => {
     const { service, logged } = await sentEnv();
     const result = await service.answer({ notificationId: "nope", value: "done" });
@@ -1099,6 +1111,30 @@ describe("dispatch and answer serialization", () => {
       `notification-sent:${QID}`,
       `answer:${QID}`,
     ]);
+  });
+
+  it("reads the answer clock after waiting for the lock", async () => {
+    const hold = holdSent(QID);
+    const env = setup({ append: hold.append });
+    await env.service.planForAppointment(plan);
+    env.setTime(END);
+    const dispatch = env.service.dispatchDue();
+    await flush();
+    expect(hold.held).toHaveLength(1);
+    env.setTime(START);
+    const answer = env.service.answer({ notificationId: QID, value: "done" });
+    await flush();
+    const later = "2026-11-28T10:45:00.000Z";
+    env.setTime(later);
+    hold.held[0]?.resolve(true);
+    await dispatch;
+    const result = await answer;
+    expect(result.ok).toBe(true);
+    expect(await status(env.storage, QID)).toEqual({
+      status: "answered",
+      sentAt: END,
+      answer: { value: "done", answeredAt: later },
+    });
   });
 
   it("does not block different ids on each other", async () => {

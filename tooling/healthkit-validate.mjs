@@ -6,7 +6,7 @@ import { execFile } from "node:child_process";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { realpathSync } from "node:fs";
+import { realpathSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -53,6 +53,14 @@ function run(file, args) {
   });
 }
 
+function jarIsFile(jar) {
+  try {
+    return statSync(jar).isFile();
+  } catch {
+    return false;
+  }
+}
+
 async function download(url) {
   const response = await fetch(url);
   if (!response.ok) throw new Error(`schema download failed: HTTP ${response.status}`);
@@ -63,6 +71,7 @@ async function download(url) {
 export async function validate(argv, env, deps = {}) {
   const exec = deps.exec ?? run;
   const fetchSchema = deps.download ?? download;
+  const jarExists = deps.jarExists ?? jarIsFile;
   const out = deps.stdout ?? ((text) => process.stdout.write(text));
   const err = deps.stderr ?? ((text) => process.stderr.write(text));
 
@@ -74,6 +83,10 @@ export async function validate(argv, env, deps = {}) {
   const setup = readSetup(env);
   if (!setup.ok) {
     err(`${setup.message}\n`);
+    return 2;
+  }
+  if (!jarExists(setup.jar)) {
+    err(`healthkit-validate: JING_JAR does not point to a file (${setup.jar}). Set JING_JAR to the path of jing.jar.\n`);
     return 2;
   }
   let dir;
@@ -101,5 +114,13 @@ export async function validate(argv, env, deps = {}) {
   }
 }
 
-const isEntry = process.argv[1] !== undefined && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
-if (isEntry) process.exit(await validate(process.argv.slice(2), process.env));
+export function isEntryPoint(argv1, moduleUrl) {
+  if (argv1 === undefined) return false;
+  try {
+    return realpathSync(argv1) === realpathSync(fileURLToPath(moduleUrl));
+  } catch {
+    return false;
+  }
+}
+
+if (isEntryPoint(process.argv[1], import.meta.url)) process.exitCode = await validate(process.argv.slice(2), process.env);
