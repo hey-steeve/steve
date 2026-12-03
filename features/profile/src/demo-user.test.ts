@@ -7,7 +7,7 @@ import {
   parsePatientMemory,
   PatientMemoryParseError,
 } from "./index.ts";
-import { loincDisplay } from "./demo-user.ts";
+import { frenchMonths, loincDisplay } from "./demo-user.ts";
 import { expect, it } from "vitest";
 
 const asOf = "2026-11-22";
@@ -112,12 +112,18 @@ const expected = {
       waitDays: 14,
       reason: "Visite de suivi pour Lina",
     },
+    { kind: "note", text: "Prise de sang faite le 15 septembre 2025." },
+    { kind: "note", text: "Prise de sang faite le 10 mars 2026." },
+    {
+      kind: "note",
+      text: "Le 10 novembre 2026, le médecin traitant a délivré une ordonnance de vitamine D.",
+    },
   ],
   preferences: [
     "Créneaux après 18 h en semaine, ou le samedi matin.",
     "Prévenir la veille si le rendez-vous est en journée.",
   ],
-  callHistory: [],
+  callHistory: createDemoPatientMemorySeed().callHistory,
   labObservations: createDemoPatientMemorySeed().labObservations,
   labReports: createDemoPatientMemorySeed().labReports,
   documents: createDemoPatientMemorySeed().documents,
@@ -457,5 +463,86 @@ it("gives each lab observation its official LOINC display and a French text", ()
     expect(coding.display).toBe(table[coding.code]);
     expect(coding.display).not.toBe(observation.code.text);
     expect(observation.code.text).toBe(frenchName[coding.code]);
+  }
+});
+
+const longDate = /\b(\d{1,2}) (janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre) (\d{4})\b/g;
+
+function frenchLong(iso: string): string {
+  const [year, month, day] = iso.split("-").map(Number);
+  return `${day} ${frenchMonths[(month ?? 1) - 1]} ${year}`;
+}
+
+function historyTexts(memory: ReturnType<typeof loadDemoPatientMemory>): string[] {
+  return [
+    ...memory.callHistory.map((call) => call.summary),
+    ...memory.declaredHistory.filter(isNote).map((note) => note.text),
+  ];
+}
+
+it("books each visit with one call on its request date", () => {
+  const memory = loadDemoPatientMemory();
+  const visits = memory.declaredHistory.filter(isVisit);
+  expect(visits).toHaveLength(5);
+  for (const visit of visits) {
+    const calls = memory.callHistory.filter((call) => call.at === visit.requestedOn);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.direction).toBe("out");
+    expect(calls[0]?.summary).toContain(visit.practitioner.name);
+    expect(calls[0]?.summary).toContain(frenchLong(visit.seenOn));
+  }
+  expect(memory.callHistory.map((call) => call.summary).join("\n")).toContain(
+    "22 octobre 2025",
+  );
+  expect(memory.callHistory.length).toBeGreaterThanOrEqual(5);
+  expect(memory.callHistory.length).toBeLessThanOrEqual(8);
+});
+
+it("keeps the call history and the visits in date order before asOf", () => {
+  const memory = loadDemoPatientMemory();
+  const dates = memory.callHistory.map((call) => call.at);
+  expect(dates).toEqual([...dates].sort());
+  for (const at of dates) {
+    expect(at < memory.asOf).toBe(true);
+  }
+  for (const visit of memory.declaredHistory.filter(isVisit)) {
+    expect(visit.requestedOn <= visit.seenOn).toBe(true);
+    expect(visit.seenOn < memory.asOf).toBe(true);
+  }
+});
+
+it("names only dates that exist in a visit, a panel or a document", () => {
+  const seed = createDemoPatientMemorySeed();
+  const known = new Set<string>();
+  for (const visit of loadDemoPatientMemory().declaredHistory.filter(isVisit)) {
+    known.add(frenchLong(visit.requestedOn));
+    known.add(frenchLong(visit.seenOn));
+  }
+  for (const report of seed.labReports) {
+    known.add(frenchLong(report.effectiveDateTime.slice(0, 10)));
+  }
+  for (const document of seed.documents) {
+    known.add(frenchLong(document.issuedOn));
+  }
+  const named = historyTexts(loadDemoPatientMemory()).flatMap((text) => [
+    ...text.matchAll(longDate),
+  ]);
+  expect(named.length).toBeGreaterThan(0);
+  for (const match of named) {
+    expect(known.has(match[0])).toBe(true);
+  }
+});
+
+it("writes no lab value or flag in the calls and notes", () => {
+  const seed = createDemoPatientMemorySeed();
+  const values = new Set(
+    seed.labObservations.map((observation) => String(observation.valueQuantity.value)),
+  );
+  for (const text of historyTexts(loadDemoPatientMemory())) {
+    const tokens = text.replace(longDate, "").match(/\d+(?:[.,]\d+)?/g) ?? [];
+    for (const token of tokens) {
+      expect(values.has(token.replace(",", "."))).toBe(false);
+    }
+    expect(text).not.toMatch(/ \([HLN]\)| H\)|indicateur|ferritine|glyc[ée]mie|LDL|TSH|hémoglobine/i);
   }
 });

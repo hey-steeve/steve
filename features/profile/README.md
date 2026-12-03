@@ -37,7 +37,7 @@
 
 ## Demo and production
 
-`loadDemoPatientMemory` returns the demo patient Peter Parker. He is 32 on `2026-11-22`. His child Lina is 4 on that date. The record has `demo: true`. `createInMemoryProfileStore` seeds from `loadDemoPatientMemory` by default and bounds preferences, declared history, and call history.
+`loadDemoPatientMemory` returns the demo patient Peter Parker. He is 32 on `2026-11-22`. His child Lina is 4 on that date. The record has `demo: true`. The demo history holds the calls that booked each visit, two more calls, and three declared notes. They name only dates that exist in a visit, a panel or a document, and carry no lab value. `createInMemoryProfileStore` seeds from `loadDemoPatientMemory` by default and bounds preferences, declared history, and call history.
 
 Practitioner names, practice names, and street names are invented. Identifiers follow `DEMO-RPPS-0001`, with a different four-digit suffix for each practitioner. They are placeholders, not RPPS numbers and not ADELI numbers. The record has no phone and no email. It has three synthetic documents: a letter, a lab report, and a prescription. The knee X-ray is one sentence in the declared history.
 
