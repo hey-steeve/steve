@@ -103,7 +103,7 @@ function playScript(source: CallScript): PracticeCallResponse {
     return {
       kind: "confirmed",
       confirmationId: script.result.confirmationId,
-      slot: script.result.slot,
+      slot: copyWindow(script.result.slot),
       script,
     };
   }
@@ -154,7 +154,8 @@ function copyValidStep(step: ScriptedPracticeStep): ScriptedPracticeStep {
   }
 
   if (step["kind"] === "script") {
-    return { kind: "script", script: copyValidScript(step["script"]) };
+    const script = step["script"];
+    return { kind: "script", script: copyValidScript(script) };
   }
 
   if (

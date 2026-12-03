@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { confirmedScript, declinedScript } from "./call-script-fixtures.ts";
 import {
   bookAppointment,
   MAX_SCRIPTED_HISTORY_ENTRIES,
@@ -373,5 +374,50 @@ describe("script steps", () => {
           },
         ]),
     ).toThrow(TypeError);
+  });
+});
+
+describe("script step isolation", () => {
+  it("does not alias response.slot to the script result slot", async () => {
+    const caller = new ScriptedPracticeCaller([
+      {
+        practitionerId: practitioners[0].practitionerId,
+        steps: [{ kind: "script", script: confirmedScript }],
+      },
+    ]);
+
+    const response = await caller.callPractice(inputFor(practitioners[0]));
+
+    const result = response.script?.result;
+
+    if (response.kind !== "confirmed" || result?.kind !== "confirmed") {
+      throw new Error("Expected a confirmed scripted response");
+    }
+
+    Object.assign(response.slot, { startsAt: "mutated" });
+
+    expect(result.slot).toEqual({
+      startsAt: "2026-12-01T10:00:00+01:00",
+      endsAt: "2026-12-01T10:30:00+01:00",
+    });
+  });
+
+  it("reads the step script once", () => {
+    let reads = 0;
+    const step = {
+      kind: "script" as const,
+      get script() {
+        reads += 1;
+        return reads === 1 ? declinedScript : { ...declinedScript, turns: [] };
+      },
+    };
+
+    expect(
+      () =>
+        new ScriptedPracticeCaller([
+          { practitionerId: practitioners[0].practitionerId, steps: [step] },
+        ]),
+    ).not.toThrow();
+    expect(reads).toBe(1);
   });
 });

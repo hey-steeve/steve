@@ -29,22 +29,42 @@ export interface CallScript {
   readonly result: CallScriptResult;
 }
 
+const SCRIPT_ID_PATTERN = /^[A-Za-z][A-Za-z0-9._-]{0,63}$/;
+
 export function copyValidScript(script: unknown): CallScript {
+  if (!isRecord(script)) {
+    throw new TypeError("Invalid call script");
+  }
+
+  const id = own(script, "id");
+  const turns = own(script, "turns");
+  const result = own(script, "result");
+
   if (
-    !isRecord(script) ||
-    !isNonEmptyString(script["id"]) ||
-    !Array.isArray(script["turns"]) ||
-    script["turns"].length === 0 ||
-    script["turns"].length > MAX_CALL_SCRIPT_TURNS
+    typeof id !== "string" ||
+    !SCRIPT_ID_PATTERN.test(id) ||
+    !Array.isArray(turns) ||
+    turns.length === 0 ||
+    turns.length > MAX_CALL_SCRIPT_TURNS
   ) {
     throw new TypeError("Invalid call script");
   }
 
-  return {
-    id: script["id"],
-    turns: script["turns"].map(copyValidTurn),
-    result: copyValidResult(script["result"]),
-  };
+  const copiedTurns: CallTurn[] = [];
+
+  for (let i = 0; i < turns.length; i += 1) {
+    if (!Object.hasOwn(turns, i)) {
+      throw new TypeError("Invalid call script turn");
+    }
+
+    copiedTurns.push(copyValidTurn(turns[i]));
+  }
+
+  return { id, turns: copiedTurns, result: copyValidResult(result) };
+}
+
+function own(record: Record<string, unknown>, key: string): unknown {
+  return Object.hasOwn(record, key) ? record[key] : undefined;
 }
 
 export function copyScript(script: CallScript): CallScript {
@@ -63,34 +83,37 @@ export function copyScript(script: CallScript): CallScript {
 }
 
 function copyValidTurn(turn: unknown): CallTurn {
+  if (!isRecord(turn)) {
+    throw new TypeError("Invalid call script turn");
+  }
+
+  const speaker = own(turn, "speaker");
+  const text = own(turn, "text");
+
   if (
-    !isRecord(turn) ||
-    (turn["speaker"] !== "steve" && turn["speaker"] !== "partner") ||
-    !isNonEmptyString(turn["text"]) ||
-    turn["text"].length > MAX_CALL_TURN_TEXT_LENGTH
+    (speaker !== "steve" && speaker !== "partner") ||
+    !isNonEmptyString(text) ||
+    text.length > MAX_CALL_TURN_TEXT_LENGTH
   ) {
     throw new TypeError("Invalid call script turn");
   }
 
-  return { speaker: turn["speaker"], text: turn["text"] };
+  return { speaker, text };
 }
 
 function copyValidResult(result: unknown): CallScriptResult {
   if (isRecord(result)) {
-    if (result["kind"] === "declined" || result["kind"] === "no-answer") {
-      return { kind: result["kind"] };
+    const kind = own(result, "kind");
+
+    if (kind === "declined" || kind === "no-answer") {
+      return { kind };
     }
 
-    if (
-      result["kind"] === "confirmed" &&
-      isNonEmptyString(result["confirmationId"]) &&
-      isValidWindow(result["slot"])
-    ) {
-      return {
-        kind: "confirmed",
-        confirmationId: result["confirmationId"],
-        slot: copyWindow(result["slot"]),
-      };
+    const confirmationId = own(result, "confirmationId");
+    const slot = own(result, "slot");
+
+    if (kind === "confirmed" && isNonEmptyString(confirmationId) && isValidWindow(slot)) {
+      return { kind: "confirmed", confirmationId, slot: copyWindow(slot) };
     }
   }
 

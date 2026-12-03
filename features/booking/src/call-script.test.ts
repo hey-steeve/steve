@@ -22,10 +22,67 @@ describe("copyValidScript", () => {
     ["bad slot", { ...base, result: { kind: "confirmed", confirmationId: "c", slot: { startsAt: "x", endsAt: "y" } } }],
     ["empty confirmation", { ...base, result: { kind: "confirmed", confirmationId: "", slot } }],
     ["not an object", null],
+    ["65-char id", { ...base, id: `a${"b".repeat(64)}` }],
+    ["leading digit id", { ...base, id: "1abc" }],
+    ["id with a space", { ...base, id: "a b" }],
+    ["id that forges an outcome", { ...base, id: "x outcome=confirmed" }],
+    ["sparse turns", { ...base, turns: new Array(1) }],
+    ["partly sparse turns", { ...base, turns: [turn, , turn] }],
+    ["hole filled by the prototype", { ...base, turns: Object.setPrototypeOf(new Array(1), [turn]) }],
+    ["inherited script fields", Object.create(base)],
+    ["inherited turn fields", { ...base, turns: [Object.create(turn)] }],
+    ["inherited result fields", { ...base, result: Object.create({ kind: "declined" }) }],
+    [
+      "inherited confirmed fields",
+      { ...base, result: Object.create({ kind: "confirmed", confirmationId: "c", slot }) },
+    ],
   ];
 
   it.each(rows)("rejects %s", (_name, script) => {
     expect(() => copyValidScript(script)).toThrow(TypeError);
+  });
+
+  it("accepts a 64-char id", () => {
+    const id = `a${"b".repeat(63)}`;
+    expect(copyValidScript({ ...base, id }).id).toBe(id);
+  });
+
+  it("reads each field once, so a changing getter yields one validated copy", () => {
+    let reads = 0;
+    const script = {
+      id: "s",
+      get turns() {
+        reads += 1;
+        return reads === 1 ? [turn] : [];
+      },
+      result: { kind: "declined" },
+    };
+
+    const copy = copyValidScript(script);
+
+    expect(copy).toEqual({ id: "s", turns: [turn], result: { kind: "declined" } });
+    expect(reads).toBe(1);
+  });
+
+  it("reads turn and result fields once", () => {
+    let reads = 0;
+    const flipping = {
+      speaker: "steve",
+      get text() {
+        reads += 1;
+        return reads === 1 ? "Hello" : "";
+      },
+    };
+    const result = {
+      get kind() {
+        reads += 1;
+        return reads === 2 ? "declined" : "busy";
+      },
+    };
+
+    const copy = copyValidScript({ id: "s", turns: [flipping], result });
+
+    expect(copy).toEqual({ id: "s", turns: [turn], result: { kind: "declined" } });
   });
 
   it("accepts the fixtures and copies them deeply", () => {

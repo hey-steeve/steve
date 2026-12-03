@@ -110,6 +110,16 @@ export async function bookAppointment(
   caller: PracticeCaller,
   options?: BookingOptions,
 ): Promise<BookingResult> {
+  if (
+    options !== undefined &&
+    (!isRecord(options) ||
+      !isRecord(options.actionLog) ||
+      typeof options.actionLog.append !== "function" ||
+      typeof options.now !== "function")
+  ) {
+    throw new TypeError("booking: invalid options");
+  }
+
   const requestSnapshot = copyValidRequest(request);
   const candidateSnapshots = candidates.slice(0, MAX_ATTEMPTS).map(copyValidCandidate);
   const attempts: BookingAttempt[] = [];
@@ -177,9 +187,10 @@ function toBookingAttempt(
     return invalidResponseAttempt(practitioner);
   }
 
-  const script = readScript(response["script"]);
+  const rawScript = response["script"];
+  const script = readScript(rawScript);
 
-  if (script === null) {
+  if (script === null || !scriptMatches(script, response)) {
     return invalidResponseAttempt(practitioner);
   }
 
@@ -208,6 +219,34 @@ function toBookingAttempt(
   }
 
   return invalidResponseAttempt(practitioner);
+}
+
+function scriptMatches(
+  script: CallScript | undefined,
+  response: Record<string, unknown>,
+): boolean {
+  if (script === undefined) {
+    return true;
+  }
+
+  const expected = SCRIPT_KINDS[script.result.kind];
+
+  if (response["kind"] !== expected) {
+    return false;
+  }
+
+  if (script.result.kind !== "confirmed") {
+    return true;
+  }
+
+  const slot = response["slot"];
+
+  return (
+    isRecord(slot) &&
+    response["confirmationId"] === script.result.confirmationId &&
+    slot["startsAt"] === script.result.slot.startsAt &&
+    slot["endsAt"] === script.result.slot.endsAt
+  );
 }
 
 function isWindowWithin(
@@ -267,6 +306,12 @@ function withScript(
   return script === undefined ? attempt : { ...attempt, script };
 }
 
+const SCRIPT_KINDS = {
+  confirmed: "confirmed",
+  declined: "refused",
+  "no-answer": "unavailable",
+} as const;
+
 const OUTCOME_NAMES = {
   confirmed: "confirmed",
   refused: "declined",
@@ -290,13 +335,19 @@ async function logAttempt(
       : OUTCOME_NAMES[attempt.kind];
   const script = attempt === "error" ? undefined : attempt.script;
   const detail =
-    script === undefined ? `outcome=${outcome}` : `script=${script.id} outcome=${outcome}`;
+    script === undefined ? `outcome=${outcome}` : `outcome=${outcome} script=${script.id}`;
+
+  const at = options.now();
+
+  if (!(at instanceof Date) || !Number.isFinite(at.getTime())) {
+    throw new TypeError("booking: invalid clock");
+  }
 
   try {
     const result = await options.actionLog.append({
       actor: { kind: "partner", partnerId: practitioner.practitionerId, simulated: true },
       action: "call",
-      at: options.now().toISOString(),
+      at: at.toISOString(),
       outcome: { status: outcome === "confirmed" ? "success" : "failure", detail },
       subject: { kind: "call", id: `${request.requestId}#${index + 1}` },
     });

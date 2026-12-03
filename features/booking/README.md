@@ -12,7 +12,7 @@
 - Returns an explicit `confirmed` or `not-confirmed` result with the attempts made.
 - Contains adapter exceptions without exposing their internal details.
 - Plays simulated calls from deterministic scripts (a fixed list of turns ending in `confirmed`, `declined` or `no-answer`) and keeps the played script on the attempt.
-- Logs each call attempt through the injected `ActionLogWriter` port when `options` are given: simulated partner actor, script id, outcome, and a timestamp from the injected clock. The write is fail-closed: if it fails, `bookAppointment` rejects and places no further call.
+- Logs each call attempt through the injected `ActionLogWriter` port when `options` are given: simulated partner actor, outcome then script id in the detail (`outcome=<x> script=<id>`), and a timestamp from the injected clock. `options` and the clock are validated (`TypeError`) before use. Script ids match `^[A-Za-z][A-Za-z0-9._-]{0,63}$`. A script that contradicts its response (kind, confirmation id or slot) becomes `invalid-response`. The write is fail-closed: if it fails, `bookAppointment` rejects and places no further call.
 
 ## Does not
 

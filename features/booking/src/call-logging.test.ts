@@ -63,6 +63,10 @@ function scriptStep(script: typeof confirmedScript) {
   return { kind: "script" as const, script };
 }
 
+function loose(value: unknown) {
+  return Object.assign(JSON.parse("{}"), { value }).value;
+}
+
 function counting(caller: PracticeCaller) {
   const calls: string[] = [];
   return {
@@ -126,14 +130,14 @@ describe("simulated call logging", () => {
         actor: { kind: "partner", partnerId: "practitioner-a", simulated: true },
         action: "call",
         at: "2026-12-01T08:00:00.000Z",
-        outcome: { status: "failure", detail: "script=script-declined outcome=declined" },
+        outcome: { status: "failure", detail: "outcome=declined script=script-declined" },
         subject: { kind: "call", id: "request-001#1" },
       },
       {
         actor: { kind: "partner", partnerId: "practitioner-b", simulated: true },
         action: "call",
         at: "2026-12-01T08:00:00.000Z",
-        outcome: { status: "failure", detail: "script=script-no-answer outcome=no-answer" },
+        outcome: { status: "failure", detail: "outcome=no-answer script=script-no-answer" },
         subject: { kind: "call", id: "request-001#2" },
       },
     ]);
@@ -151,7 +155,7 @@ describe("simulated call logging", () => {
 
     expect(log.entries[0]?.outcome).toEqual({
       status: "success",
-      detail: "script=script-confirmed outcome=confirmed",
+      detail: "outcome=confirmed script=script-confirmed",
     });
   });
 
@@ -198,6 +202,84 @@ describe("simulated call logging", () => {
     });
 
     expect(log.entries[0]?.outcome.detail).toBe("outcome=declined");
+  });
+
+  it("keeps the outcome first for a 64-char script id", async () => {
+    const log = okLog();
+    const id = `a${"b".repeat(63)}`;
+    await bookAppointment(
+      request,
+      candidates,
+      scripted(["practitioner-a", { ...declinedScript, id }]),
+      { actionLog: log.actionLog, now: () => fixedNow },
+    );
+
+    const detail = log.entries[0]?.outcome.detail ?? "";
+    expect(detail).toBe(`outcome=declined script=${id}`);
+    expect(detail.startsWith("outcome=")).toBe(true);
+    expect(parseNewActionLogEntry(log.entries[0]).ok).toBe(true);
+  });
+
+  it("turns a contradictory script into invalid-response logged as error", async () => {
+    const slot = {
+      startsAt: "2026-12-01T10:00:00+01:00",
+      endsAt: "2026-12-01T10:30:00+01:00",
+    };
+    const rows: readonly (readonly [string, unknown])[] = [
+      ["confirmed response, declined script", { kind: "confirmed", confirmationId: "confirmation-001", slot, script: declinedScript }],
+      ["refused response, confirmed script", { kind: "refused", script: confirmedScript }],
+      ["unavailable response, declined script", { kind: "unavailable", script: declinedScript }],
+      ["refused response, no-answer script", { kind: "refused", script: noAnswerScript }],
+      ["confirmed, other confirmation id", { kind: "confirmed", confirmationId: "other", slot, script: confirmedScript }],
+      ["confirmed, other slot", { kind: "confirmed", confirmationId: "confirmation-001", slot: { startsAt: "2026-12-01T11:00:00+01:00", endsAt: "2026-12-01T11:30:00+01:00" }, script: confirmedScript }],
+    ];
+
+    for (const [name, response] of rows) {
+      const log = okLog();
+      const result = await bookAppointment(
+        request,
+        candidates.slice(0, 1),
+        { callPractice: async () => JSON.parse(JSON.stringify(response)) },
+        { actionLog: log.actionLog, now: () => fixedNow },
+      );
+
+      expect(result.attempts[0]?.kind, name).toBe("invalid-response");
+      expect(log.entries[0]?.outcome, name).toEqual({ status: "failure", detail: "outcome=error" });
+    }
+  });
+
+  it("rejects invalid options before any call", async () => {
+    const goodLog = okLog().actionLog;
+    const rows: readonly (readonly [string, unknown])[] = [
+      ["non-function now", { actionLog: goodLog, now: "x" }],
+      ["missing now", { actionLog: goodLog }],
+      ["non-function append", { actionLog: { append: 1 }, now: () => fixedNow }],
+      ["missing actionLog", { now: () => fixedNow }],
+    ];
+
+    for (const [name, options] of rows) {
+      const spy = counting(scripted(["practitioner-a", declinedScript]));
+      await expect(
+        bookAppointment(request, candidates, spy.caller, loose(options)),
+        name,
+      ).rejects.toThrow(new TypeError("booking: invalid options"));
+      expect(spy.calls, name).toEqual([]);
+    }
+  });
+
+  it("reports an invalid clock as a TypeError, not an append failure", async () => {
+    const log = okLog();
+    const rows: readonly (() => unknown)[] = [() => new Date(Number.NaN), () => "2026-12-01", () => undefined];
+
+    for (const now of rows) {
+      await expect(
+        bookAppointment(request, candidates, scripted(["practitioner-a", declinedScript]), {
+          actionLog: log.actionLog,
+          now: () => loose(now()),
+        }),
+      ).rejects.toThrow(new TypeError("booking: invalid clock"));
+    }
+    expect(log.entries).toEqual([]);
   });
 
   it("fails closed when append returns ok false", async () => {
