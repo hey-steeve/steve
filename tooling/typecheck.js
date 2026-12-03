@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { featureProjects } from "./typecheck-projects.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const tsc = path.join(root, "node_modules/typescript/lib/tsc.js");
@@ -25,13 +26,7 @@ if (fs.existsSync(appDir)) {
   }
 }
 
-for (const entry of fs.readdirSync(path.join(root, "features"), {
-  withFileTypes: true,
-})) {
-  if (entry.isDirectory()) {
-    projects.push(path.posix.join("features", entry.name));
-  }
-}
+projects.push(...featureProjects(root));
 
 for (const project of projects) {
   const result = spawnSync(process.execPath, [tsc, "--noEmit", "-p", project], {
