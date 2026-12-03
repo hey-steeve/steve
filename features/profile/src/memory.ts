@@ -1,3 +1,14 @@
+import {
+  FHIR_INTERPRETATION_CODES,
+  type FhirObservation,
+  type FhirQuantity,
+  type FhirReferenceRange,
+  interpretationSystem,
+  loincSystem,
+  observationCategorySystem,
+  ucumSystem,
+} from "./fhir-observation.ts";
+
 export class PatientMemoryParseError extends Error {
   readonly path: string;
 
@@ -60,6 +71,7 @@ export type PatientMemory = {
   readonly declaredHistory: readonly DeclaredEntry[];
   readonly preferences: readonly string[];
   readonly callHistory: readonly CallRecord[];
+  readonly labObservations: readonly FhirObservation[];
 };
 
 const realIdentifier =
@@ -83,12 +95,13 @@ function readObject(
   value: unknown,
   path: string,
   keys: readonly string[],
+  optionalKeys: readonly string[] = [],
 ): Record<string, unknown> {
   if (!isRecord(value)) {
     fail(path, "expected an object");
   }
   for (const key of Object.keys(value)) {
-    if (!keys.includes(key)) {
+    if (!keys.includes(key) && !optionalKeys.includes(key)) {
       fail(join(path, key), "unknown field");
     }
   }
@@ -349,6 +362,233 @@ function readCalls(value: unknown, asOf: string): readonly CallRecord[] {
   return value.map((item, index) => readCall(item, index, asOf));
 }
 
+const timestampPattern =
+  /^(\d{4}-\d{2}-\d{2})T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/;
+const fhirId = /^[A-Za-z0-9.-]{1,64}$/;
+
+function readLiteral<T extends string>(
+  value: unknown,
+  path: string,
+  expected: T,
+): T {
+  if (value !== expected) {
+    fail(path, `expected ${expected}`);
+  }
+  return expected;
+}
+
+function readFinite(value: unknown, path: string): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    fail(path, "expected a finite number");
+  }
+  return value;
+}
+
+function readId(value: unknown, path: string): string {
+  const text = readString(value, path);
+  if (!fhirId.test(text)) {
+    fail(path, "expected a FHIR id");
+  }
+  return text;
+}
+
+function readOne(value: unknown, path: string): { item: unknown; path: string } {
+  if (!Array.isArray(value) || value.length !== 1) {
+    fail(path, "expected a list of one");
+  }
+  return { item: value[0], path: `${path}[0]` };
+}
+
+function readTimestamp(value: unknown, path: string, asOf: string): string {
+  if (typeof value !== "string") {
+    fail(path, "expected a timestamp");
+  }
+  const date = timestampPattern.exec(value)?.[1];
+  if (date === undefined || !isCalendarDate(date)) {
+    fail(path, "expected a calendar timestamp with an offset");
+  }
+  if (Date.parse(value) >= Date.parse(`${asOf}T00:00:00Z`) + 86_400_000) {
+    fail(path, "timestamp is after asOf");
+  }
+  return value;
+}
+
+function readQuantity(value: unknown, path: string): FhirQuantity {
+  const record = readObject(value, path, ["value", "unit", "system", "code"]);
+  return {
+    value: readFinite(record["value"], `${path}.value`),
+    unit: readString(record["unit"], `${path}.unit`),
+    system: readLiteral(record["system"], `${path}.system`, ucumSystem),
+    code: readString(record["code"], `${path}.code`),
+  };
+}
+
+function readBound(
+  record: Record<string, unknown>,
+  key: "low" | "high",
+  path: string,
+  measured: FhirQuantity,
+): FhirQuantity | undefined {
+  if (!Object.hasOwn(record, key)) {
+    return undefined;
+  }
+  const bound = readQuantity(record[key], `${path}.${key}`);
+  if (bound.unit !== measured.unit) {
+    fail(`${path}.${key}.unit`, "does not match the value unit");
+  }
+  if (bound.code !== measured.code) {
+    fail(`${path}.${key}.code`, "does not match the value code");
+  }
+  return bound;
+}
+
+function readRange(
+  value: unknown,
+  path: string,
+  measured: FhirQuantity,
+): FhirReferenceRange {
+  const record = readObject(value, path, [], ["low", "high", "text"]);
+  const low = readBound(record, "low", path, measured);
+  const high = readBound(record, "high", path, measured);
+  const text = Object.hasOwn(record, "text")
+    ? readString(record["text"], `${path}.text`)
+    : undefined;
+  if (low !== undefined && high !== undefined && low.value > high.value) {
+    fail(`${path}.low`, "low is greater than high");
+  }
+  const textPart = text === undefined ? {} : { text };
+  if (low !== undefined) {
+    return { low, ...(high === undefined ? {} : { high }), ...textPart };
+  }
+  if (high !== undefined) {
+    return { high, ...textPart };
+  }
+  if (text === undefined) {
+    fail(path, "expected at least one of low, high, text");
+  }
+  return { text };
+}
+
+function readFlag(value: unknown, path: string) {
+  const flag = FHIR_INTERPRETATION_CODES.find((item) => item === value);
+  if (flag === undefined) {
+    fail(path, "expected H, L or N");
+  }
+  return flag;
+}
+
+function readConcept<S extends string, C>(
+  value: unknown,
+  path: string,
+  system: S,
+  readCode: (code: unknown, codePath: string) => C,
+) {
+  const outer = readOne(value, path);
+  const concept = readObject(outer.item, outer.path, ["coding"]);
+  const inner = readOne(concept["coding"], `${outer.path}.coding`);
+  const coding = readObject(inner.item, inner.path, ["system", "code"]);
+  return [
+    {
+      coding: [
+        {
+          system: readLiteral(coding["system"], `${inner.path}.system`, system),
+          code: readCode(coding["code"], `${inner.path}.code`),
+        },
+      ],
+    },
+  ] as const;
+}
+
+function readLoincCode(value: unknown, path: string): FhirObservation["code"] {
+  const record = readObject(value, path, ["coding", "text"]);
+  const inner = readOne(record["coding"], `${path}.coding`);
+  const coding = readObject(inner.item, inner.path, [
+    "system",
+    "code",
+    "display",
+  ]);
+  return {
+    coding: [
+      {
+        system: readLiteral(coding["system"], `${inner.path}.system`, loincSystem),
+        code: readString(coding["code"], `${inner.path}.code`),
+        display: readString(coding["display"], `${inner.path}.display`),
+      },
+    ],
+    text: readString(record["text"], `${path}.text`),
+  };
+}
+
+function readLabObservation(
+  value: unknown,
+  path: string,
+  asOf: string,
+): FhirObservation {
+  const record = readObject(value, path, [
+    "resourceType",
+    "id",
+    "status",
+    "category",
+    "code",
+    "effectiveDateTime",
+    "valueQuantity",
+    "referenceRange",
+    "interpretation",
+  ]);
+  const valueQuantity = readQuantity(
+    record["valueQuantity"],
+    `${path}.valueQuantity`,
+  );
+  const rangeEntry = readOne(record["referenceRange"], `${path}.referenceRange`);
+  return {
+    resourceType: readLiteral(
+      record["resourceType"],
+      `${path}.resourceType`,
+      "Observation",
+    ),
+    id: readId(record["id"], `${path}.id`),
+    status: readLiteral(record["status"], `${path}.status`, "final"),
+    category: readConcept(
+      record["category"],
+      `${path}.category`,
+      observationCategorySystem,
+      (code, at) => readLiteral(code, at, "laboratory"),
+    ),
+    code: readLoincCode(record["code"], `${path}.code`),
+    effectiveDateTime: readTimestamp(
+      record["effectiveDateTime"],
+      `${path}.effectiveDateTime`,
+      asOf,
+    ),
+    valueQuantity,
+    referenceRange: [readRange(rangeEntry.item, rangeEntry.path, valueQuantity)],
+    interpretation: readConcept(
+      record["interpretation"],
+      `${path}.interpretation`,
+      interpretationSystem,
+      readFlag,
+    ),
+  };
+}
+
+function readLabObservations(
+  value: unknown,
+  asOf: string,
+): readonly FhirObservation[] {
+  if (!Array.isArray(value)) {
+    fail("labObservations", "expected a list");
+  }
+  const seen = new Set<string>();
+  return value.map((item, index) => {
+    const path = `labObservations[${index}]`;
+    const observation = readLabObservation(item, path, asOf);
+    if (seen.has(observation.id)) {
+      fail(`${path}.id`, "duplicate id");
+    }
+    seen.add(observation.id);
+    return observation;
+  });
+}
 export function parsePatientMemory(input: unknown): PatientMemory {
   const record = readObject(input, "", [
     "demo",
@@ -357,6 +597,7 @@ export function parsePatientMemory(input: unknown): PatientMemory {
     "declaredHistory",
     "preferences",
     "callHistory",
+    "labObservations",
   ]);
   if (record["demo"] !== true) {
     fail("demo", "demo must be true");
@@ -369,5 +610,6 @@ export function parsePatientMemory(input: unknown): PatientMemory {
     declaredHistory: readHistory(record["declaredHistory"], asOf),
     preferences: readPreferences(record["preferences"]),
     callHistory: readCalls(record["callHistory"], asOf),
+    labObservations: readLabObservations(record["labObservations"], asOf),
   };
 }

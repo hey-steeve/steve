@@ -1,7 +1,97 @@
+import {
+  interpretationSystem,
+  loincSystem,
+  observationCategorySystem,
+  ucumSystem,
+} from "./fhir-observation.ts";
 import { parsePatientMemory, type PatientMemory } from "./memory.ts";
 
 const kneeNote =
   "Douleur du genou droit depuis le 12 janvier 2026, apparue après une course. Le 20 janvier 2026, le médecin traitant a noté : « douleur du genou droit depuis le 12 janvier 2026, après une course ». Il a prescrit une radio du genou. Radio du genou faite le 27 janvier 2026.";
+
+type Bounds = {
+  readonly low?: number;
+  readonly high?: number;
+  readonly text?: string;
+};
+
+function quantity(value: number, unit: string, code: string) {
+  return { value, unit, system: ucumSystem, code };
+}
+
+// The range and the flag are lab data. They are copied as given, never computed.
+function demoObservation(
+  id: string,
+  loinc: string,
+  name: string,
+  at: string,
+  value: number,
+  unit: readonly [string, string],
+  range: Bounds,
+  flag: "H" | "L" | "N",
+) {
+  const [label, code] = unit;
+  return {
+    resourceType: "Observation",
+    id,
+    status: "final",
+    category: [
+      {
+        coding: [{ system: observationCategorySystem, code: "laboratory" }],
+      },
+    ],
+    code: {
+      coding: [{ system: loincSystem, code: loinc, display: name }],
+      text: name,
+    },
+    effectiveDateTime: at,
+    valueQuantity: quantity(value, label, code),
+    referenceRange: [
+      {
+        ...(range.low === undefined
+          ? {}
+          : { low: quantity(range.low, label, code) }),
+        ...(range.high === undefined
+          ? {}
+          : { high: quantity(range.high, label, code) }),
+        ...(range.text === undefined ? {} : { text: range.text }),
+      },
+    ],
+    interpretation: [
+      { coding: [{ system: interpretationSystem, code: flag }] },
+    ],
+  };
+}
+
+const gdl = ["g/dL", "g/dL"] as const;
+const ngml = ["ng/mL", "ng/mL"] as const;
+const mgdl = ["mg/dL", "mg/dL"] as const;
+const miul = ["mUI/L", "m[IU]/L"] as const;
+
+function demoLabObservations() {
+  const march25 = "2025-03-10T08:30:00+01:00";
+  const sept25 = "2025-09-15T08:15:00+02:00";
+  const march26 = "2026-03-10T08:30:00+01:00";
+  const ldlText = "Valeur cible du laboratoire : moins de 130 mg/dL";
+  return [
+    demoObservation("hb-2025-03", "718-7", "Hémoglobine", march25, 14.8, gdl, { low: 13, high: 17 }, "N"),
+    demoObservation("fer-2025-03", "2276-4", "Ferritine", march25, 28, ngml, { low: 30, high: 400 }, "L"),
+    demoObservation("glu-2025-03", "1558-6", "Glycémie à jeun", march25, 92, mgdl, { low: 70, high: 100 }, "N"),
+    demoObservation("ldl-2025-03", "13457-7", "Cholestérol LDL", march25, 138, mgdl, { high: 130, text: ldlText }, "H"),
+    demoObservation("tsh-2025-03", "3016-3", "TSH", march25, 2.1, miul, { low: 0.4, high: 4 }, "N"),
+    demoObservation("hb-2025-09", "718-7", "Hémoglobine", sept25, 14.6, gdl, { low: 13, high: 17 }, "N"),
+    demoObservation("fer-2025-09", "2276-4", "Ferritine", sept25, 41, ngml, { low: 30, high: 400 }, "N"),
+    // Lab flag H although 126 is under the high bound: the flag is copied, not recomputed.
+    demoObservation("ldl-2025-09", "13457-7", "Cholestérol LDL", sept25, 126, mgdl, { high: 130, text: ldlText }, "H"),
+    demoObservation("tsh-2025-09", "3016-3", "TSH", sept25, 2.4, miul, { low: 0.4, high: 4 }, "N"),
+    demoObservation("vitd-2025-09", "1989-3", "Vitamine D", sept25, 18, ngml, { low: 30, high: 100 }, "L"),
+    demoObservation("hb-2026-03", "718-7", "Hémoglobine", march26, 15, gdl, { low: 13, high: 17 }, "N"),
+    demoObservation("fer-2026-03", "2276-4", "Ferritine", march26, 55, ngml, { low: 30, high: 400 }, "N"),
+    demoObservation("glu-2026-03", "1558-6", "Glycémie à jeun", march26, 104, mgdl, { low: 70, high: 100 }, "H"),
+    demoObservation("ldl-2026-03", "13457-7", "Cholestérol LDL", march26, 118, mgdl, { high: 130, text: ldlText }, "N"),
+    demoObservation("tsh-2026-03", "3016-3", "TSH", march26, 4.6, miul, { low: 0.4, high: 4 }, "H"),
+  ];
+}
 
 export function createDemoPatientMemorySeed() {
   return {
@@ -99,6 +189,7 @@ export function createDemoPatientMemorySeed() {
       "Prévenir la veille si le rendez-vous est en journée.",
     ],
     callHistory: [],
+    labObservations: demoLabObservations(),
   };
 }
 

@@ -1,4 +1,5 @@
 import { loadDemoPatientMemory } from "./demo-user.ts";
+import type { FhirObservation, FhirQuantity } from "./fhir-observation.ts";
 import type { CallRecord, DeclaredNote, PatientMemory } from "./memory.ts";
 
 export const MAX_PREFERENCES = 64 as const;
@@ -21,6 +22,31 @@ export type PatientMemoryStore = {
   readonly reset: () => PatientMemory;
 };
 
+function cloneQuantity(quantity: FhirQuantity): FhirQuantity {
+  return { ...quantity };
+}
+
+function cloneObservation(observation: FhirObservation): FhirObservation {
+  const range = observation.referenceRange[0];
+  const [category] = observation.category;
+  const [loinc] = observation.code.coding;
+  const [interpretation] = observation.interpretation;
+  return {
+    ...observation,
+    category: [{ coding: [{ ...category.coding[0] }] }],
+    code: { coding: [{ ...loinc }], text: observation.code.text },
+    valueQuantity: cloneQuantity(observation.valueQuantity),
+    referenceRange: [
+      {
+        ...range,
+        ...(range.low === undefined ? {} : { low: cloneQuantity(range.low) }),
+        ...(range.high === undefined ? {} : { high: cloneQuantity(range.high) }),
+      },
+    ],
+    interpretation: [{ coding: [{ ...interpretation.coding[0] }] }],
+  };
+}
+
 function cloneMemory(memory: PatientMemory): PatientMemory {
   return {
     demo: memory.demo,
@@ -36,6 +62,7 @@ function cloneMemory(memory: PatientMemory): PatientMemory {
     ),
     preferences: [...memory.preferences],
     callHistory: memory.callHistory.map((call) => ({ ...call })),
+    labObservations: memory.labObservations.map(cloneObservation),
   };
 }
 

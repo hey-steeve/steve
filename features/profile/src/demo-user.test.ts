@@ -1,5 +1,6 @@
 import {
   type DeclaredEntry,
+  isFhirSystem,
   createDemoPatientMemorySeed,
   loadDemoPatientMemory,
   parsePatientMemory,
@@ -115,6 +116,7 @@ const expected = {
     "Prévenir la veille si le rendez-vous est en journée.",
   ],
   callHistory: [],
+  labObservations: createDemoPatientMemorySeed().labObservations,
 };
 
 const realIdentifier =
@@ -261,14 +263,29 @@ it("keeps the knee X-ray as a history sentence", () => {
   );
 });
 
+function guardFailures(memory: unknown): string[] {
+  const failures: string[] = [];
+  walk(memory, (path, key, text) => {
+    if (key === "system" && isFhirSystem(text)) {
+      return;
+    }
+    if (
+      realIdentifier.test(text) ||
+      interpretation.test(text) ||
+      forbiddenKey.test(key)
+    ) {
+      failures.push(path);
+    }
+  });
+  return failures;
+}
+
 it("marks the fixture as demo and carries no real identifier", () => {
   const memory = loadDemoPatientMemory();
   expect(memory.demo).toBe(true);
+  expect(guardFailures(memory)).toEqual([]);
   const identifiers: string[] = [];
-  walk(memory, (path, key, text) => {
-    expect(text, path).not.toMatch(realIdentifier);
-    expect(text, path).not.toMatch(interpretation);
-    expect(key, path).not.toMatch(forbiddenKey);
+  walk(memory, (_path, key, text) => {
     if (key === "identifier") {
       expect(text).toMatch(/^DEMO-RPPS-\d{4}$/);
       identifiers.push(text);
@@ -276,6 +293,18 @@ it("marks the fixture as demo and carries no real identifier", () => {
   });
   expect(identifiers).toHaveLength(5);
   expect(new Set(identifiers).size).toBe(identifiers.length);
+});
+
+it("makes the fixture walk report an unlisted URL in a system field", () => {
+  const bad = structuredClone(createDemoPatientMemorySeed());
+  const coding = bad.labObservations[0]?.code.coding[0];
+  if (coding === undefined) {
+    throw new Error("missing coding");
+  }
+  Object.assign(coding, { system: "https://example.org/codes" });
+  expect(guardFailures(bad)).toEqual([
+    "labObservations[0].code.coding[0].system",
+  ]);
 });
 
 it("rejects a record that is not demo or that looks real", () => {
