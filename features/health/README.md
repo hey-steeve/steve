@@ -2,7 +2,7 @@
 
 ## Role
 
-This package makes a mock Apple Health `export.xml` for the synthetic Peter Parker demo profile. It also reads an `export.xml` back into typed records.
+This package makes a mock Apple Health `export.xml` for the synthetic Peter Parker demo profile. It also reads an `export.xml` back into typed records and computes the evolution of a measure over a period.
 
 ## Public API
 
@@ -10,6 +10,7 @@ This package makes a mock Apple Health `export.xml` for the synthetic Peter Park
 - `buildRecord(input)` is the only way to build a record. It looks the unit up in the closed list. An unknown type returns `{ ok: false, error: "unknown-type" }`.
 - `HEALTH_RECORD_LIST` is the closed list: body mass (`kg`), step count (`count`), active energy burned (`kcal`).
 - `parseHealthExport(xml, options?)` returns `{ ok: true, value: ImportedRecord[] }` or `{ ok: false, error }`. It never throws on bad input. `error.kind` is `malformed-xml`, `unknown-record-type`, `missing-unit`, `unit-not-allowed`, `invalid-value`, `invalid-date`, `forbidden-markup` or `too-large`. Options: `maxBytes` (UTF-16 length of the text, default 64 MiB) and `maxRecords` (default 1,000,000).
+- `evolution(records, type, period)` returns one point per bucket that has data. `period` is `{ from, to, bucket: "day" | "week" }`: UTC, half-open `[from, to)`, weeks start Monday. Steps and kcal are summed. Body mass is the last reading of the bucket, converted to kg (1 lb = 0.45359237 kg). A record belongs to the bucket of its `startDate`.
 - `DEMO_EXPORT_DAYS` is 42. The export covers 42 days, ending on the clock's UTC day.
 
 The output is deterministic. Dates use UTC and the offset `+0000`. No random values.
@@ -26,15 +27,18 @@ Only top-level `Record` elements are read, and only their attributes. Other elem
 
 By design, a real export with a record type outside the closed list fails with `unknown-record-type`. Only the three types are supported.
 
+## Schema check
+
+`tooling/healthkit-validate.mjs` checks an export against the community schema (gemmaro/healthkit-schema, pinned commit) with Jing. It is not part of `pnpm verify`. The schema has no license, so it is downloaded at run time and never committed. Set `JING_JAR`, optionally `JAVA` and `HEALTHKIT_RNC`.
+
 ## Owns
 
 - The mock export generator.
-- The export importer.
+- The export importer and the evolution computation.
 - The closed record list and its units.
 
 ## Does not own
 
-- No evolution computation yet (a follow-up issue).
-- No HealthKit schema check yet (the same follow-up).
+- The schema check lives in `tooling/`.
 - No real HealthKit access.
 - No blood panels.

@@ -36,7 +36,7 @@ function pad(n: number): string {
 /** Apple format, UTC getters only: `YYYY-MM-DD HH:MM:SS +0000`. */
 export function formatAppleDate(date: Date): string {
   return (
-    `${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())} ` +
+    `${String(date.getUTCFullYear()).padStart(4, "0")}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())} ` +
     `${pad(date.getUTCHours())}:${pad(date.getUTCMinutes())}:${pad(date.getUTCSeconds())} +0000`
   );
 }
@@ -123,7 +123,7 @@ export function generateDemoExport(clock: HealthClock): string {
     '<?xml version="1.0" encoding="UTF-8"?>',
     '<HealthData locale="en_US">',
     ` <ExportDate value="${formatAppleDate(now)}"/>`,
-    ' <Me HKCharacteristicTypeIdentifierDateOfBirth="1994-04-07" HKCharacteristicTypeIdentifierBiologicalSex="HKBiologicalSexMale" HKCharacteristicTypeIdentifierBloodType="HKBloodTypeNotSet" HKCharacteristicTypeIdentifierFitzpatrickSkinType="HKFitzpatrickSkinTypeNotSet"/>',
+    ' <Me HKCharacteristicTypeIdentifierDateOfBirth="1994-04-07" HKCharacteristicTypeIdentifierBiologicalSex="HKBiologicalSexMale" HKCharacteristicTypeIdentifierBloodType="HKBloodTypeNotSet" HKCharacteristicTypeIdentifierFitzpatrickSkinType="HKFitzpatrickSkinTypeNotSet" HKCharacteristicTypeIdentifierCardioFitnessMedicationsUse="None"/>',
     ...records.map(formatRecord),
     "</HealthData>",
     "",
