@@ -1,6 +1,6 @@
 export { InMemoryReminderStorage } from "./in-memory-storage.ts";
 export { createReminderService } from "./reminders.ts";
-export { createNotificationService } from "./notifications.ts";
+export { createNotificationService, followUpState } from "./notifications.ts";
 export {
   InMemoryNotificationStorage,
   compareNotifications,
@@ -56,6 +56,9 @@ export type {
   ScriptedReminderStep,
 } from "./scripted-reminder-sender.ts";
 export type {
+  AnswerNotificationInput,
+  AnswerNotificationOutput,
+  FollowUpState,
   NotificationDispatchOutcome,
   NotificationDispatchReport,
   NotificationService,

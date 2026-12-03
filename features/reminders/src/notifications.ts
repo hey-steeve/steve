@@ -1,4 +1,4 @@
-import { parseNotification } from "@steve/shared";
+import { notificationAnswerValues, parseNotification } from "@steve/shared";
 import type {
   ActionLogWriter,
   Notification,
@@ -19,6 +19,31 @@ export type PlanForAppointmentInput = {
   readonly appointmentId: string;
   readonly minutesBefore: number;
 };
+
+export type FollowUpState = "upcoming" | "awaiting-answer" | "done" | "not-done";
+
+export type AnswerNotificationInput = {
+  readonly notificationId: string;
+  readonly value: (typeof notificationAnswerValues)[number];
+};
+
+export type AnswerNotificationOutput = {
+  readonly followUp: FollowUpState;
+  readonly notification: Notification;
+};
+
+/** Follow-up state of ONE appointment, read from its done-question. No question: upcoming. */
+export function followUpState(notifications: readonly Notification[]): FollowUpState {
+  let awaiting = false;
+  for (const item of notifications) {
+    if (item.kind !== "done-question") continue;
+    if (item.state.status === "answered") {
+      return item.state.answer.value === "done" ? "done" : "not-done";
+    }
+    if (item.state.status === "sent") awaiting = true;
+  }
+  return awaiting ? "awaiting-answer" : "upcoming";
+}
 
 export type NotificationDispatchOutcome =
   | { readonly notificationId: string; readonly outcome: "sent" }
@@ -55,6 +80,7 @@ export interface NotificationService {
   ): Promise<ReminderResult<readonly Notification[]>>;
   dispatchDue(): Promise<ReminderResult<NotificationDispatchReport>>;
   list(): Promise<ReminderResult<readonly Notification[]>>;
+  answer(input: AnswerNotificationInput): Promise<ReminderResult<AnswerNotificationOutput>>;
 }
 
 function failure<T>(
@@ -177,6 +203,102 @@ export function createNotificationService(
   }
 
   return {
+    async answer(input) {
+      let rawId: unknown;
+      let rawValue: unknown;
+      try {
+        rawId = input.notificationId;
+        rawValue = input.value;
+      } catch {
+        return failure("INVALID_INPUT", "Answer input is invalid.");
+      }
+      const clock = readClock(now);
+      if (!clock.ok) return clock;
+      const value = notificationAnswerValues.find((item) => item === rawValue);
+      if (value === undefined) {
+        return failure("INVALID_INPUT", "value must be done or not-done.", "value");
+      }
+      if (typeof rawId !== "string" || rawId === "") {
+        return failure("INVALID_INPUT", "notificationId is invalid.", "notificationId");
+      }
+      const id = rawId;
+      let original: Notification;
+      try {
+        const raw: unknown = await storage.get(id);
+        if (raw === null) {
+          return failure("REMINDER_NOT_FOUND", "Notification was not found.", "notificationId");
+        }
+        const parsed = parseNotification(raw);
+        if (!parsed.ok || parsed.value.id !== id) throw new Error();
+        original = parsed.value;
+      } catch {
+        return failure("STORAGE_FAILURE", "Notification storage failed.");
+      }
+      if (original.kind !== "done-question") {
+        return failure("INVALID_INPUT", "Only a done-question can be answered.", "notificationId");
+      }
+      const state = original.state;
+      if (state.status === "pending") {
+        return failure("INVALID_INPUT", "Notification was not sent yet.", "notificationId");
+      }
+      if (state.status === "answered") {
+        return failure("INVALID_INPUT", "Notification was already answered.", "notificationId");
+      }
+      if (clock.value.epoch < Date.parse(state.sentAt)) {
+        return failure("CLOCK_FAILURE", "Notification clock failed.");
+      }
+      const checked = parseNotification({
+        ...original,
+        state: {
+          status: "answered",
+          sentAt: state.sentAt,
+          answer: { value, answeredAt: clock.value.iso },
+        },
+      });
+      if (!checked.ok) return failure("CLOCK_FAILURE", "Notification clock failed.");
+      const answered = checked.value;
+      try {
+        const replaced = await storage.replace(id, "sent", answered);
+        if (replaced === "not-found") {
+          return failure("REMINDER_NOT_FOUND", "Notification was not found.", "notificationId");
+        }
+        if (replaced === "state-conflict") {
+          return failure("INVALID_INPUT", "Notification state conflict.", "notificationId");
+        }
+        if (replaced !== "updated") throw new Error();
+      } catch {
+        return failure("STORAGE_FAILURE", "Notification storage failed.");
+      }
+      let logged = false;
+      try {
+        const result = await actionLog.append({
+          actor: { kind: "user" },
+          action: "answer",
+          at: clock.value.iso,
+          subject: { kind: "answer", id },
+          outcome: { status: "success", detail: `answer=${value}` },
+        });
+        logged = result.ok === true;
+      } catch {
+        logged = false;
+      }
+      if (!logged) {
+        let restored = "";
+        try {
+          restored = await storage.replace(id, "answered", original);
+        } catch {
+          // restored stays empty: reported as a storage failure.
+        }
+        return restored === "updated"
+          ? failure("DEPENDENCY_FAILURE", "Answer was not logged.")
+          : failure("STORAGE_FAILURE", "Answer is stored but was not logged.");
+      }
+      return {
+        ok: true,
+        value: { followUp: followUpState([answered]), notification: structuredClone(answered) },
+      };
+    },
+
     async planForAppointment(input) {
       let rawId: unknown;
       let rawMinutes: unknown;

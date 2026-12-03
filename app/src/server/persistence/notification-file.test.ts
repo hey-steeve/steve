@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createNotificationService, reminderLimits } from "@steve/reminders";
+import { createNotificationService, followUpState, reminderLimits } from "@steve/reminders";
 import type { NotificationStorage } from "@steve/reminders";
 import type { NewActionLogEntry, Notification } from "@steve/shared";
 import { createFileNotificationStorage } from "./notification-file.ts";
@@ -156,5 +156,40 @@ describe("createFileNotificationStorage", () => {
     const later = await second.dispatchDue();
     expect(later.ok && later.value.outcomes).toEqual([{ notificationId: "apt_1:done-question", outcome: "sent" }]);
     expect(logged.length).toBe(2);
+  });
+
+  it("keeps an answer across a restart and refuses a second answer", async () => {
+    const logged: NewActionLogEntry[] = [];
+    const time = new Date("2026-11-28T11:00:00.000Z");
+    const build = () =>
+      createNotificationService({
+        agendaSource: { getAppointment: async () => null },
+        storage: createFileNotificationStorage({ path }),
+        actionLog: {
+          append: async (entry) => {
+            logged.push(entry);
+            return { ok: true, value: { ...entry, id: "l", seq: logged.length } };
+          },
+        },
+        now: () => time,
+      });
+    const seed = createFileNotificationStorage({ path });
+    await seed.create({
+      id: "apt_1:done-question",
+      appointmentId: "apt_1",
+      kind: "done-question",
+      dueAt: "2026-11-28T10:30:00.000Z",
+      text: "t",
+      state: { status: "sent", sentAt: "2026-11-28T10:30:00.000Z" },
+    });
+    const first = await build().answer({ notificationId: "apt_1:done-question", value: "done" });
+    expect(first.ok && first.value.followUp).toBe("done");
+
+    const second = build();
+    const listed = await second.list();
+    expect(listed.ok && followUpState(listed.value)).toBe("done");
+    const again = await second.answer({ notificationId: "apt_1:done-question", value: "not-done" });
+    expect(again.ok === false && again.error.message).toBe("Notification was already answered.");
+    expect(logged.length).toBe(1);
   });
 });
