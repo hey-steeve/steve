@@ -75,6 +75,9 @@ The in-memory adapter is intended only for tests and local integration. Its
 contents disappear when the process stops and it does not coordinate writes
 between processes.
 
+The file storage is a server-only adapter. Single process, single writer. No
+lock across processes. A lost update is possible with two writers.
+
 ## iCalendar export
 
 The export contains one `VEVENT`, uses CRLF line endings, converts zoned ISO

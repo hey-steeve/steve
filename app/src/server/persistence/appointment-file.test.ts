@@ -1,9 +1,64 @@
 import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ConfirmedAppointment } from "@steve/agenda";
 import { createFileAppointmentStorage } from "./appointment-file.ts";
+
+const hooks = vi.hoisted(() => {
+  const state: {
+    fdPaths: Map<number, string>;
+    tempPaths: string[];
+    removed: string[];
+    dirFsyncs: string[];
+    failOpen: boolean;
+    failRename: boolean;
+    dirFsyncCode: string | undefined;
+  } = {
+    fdPaths: new Map(),
+    tempPaths: [],
+    removed: [],
+    dirFsyncs: [],
+    failOpen: false,
+    failRename: false,
+    dirFsyncCode: undefined,
+  };
+  return state;
+});
+
+vi.mock("node:fs", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("node:fs")>();
+  return {
+    ...actual,
+    openSync: (path: string, ...rest: [string, number?]) => {
+      if (rest[0] === "wx") {
+        if (hooks.failOpen) throw Object.assign(new Error("open"), { code: "EACCES" });
+        hooks.tempPaths.push(path);
+      }
+      const fd = actual.openSync(path, ...rest);
+      hooks.fdPaths.set(fd, path);
+      return fd;
+    },
+    renameSync: (from: string, to: string) => {
+      if (hooks.failRename) throw Object.assign(new Error("rename"), { code: "EIO" });
+      actual.renameSync(from, to);
+    },
+    rmSync: (path: string, options?: { force?: boolean }) => {
+      hooks.removed.push(path);
+      actual.rmSync(path, options);
+    },
+    fsyncSync: (fd: number) => {
+      const target = hooks.fdPaths.get(fd);
+      if (target !== undefined && statSync(target).isDirectory()) {
+        hooks.dirFsyncs.push(target);
+        if (hooks.dirFsyncCode !== undefined) {
+          throw Object.assign(new Error("fsync"), { code: hooks.dirFsyncCode });
+        }
+      }
+      actual.fsyncSync(fd);
+    },
+  };
+});
 
 const make = (id: string): ConfirmedAppointment => ({
   id,
@@ -17,10 +72,20 @@ const make = (id: string): ConfirmedAppointment => ({
 let dir = "";
 let path = "";
 beforeEach(() => {
+  hooks.fdPaths.clear();
+  hooks.tempPaths.length = 0;
+  hooks.removed.length = 0;
+  hooks.dirFsyncs.length = 0;
+  hooks.failOpen = false;
+  hooks.failRename = false;
+  hooks.dirFsyncCode = undefined;
   dir = mkdtempSync(join(tmpdir(), "appointments-"));
   path = join(dir, "nested", "appointments.json");
 });
-afterEach(() => rmSync(dir, { recursive: true, force: true }));
+afterEach(() => {
+  vi.restoreAllMocks();
+  rmSync(dir, { recursive: true, force: true });
+});
 
 describe("file appointment storage", () => {
   it("round trips create, get, list and delete", () => {
@@ -107,5 +172,82 @@ describe("file appointment storage", () => {
     const got = storage.get("a");
     if (got !== undefined) got.practitioner.name = "changed";
     expect(storage.get("a")).toEqual(make("a"));
+  });
+
+  it("throws on a file with duplicate ids", () => {
+    const content = JSON.stringify([good, good]);
+    createFileAppointmentStorage({ path }).create(good);
+    writeFileSync(path, content);
+    const storage = createFileAppointmentStorage({ path });
+    expect(() => storage.list()).toThrow("appointment file: duplicate id");
+    expect(readFileSync(path, "utf8")).toBe(content);
+  });
+
+  it("uses a different temp name for two writes in the same millisecond", () => {
+    vi.spyOn(Date, "now").mockReturnValue(1_700_000_000_000);
+    const storage = createFileAppointmentStorage({ path });
+    storage.create(make("a"));
+    storage.create(make("b"));
+    expect(hooks.tempPaths).toHaveLength(2);
+    expect(new Set(hooks.tempPaths).size).toBe(2);
+    for (const temp of hooks.tempPaths) {
+      expect(temp).toMatch(/\.appointments\.json\.\d+\.[0-9a-f]{16}\.tmp$/);
+    }
+  });
+
+  it("removes its own temp file and keeps a foreign one when the rename fails", () => {
+    const storage = createFileAppointmentStorage({ path });
+    storage.create(make("a"));
+    const foreign = join(dirname(path), ".appointments.json.1.foreign.tmp");
+    writeFileSync(foreign, "foreign");
+    hooks.tempPaths.length = 0;
+    hooks.failRename = true;
+    expect(() => storage.create(make("b"))).toThrow("rename");
+    expect(hooks.tempPaths).toHaveLength(1);
+    expect(hooks.removed).toEqual(hooks.tempPaths);
+    expect(readdirSync(dirname(path)).sort()).toEqual([
+      ".appointments.json.1.foreign.tmp",
+      "appointments.json",
+    ]);
+    expect(readFileSync(foreign, "utf8")).toBe("foreign");
+    expect(storage.list()).toEqual([make("a")]);
+  });
+
+  it("deletes nothing when the open fails", () => {
+    const storage = createFileAppointmentStorage({ path });
+    storage.create(make("a"));
+    const foreign = join(dirname(path), ".appointments.json.1.foreign.tmp");
+    writeFileSync(foreign, "foreign");
+    hooks.failOpen = true;
+    expect(() => storage.create(make("b"))).toThrow("open");
+    expect(hooks.removed).toEqual([]);
+    expect(readFileSync(foreign, "utf8")).toBe("foreign");
+  });
+
+  it("fsyncs the parent directory after the rename", () => {
+    createFileAppointmentStorage({ path }).create(make("a"));
+    expect(hooks.dirFsyncs).toEqual([dirname(path)]);
+  });
+
+  it.each(["EINVAL", "EPERM"])("ignores %s from the directory fsync", (code) => {
+    hooks.dirFsyncCode = code;
+    const storage = createFileAppointmentStorage({ path });
+    expect(storage.create(make("a"))).toEqual({ status: "created" });
+    expect(hooks.dirFsyncs).toHaveLength(1);
+    expect(storage.list()).toEqual([make("a")]);
+  });
+
+  it("rethrows EIO from the directory fsync", () => {
+    hooks.dirFsyncCode = "EIO";
+    expect(() => createFileAppointmentStorage({ path }).create(make("a"))).toThrow("fsync");
+  });
+
+  it("allows more than 1,000 entries by default", () => {
+    const entries = Array.from({ length: 1_000 }, (_, i) => make(`e${i}`));
+    createFileAppointmentStorage({ path }).create(make("seed"));
+    writeFileSync(path, JSON.stringify(entries));
+    expect(createFileAppointmentStorage({ path }).create(make("last"))).toEqual({
+      status: "created",
+    });
   });
 });

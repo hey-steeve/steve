@@ -1,9 +1,9 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createAgenda, InMemoryAppointmentStorage } from "@steve/agenda";
-import type { Agenda, AppointmentLocation } from "@steve/agenda";
+import type { Agenda, AppointmentLocation, AppointmentStorage } from "@steve/agenda";
 import { bookAppointment, ScriptedPracticeCaller } from "@steve/booking";
 import type { BookingResult, ScriptedPracticeStep } from "@steve/booking";
 import { parseNewActionLogEntry } from "@steve/shared";
@@ -135,6 +135,41 @@ describe("registerConfirmedBooking", () => {
     expect(listOf(agenda)).toEqual([]);
   });
 
+  const failingDeletes: [string, (inner: AppointmentStorage) => AppointmentStorage][] = [
+    [
+      "delete throws",
+      (inner) => ({
+        list: () => inner.list(),
+        get: (id) => inner.get(id),
+        create: (appointment) => inner.create(appointment),
+        delete: () => {
+          throw new Error("disk");
+        },
+      }),
+    ],
+    [
+      "delete not-found",
+      (inner) => ({
+        list: () => inner.list(),
+        get: (id) => inner.get(id),
+        create: (appointment) => inner.create(appointment),
+        delete: () => ({ status: "not-found" }),
+      }),
+    ],
+  ];
+  it.each(failingDeletes)("reports rollback-failed when the removal fails (%s)", async (_n, wrap) => {
+    const inner = new InMemoryAppointmentStorage();
+    const agenda = createAgenda({ storage: wrap(inner), clock });
+    const log = recordingLog(async () => ({ ok: false, error: { kind: "full" } }));
+    const booking = await book([confirmedSteps]);
+    const res = await registerConfirmedBooking(
+      { booking, location },
+      { agenda, actionLog: log.writer, clock },
+    );
+    expect(res).toEqual({ status: "error", error: { kind: "rollback-failed" } });
+    expect(inner.list().map((a) => a.id)).toEqual(["booking-req-1"]);
+  });
+
   it("throws on an invalid clock before any write", async () => {
     const agenda = createAgenda({ storage: new InMemoryAppointmentStorage(), clock });
     const log = recordingLog();
@@ -201,6 +236,56 @@ describe("registerConfirmedBooking", () => {
       expect(listOf(second).map((a) => a.id)).toEqual(["booking-req-1"]);
       const ics = second.exportIcs("booking-req-1");
       expect(ics.status === "success" && ics.value).toContain("BEGIN:VEVENT");
+    });
+
+    const bookingN = async (n: number) => {
+      const caller = new ScriptedPracticeCaller([
+        { practitionerId: "p1", steps: [{ kind: "confirmed", confirmationId: `c${n}`, slot }] },
+      ]);
+      return bookAppointment({ ...request, requestId: `r${n}` }, candidates, caller);
+    };
+
+    it("reaches the agenda capacity before the storage default limit", async () => {
+      const path = join(dir, "appointments.json");
+      const agenda = createAgenda({
+        storage: createFileAppointmentStorage({ path }),
+        clock,
+        maximumAppointments: 1_001,
+      });
+      const seed = Array.from({ length: 1_000 }, (_, i) => ({
+        id: `seed-${i}`,
+        confirmation: { status: "confirmed", reference: "ref" },
+        practitioner: { name: "Dr Synthetic" },
+        startsAt: slot.startsAt,
+        endsAt: slot.endsAt,
+        location,
+      }));
+      writeFileSync(path, JSON.stringify(seed));
+      const deps = { agenda, actionLog: recordingLog().writer, clock };
+      const res = await registerConfirmedBooking({ booking: await bookingN(1), location }, deps);
+      expect(res.status).toBe("registered");
+      expect(listOf(agenda)).toHaveLength(1_001);
+      const over = await registerConfirmedBooking({ booking: await bookingN(2), location }, deps);
+      expect(over).toEqual({ status: "error", error: { kind: "capacity-reached", limit: 1_001 } });
+    });
+
+    it("applies an explicit maxEntries", async () => {
+      const path = join(dir, "appointments.json");
+      const storage = createFileAppointmentStorage({ path, maxEntries: 1 });
+      const agenda = createAgenda({ storage, clock });
+      const deps = { agenda, actionLog: recordingLog().writer, clock };
+      await registerConfirmedBooking({ booking: await bookingN(1), location }, deps);
+      expect(listOf(agenda).map((a) => a.id)).toEqual(["booking-r1"]);
+      expect(() =>
+        storage.create({
+          id: "other",
+          confirmation: { status: "confirmed", reference: "ref" },
+          practitioner: { name: "Dr Synthetic" },
+          startsAt: slot.startsAt,
+          endsAt: slot.endsAt,
+          location,
+        }),
+      ).toThrow(Error);
     });
   });
 });

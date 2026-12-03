@@ -7,7 +7,7 @@ export type RegisterBookingResult =
   | { readonly status: "skipped"; readonly reason: "not-confirmed" }
   | {
       readonly status: "error";
-      readonly error: AgendaError | { readonly kind: "log-failed" };
+      readonly error: AgendaError | { readonly kind: "log-failed" } | { readonly kind: "rollback-failed" };
     };
 
 export async function registerConfirmedBooking(
@@ -59,7 +59,13 @@ export async function registerConfirmedBooking(
     logged = false;
   }
   if (!logged) {
-    agenda.remove(id);
+    let removed = false;
+    try {
+      removed = agenda.remove(id).status === "success";
+    } catch {
+      removed = false;
+    }
+    if (!removed) return { status: "error", error: { kind: "rollback-failed" } };
     return { status: "error", error: { kind: "log-failed" } };
   }
   return { status: "registered", appointment: structuredClone(registered.value) };

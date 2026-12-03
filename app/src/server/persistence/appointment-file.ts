@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import {
   closeSync,
   fsyncSync,
@@ -98,20 +99,37 @@ function readAppointments(path: string): ConfirmedAppointment[] {
   }
   if (!Array.isArray(parsed)) throw new Error("appointment file: corrupt");
   const appointments: ConfirmedAppointment[] = [];
+  const ids = new Set<string>();
   for (const raw of parsed) {
     const appointment = parseAppointment(raw);
     if (appointment === undefined) throw new Error("appointment file: invalid entry");
+    if (ids.has(appointment.id)) throw new Error("appointment file: duplicate id");
+    ids.add(appointment.id);
     appointments.push(appointment);
   }
   return appointments;
 }
 
+function fsyncDirectory(dir: string): void {
+  try {
+    const fd = openSync(dir, "r");
+    try {
+      fsyncSync(fd);
+    } finally {
+      closeSync(fd);
+    }
+  } catch (error) {
+    if (isRecord(error) && (error["code"] === "EINVAL" || error["code"] === "EPERM")) return;
+    throw error;
+  }
+}
+
 function writeAppointments(path: string, appointments: readonly ConfirmedAppointment[]): void {
   const dir = dirname(path);
   mkdirSync(dir, { recursive: true, mode: 0o700 });
-  const temp = join(dir, `.${basename(path)}.${process.pid}.${Date.now()}.tmp`);
+  const temp = join(dir, `.${basename(path)}.${process.pid}.${randomBytes(8).toString("hex")}.tmp`);
+  const fd = openSync(temp, "wx", 0o600);
   try {
-    const fd = openSync(temp, "wx", 0o600);
     try {
       writeAllSync(fd, JSON.stringify(appointments));
       fsyncSync(fd);
@@ -123,14 +141,20 @@ function writeAppointments(path: string, appointments: readonly ConfirmedAppoint
     rmSync(temp, { force: true });
     throw error;
   }
+  fsyncDirectory(dir);
 }
 
+/**
+ * File-backed appointment storage. Single process, single writer. There is no
+ * lock across processes: each write reads the whole file, then replaces it, so
+ * a lost update is possible with two writers.
+ */
 export function createFileAppointmentStorage(options: {
   readonly path: string;
   readonly maxEntries?: number;
 }): AppointmentStorage {
   const { path } = options;
-  const maxEntries = options.maxEntries ?? agendaLimits.defaultAppointments;
+  const maxEntries = options.maxEntries ?? agendaLimits.maximumConfigurableAppointments;
   if (!Number.isInteger(maxEntries) || maxEntries < 1) {
     throw new RangeError("appointment file: invalid maxEntries");
   }
