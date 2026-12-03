@@ -3,6 +3,7 @@ import {
   interpretationSystem,
   loincSystem,
   observationCategorySystem,
+  reportCategorySystem,
   ucumSystem,
 } from "./fhir-observation.ts";
 import { parsePatientMemory, type PatientMemory } from "./memory.ts";
@@ -105,6 +106,44 @@ function demoLabObservations() {
   ];
 }
 
+// Generic LOINC code for a laboratory report: the panels mix analytes.
+const reportCode = {
+  coding: [{ system: loincSystem, code: "11502-2", display: "Laboratory report" }],
+  text: "Bilan sanguin",
+};
+
+function demoReport(
+  id: string,
+  at: string,
+  issued: string,
+  results: readonly string[],
+) {
+  return {
+    resourceType: "DiagnosticReport",
+    id,
+    status: "final",
+    category: [{ coding: [{ system: reportCategorySystem, code: "LAB" }] }],
+    code: { coding: reportCode.coding.map((c) => ({ ...c })), text: reportCode.text },
+    effectiveDateTime: at,
+    issued,
+    result: results.map((result) => ({ reference: `Observation/${result}` })),
+  };
+}
+
+function demoLabReports() {
+  return [
+    demoReport("bilan-2025-03", "2025-03-10T08:30:00+01:00", "2025-03-10T14:00:00+01:00", [
+      "hb-2025-03", "fer-2025-03", "glu-2025-03", "ldl-2025-03", "tsh-2025-03",
+    ]),
+    demoReport("bilan-2025-09", "2025-09-15T08:15:00+02:00", "2025-09-15T13:30:00+02:00", [
+      "hb-2025-09", "fer-2025-09", "ldl-2025-09", "tsh-2025-09", "vitd-2025-09",
+    ]),
+    demoReport("bilan-2026-03", "2026-03-10T08:30:00+01:00", "2026-03-10T14:00:00+01:00", [
+      "hb-2026-03", "fer-2026-03", "glu-2026-03", "ldl-2026-03", "tsh-2026-03",
+    ]),
+  ];
+}
+
 export function createDemoPatientMemorySeed() {
   const labObservations = demoLabObservations();
   return {
@@ -203,6 +242,7 @@ export function createDemoPatientMemorySeed() {
     ],
     callHistory: [],
     labObservations,
+    labReports: demoLabReports(),
     documents: demoDocuments(labObservations),
   };
 }

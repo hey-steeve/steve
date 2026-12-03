@@ -1,5 +1,6 @@
 import {
   type DeclaredEntry,
+  isFhirResourceType,
   isFhirSystem,
   createDemoPatientMemorySeed,
   loadDemoPatientMemory,
@@ -118,6 +119,7 @@ const expected = {
   ],
   callHistory: [],
   labObservations: createDemoPatientMemorySeed().labObservations,
+  labReports: createDemoPatientMemorySeed().labReports,
   documents: createDemoPatientMemorySeed().documents,
 };
 
@@ -272,6 +274,9 @@ function guardFailures(memory: unknown): string[] {
     if (key === "system" && isFhirSystem(text)) {
       return;
     }
+    if (key === "resourceType" && isFhirResourceType(text)) {
+      return;
+    }
     if (
       realIdentifier.test(text) ||
       interpretation.test(text) ||
@@ -308,6 +313,26 @@ it("makes the fixture walk report an unlisted URL in a system field", () => {
   expect(guardFailures(bad)).toEqual([
     "labObservations[0].code.coding[0].system",
   ]);
+});
+
+it("makes the fixture walk report an unlisted resource type or free text with diagnostic", () => {
+  const bad = structuredClone(createDemoPatientMemorySeed());
+  const report = bad.labReports[0];
+  if (report === undefined) {
+    throw new Error("missing report");
+  }
+  Object.assign(report, { resourceType: "DiagnosticReportX" });
+  expect(guardFailures(bad)).toEqual(["labReports[0].resourceType"]);
+  Object.assign(report, { resourceType: "DiagnosticReport" });
+  Object.assign(report.code, { text: "Bilan diagnostic" });
+  expect(guardFailures(bad)).toEqual(["labReports[0].code.text"]);
+  const wrongKey = structuredClone(createDemoPatientMemorySeed());
+  const first = wrongKey.labReports[0];
+  if (first === undefined) {
+    throw new Error("missing report");
+  }
+  Object.assign(first, { status: "DiagnosticReport" });
+  expect(guardFailures(wrongKey)).toEqual(["labReports[0].status"]);
 });
 
 it("rejects a record that is not demo or that looks real", () => {
