@@ -5,15 +5,23 @@ import type {
 } from "./index.ts";
 
 export function copyValidRequest(request: AppointmentRequest): AppointmentRequest {
-  if (!isRecord(request) || !isNonEmptyString(request.requestId)) {
+  if (!isRecord(request)) {
     throw new TypeError("Invalid appointment request");
   }
 
-  if (!isValidWindow(request.requestedWindow)) {
+  const requestId = request.requestId;
+
+  if (!isNonEmptyString(requestId)) {
+    throw new TypeError("Invalid appointment request");
+  }
+
+  const window = snapshotWindow(request.requestedWindow);
+
+  if (window === undefined) {
     throw new TypeError("Invalid requested appointment window");
   }
 
-  return copyRequest(request);
+  return { requestId, requestedWindow: window };
 }
 
 export function copyValidCandidate(
@@ -31,15 +39,27 @@ export function copyValidCandidate(
 }
 
 export function isValidWindow(value: unknown): value is AppointmentWindow {
-  if (
-    !isRecord(value) ||
-    !isTimestampWithTimezone(value["startsAt"]) ||
-    !isTimestampWithTimezone(value["endsAt"])
-  ) {
-    return false;
+  return snapshotWindow(value) !== undefined;
+}
+
+/** Reads each field once, validates the values read, and returns them as a copy. */
+export function snapshotWindow(value: unknown): AppointmentWindow | undefined {
+  if (!isRecord(value)) {
+    return undefined;
   }
 
-  return Date.parse(value["startsAt"]) < Date.parse(value["endsAt"]);
+  const startsAt = value["startsAt"];
+  const endsAt = value["endsAt"];
+
+  if (
+    !isTimestampWithTimezone(startsAt) ||
+    !isTimestampWithTimezone(endsAt) ||
+    !(Date.parse(startsAt) < Date.parse(endsAt))
+  ) {
+    return undefined;
+  }
+
+  return { startsAt, endsAt };
 }
 
 export function isNonEmptyString(value: unknown): value is string {
@@ -77,6 +97,24 @@ function isTimestampWithTimezone(value: unknown): value is string {
   return (
     typeof value === "string" &&
     /(?:Z|[+-]\d{2}:\d{2})$/.test(value) &&
-    Number.isFinite(Date.parse(value))
+    Number.isFinite(Date.parse(value)) &&
+    isCalendarDate(value)
   );
+}
+
+function isCalendarDate(value: string): boolean {
+  const match = /^(\d{4})-(\d{2})-(\d{2})T/.exec(value);
+
+  if (match === null) {
+    return false;
+  }
+
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+  const daysInMonth = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  const max = daysInMonth[month - 1];
+
+  return max !== undefined && day >= 1 && day <= max;
 }

@@ -94,3 +94,21 @@ describe("copyValidScript", () => {
     }
   });
 });
+
+describe("copyValidScript slot snapshot", () => {
+  it("returns the slot value it validated when a getter changes later", () => {
+    let reads = 0;
+    const changing = {
+      get startsAt() {
+        reads += 1;
+        return reads === 1 ? slot.startsAt : "not a time";
+      },
+      endsAt: slot.endsAt,
+    };
+    const copy = copyValidScript({
+      ...base,
+      result: { kind: "confirmed", confirmationId: "c", slot: changing },
+    });
+    expect(copy.result).toEqual({ kind: "confirmed", confirmationId: "c", slot });
+  });
+});

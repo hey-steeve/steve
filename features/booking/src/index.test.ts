@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { confirmedScript } from "./call-script-fixtures.ts";
 import {
   bookAppointment,
   type AppointmentRequest,
@@ -448,5 +449,35 @@ describe("bookAppointment", () => {
       ),
     ).rejects.toThrow("Invalid practitioner candidate");
     expect(callPractice).not.toHaveBeenCalled();
+  });
+});
+
+describe("bookAppointment response snapshot", () => {
+  it("uses one read of confirmationId and slot for the script check and the attempt", async () => {
+    const reads = { confirmationId: 0, slot: 0 };
+    const scriptSlot = { startsAt: "2026-12-01T10:00:00+01:00", endsAt: "2026-12-01T10:30:00+01:00" };
+    const response = {
+      kind: "confirmed",
+      script: confirmedScript,
+      get confirmationId() {
+        reads.confirmationId += 1;
+        return reads.confirmationId === 1 ? "confirmation-001" : "";
+      },
+      get slot() {
+        reads.slot += 1;
+        return reads.slot === 1
+          ? { ...scriptSlot }
+          : { startsAt: "2026-12-01T11:00:00+01:00", endsAt: "2026-12-01T11:30:00+01:00" };
+      },
+    };
+
+    const result = await bookAppointment(request, candidates, callerReturningUnknown(response));
+
+    expect(result).toMatchObject({
+      kind: "confirmed",
+      confirmationId: "confirmation-001",
+      attempts: [{ kind: "confirmed", confirmationId: "confirmation-001", slot: scriptSlot }],
+    });
+    expect(reads).toEqual({ confirmationId: 1, slot: 1 });
   });
 });

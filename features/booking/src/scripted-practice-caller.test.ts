@@ -52,6 +52,25 @@ function scenario(
 }
 
 describe("ScriptedPracticeCaller", () => {
+  it("reads confirmationId once and keeps the validated value", async () => {
+    let reads = 0;
+    const changing = {
+      kind: "confirmed" as const,
+      get confirmationId() {
+        reads += 1;
+        return reads === 1 ? "c" : "";
+      },
+      slot: confirmedStep.slot,
+    };
+    const caller = new ScriptedPracticeCaller([scenario(practitioners[0], [changing])]);
+
+    await expect(caller.callPractice(inputFor(practitioners[0]))).resolves.toEqual({
+      ...confirmedStep,
+      confirmationId: "c",
+    });
+    expect(reads).toBe(1);
+  });
+
   it("returns a configured confirmation", async () => {
     const caller = new ScriptedPracticeCaller([
       scenario(practitioners[0], [confirmedStep]),

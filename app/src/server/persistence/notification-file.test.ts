@@ -65,6 +65,38 @@ describe("createFileNotificationStorage", () => {
     expect((await storage.list()).map((n) => n.id)).toEqual(["c", "a", "b"]);
   });
 
+  it("stores the id it checked on create when an id getter changes between reads", async () => {
+    const storage = createFileNotificationStorage({ path });
+    await storage.create(make("a"));
+    const ids = ["fresh", "a"];
+    let reads = 0;
+    const changing: Notification = {
+      ...make("x"),
+      get id() {
+        return ids[Math.min(reads++, ids.length - 1)] ?? "a";
+      },
+    };
+    expect(await storage.create(changing)).toBe("created");
+    expect((await storage.list()).map((n) => n.id).sort()).toEqual(["a", "fresh"]);
+    expect((await storage.get("fresh"))?.id).toBe("fresh");
+  });
+
+  it("replaces with the id it checked when an id getter changes between reads", async () => {
+    const storage = createFileNotificationStorage({ path });
+    await storage.create(make("a"));
+    const ids = ["a", "b"];
+    let reads = 0;
+    const changing: Notification = {
+      ...make("x"),
+      state: { status: "sent", sentAt: "2026-01-01T00:00:00.000Z" },
+      get id() {
+        return ids[Math.min(reads++, ids.length - 1)] ?? "b";
+      },
+    };
+    expect(await storage.replace("a", "pending", changing)).toBe("updated");
+    expect((await storage.list()).map((n) => [n.id, n.state.status])).toEqual([["a", "sent"]]);
+  });
+
   it("checks the state on replace", async () => {
     const storage = createFileNotificationStorage({ path });
     await storage.create(make("a"));

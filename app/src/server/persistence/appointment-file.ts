@@ -118,15 +118,15 @@ export function createFileAppointmentStorage(options: {
     list: () => structuredClone(readAppointments(path)),
     get: (id) => structuredClone(readAppointments(path).find((item) => item.id === id)),
     create(appointment) {
+      const copy = parseAppointment(structuredClone(appointment));
+      if (copy === undefined) throw new Error("appointment file: invalid entry");
       const appointments = readAppointments(path);
-      if (appointments.some((item) => item.id === appointment.id)) {
+      if (appointments.some((item) => item.id === copy.id)) {
         return { status: "already-exists" };
       }
       if (appointments.length >= maxEntries) {
         throw new Error("appointment file: full");
       }
-      const copy = parseAppointment(structuredClone(appointment));
-      if (copy === undefined) throw new Error("appointment file: invalid entry");
       writeJsonAtomic(path, [...appointments, copy]);
       return { status: "created" };
     },

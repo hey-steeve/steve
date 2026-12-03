@@ -282,6 +282,20 @@ describe("simulated call logging", () => {
     expect(log.entries).toEqual([]);
   });
 
+  it("rejects an invalid clock before calling the practice, with nothing logged", async () => {
+    const log = okLog();
+    const spy = counting(scripted(["practitioner-a", declinedScript]));
+
+    await expect(
+      bookAppointment(request, candidates, spy.caller, {
+        actionLog: log.actionLog,
+        now: () => new Date(Number.NaN),
+      }),
+    ).rejects.toThrow(new TypeError("booking: invalid clock"));
+    expect(spy.calls).toEqual([]);
+    expect(log.entries).toEqual([]);
+  });
+
   it("fails closed when append returns ok false", async () => {
     const log = memoryLog();
     const spy = counting(scripted(["practitioner-a", declinedScript], ["practitioner-b", confirmedScript]));
