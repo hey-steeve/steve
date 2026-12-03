@@ -18,6 +18,7 @@ function setup(options: {
   storage?: NotificationStorage;
   append?: ActionLogWriter["append"];
   start?: string;
+  onNow?: () => void;
 } = {}) {
   let time = new Date(options.start ?? "2026-11-27T08:00:00.000Z");
   const logged: NewActionLogEntry[] = [];
@@ -36,7 +37,10 @@ function setup(options: {
     agendaSource: { getAppointment: async (id) => (present && id === "apt_1" ? appointment() : null) },
     storage,
     actionLog,
-    now: () => time,
+    now: () => {
+      options.onNow?.();
+      return time;
+    },
   });
   return {
     service,
@@ -753,6 +757,14 @@ describe("answer", () => {
       },
     ]);
     expect(parseNewActionLogEntry(logged[0]).ok).toBe(true);
+  });
+
+  it("reads the clock exactly once per answer", async () => {
+    let reads = 0;
+    const { service } = await sentEnv({ onNow: () => void (reads += 1) });
+    reads = 0;
+    await service.answer({ notificationId: QID, value: "done" });
+    expect(reads).toBe(1);
   });
 
   it("rejects an unknown id", async () => {

@@ -184,29 +184,35 @@ function toBookingAttempt(
   practitioner: PractitionerCandidate,
   requestedWindow: AppointmentWindow,
 ): BookingAttempt {
-  if (!isRecord(response) || typeof response["kind"] !== "string") {
+  if (!isRecord(response)) {
+    return invalidResponseAttempt(practitioner);
+  }
+
+  const kind = response["kind"];
+  const confirmationId = response["confirmationId"];
+  const slot = snapshotWindow(response["slot"]);
+
+  if (typeof kind !== "string") {
     return invalidResponseAttempt(practitioner);
   }
 
   const rawScript = response["script"];
   const script = readScript(rawScript);
 
-  if (script === null || !scriptMatches(script, response)) {
+  if (script === null || !scriptMatches(script, kind, confirmationId, slot)) {
     return invalidResponseAttempt(practitioner);
   }
 
-  if (response["kind"] === "refused" || response["kind"] === "unavailable") {
+  if (kind === "refused" || kind === "unavailable") {
     return withScript(
-      { kind: response["kind"], practitioner: copyPractitioner(practitioner) },
+      { kind, practitioner: copyPractitioner(practitioner) },
       script,
     );
   }
 
-  const slot = response["kind"] === "confirmed" ? snapshotWindow(response["slot"]) : undefined;
-
   if (
-    response["kind"] === "confirmed" &&
-    isNonEmptyString(response["confirmationId"]) &&
+    kind === "confirmed" &&
+    isNonEmptyString(confirmationId) &&
     slot !== undefined &&
     isWindowWithin(requestedWindow, slot)
   ) {
@@ -214,7 +220,7 @@ function toBookingAttempt(
       {
         kind: "confirmed",
         practitioner: copyPractitioner(practitioner),
-        confirmationId: response["confirmationId"],
+        confirmationId,
         slot,
       },
       script,
@@ -226,7 +232,9 @@ function toBookingAttempt(
 
 function scriptMatches(
   script: CallScript | undefined,
-  response: Record<string, unknown>,
+  kind: string,
+  confirmationId: unknown,
+  slot: ConfirmedSlot | undefined,
 ): boolean {
   if (script === undefined) {
     return true;
@@ -234,7 +242,7 @@ function scriptMatches(
 
   const expected = SCRIPT_KINDS[script.result.kind];
 
-  if (response["kind"] !== expected) {
+  if (kind !== expected) {
     return false;
   }
 
@@ -242,13 +250,11 @@ function scriptMatches(
     return true;
   }
 
-  const slot = response["slot"];
-
   return (
-    isRecord(slot) &&
-    response["confirmationId"] === script.result.confirmationId &&
-    slot["startsAt"] === script.result.slot.startsAt &&
-    slot["endsAt"] === script.result.slot.endsAt
+    slot !== undefined &&
+    confirmationId === script.result.confirmationId &&
+    slot.startsAt === script.result.slot.startsAt &&
+    slot.endsAt === script.result.slot.endsAt
   );
 }
 

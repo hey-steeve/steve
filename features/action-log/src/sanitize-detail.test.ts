@@ -16,6 +16,7 @@ describe("sanitizeDetail", () => {
     ["devanagari local part", "mail to नमस्ते@example.org ok", "mail to [redacted] ok"],
     ["decomposed accent local part", "h\u0301elene@example.org", "[redacted]"],
     ["punycode tld", "mail to jane@example.xn--p1ai ok", "mail to [redacted] ok"],
+    ["uppercase punycode tld", "JANE@EXAMPLE.XN--P1AI", "[redacted]"],
     ["9-digit run", "id 123456789 seen", "id [redacted] seen"],
     ["phone with spaces", "call 06 12 34 56 78 now", "call [redacted] now"],
     ["phone with dots and dashes", "06.12.34.56.78 / 06-12-34-56-78", "[redacted] / [redacted]"],

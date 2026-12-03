@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -17,7 +19,7 @@ interface Validator {
   readSetup: (env: Record<string, string>) => Setup;
   buildCommand: (input: { java: string; jar: string; schema: string; file: string }) => { file: string; args: string[] };
   exitCodeFor: (code: number) => number;
-  validate: (argv: string[], env: Record<string, string>, deps: Deps) => Promise<number>;
+  validate: (argv: string[], env: Record<string, string>, deps: Partial<Deps>) => Promise<number>;
   isEntryPoint: (argv1: string | undefined, moduleUrl: string) => boolean;
 }
 
@@ -146,5 +148,26 @@ describe("isEntryPoint", () => {
   });
   it("is false for another existing file", () => {
     expect(isEntryPoint(fileURLToPath(import.meta.url), moduleUrl)).toBe(false);
+  });
+});
+
+describe("validate with the real jar check", () => {
+  it("rejects a directory and accepts a file as JING_JAR", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "jing-"));
+    try {
+      const jarFile = path.join(dir, "jing.jar");
+      fs.writeFileSync(jarFile, "");
+      const { log, deps } = harness(async () => ({ code: 0, output: "" }));
+      const real = { exec: deps.exec, download: deps.download, stdout: deps.stdout, stderr: deps.stderr };
+      const env = (jar: string) => ({ JING_JAR: jar, HEALTHKIT_RNC: "/s.rnc" });
+
+      expect(await validate(["/e.xml"], env(dir), real)).toBe(2);
+      expect(log.execs).toEqual([]);
+
+      expect(await validate(["/e.xml"], env(jarFile), real)).toBe(0);
+      expect(log.execs).toHaveLength(1);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

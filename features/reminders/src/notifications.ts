@@ -392,8 +392,6 @@ export function createNotificationService(
       if (typeof rawId !== "string" || rawId === "") {
         return failure("INVALID_INPUT", "notificationId is invalid.", "notificationId");
       }
-      const clock0 = readClock(now);
-      if (!clock0.ok) return clock0;
       return runExclusive(rawId, async () => {
         const clock = readClock(now);
         if (!clock.ok) return clock;

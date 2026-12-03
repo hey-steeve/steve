@@ -5,11 +5,16 @@ import type {
 } from "./index.ts";
 
 export function copyValidRequest(request: AppointmentRequest): AppointmentRequest {
-  if (!isRecord(request) || !isNonEmptyString(request.requestId)) {
+  if (!isRecord(request)) {
     throw new TypeError("Invalid appointment request");
   }
 
   const requestId = request.requestId;
+
+  if (!isNonEmptyString(requestId)) {
+    throw new TypeError("Invalid appointment request");
+  }
+
   const window = snapshotWindow(request.requestedWindow);
 
   if (window === undefined) {

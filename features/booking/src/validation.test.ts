@@ -49,4 +49,17 @@ describe("isValidWindow calendar dates (BC-89)", () => {
       endsAt: "2026-12-01T10:00:00Z",
     });
   });
+
+  it("reads requestId once and keeps the validated value", () => {
+    let reads = 0;
+    const changing = {
+      get requestId() {
+        reads += 1;
+        return reads === 1 ? "r" : "";
+      },
+      requestedWindow: window("2026-12-01T09:00:00Z"),
+    };
+    expect(copyValidRequest(changing).requestId).toBe("r");
+    expect(reads).toBe(1);
+  });
 });
