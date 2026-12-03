@@ -8,10 +8,14 @@ import { premiumFeatures } from "./community/plan";
 import { baseSearchEntries, searchApp } from "./search/search";
 
 const removedPages = ["va" + "ult", "in" + "box"];
-const removedRoutes = removedPages.map((page) => `/${page}`);
+const removedRoutePatterns = removedPages.map((page) => new RegExp(`/${page}\\b`));
 const removedPackages = removedPages.map((page) => `@steve/${page}`);
 const srcDir = fileURLToPath(new URL(".", import.meta.url));
 const testFile = fileURLToPath(import.meta.url);
+
+export function findRemovedRoutes(source: string): string[] {
+  return removedRoutePatterns.flatMap((pattern) => source.match(pattern)?.[0] ?? []);
+}
 
 function sourceFiles(directory: string): string[] {
   return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
@@ -27,16 +31,29 @@ it.each(removedPages)("has no app directory for %s", (page) => {
   expect(existsSync(join(srcDir, "app", page))).toBe(false);
 });
 
+it.each([
+  ['"/vault"', ["/vault"]],
+  ["'/inbox'", ["/inbox"]],
+  ['`/vault/${id}`', ["/vault"]],
+  ['"/vault?x=1"', ["/vault"]],
+  ['"/inbox#a"', ["/inbox"]],
+  ['href="/vault"', ["/vault"]],
+  ['href={"/inbox"}', ["/inbox"]],
+  ["<span>/vault</span>", ["/vault"]],
+  ['"/account/inbox"', ["/inbox"]],
+  ['"/reminders"', []],
+  ['"/vaulted"', []],
+] as const)("scans %s for removed routes", (source, expected) => {
+  expect(findRemovedRoutes(source)).toEqual(expected);
+});
+
 it("has no removed route literals or feature imports in app source", () => {
-  const routeLiterals = removedRoutes.flatMap((route) =>
-    ['"', "'", "`"].map((quote) => `${quote}${route}${quote}`),
-  );
-  const forbidden = [...removedPackages, ...routeLiterals];
   const matches = sourceFiles(srcDir).flatMap((path) => {
     const source = readFileSync(path, "utf8");
-    return forbidden
-      .filter((value) => source.includes(value))
-      .map((value) => `${relative(srcDir, path)}: ${value}`);
+    const packages = removedPackages.filter((value) => source.includes(value));
+    return [...packages, ...findRemovedRoutes(source)].map(
+      (value) => `${relative(srcDir, path)}: ${value}`,
+    );
   });
   expect(matches).toEqual([]);
 });

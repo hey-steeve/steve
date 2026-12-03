@@ -70,7 +70,7 @@ export function SearchBar(props: { readonly tone?: "glass" | "light" }) {
                     ref={inputRef}
                     type="search"
                     value={query}
-                    placeholder="Challenges, practitioners, documents…"
+                    placeholder="Challenges, practitioners…"
                     aria-label="Search Steve"
                     onChange={(event) => setQuery(event.target.value)}
                   />
