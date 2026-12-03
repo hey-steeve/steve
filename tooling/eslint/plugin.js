@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { featureProjects } from "../typecheck-projects.js";
 
 const featureMessage =
   "Features must not import other features. Put the shared type or helper in shared/ (in its own PR) and import it from @steve/shared.";
@@ -38,12 +39,9 @@ function featureNames(root) {
     return cached;
   }
   const names = new Set();
-  const dir = path.join(root, "features");
-  if (fs.existsSync(dir)) {
-    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-      if (entry.isDirectory()) {
-        names.add(entry.name);
-      }
+  if (fs.existsSync(path.join(root, "features"))) {
+    for (const project of featureProjects(root)) {
+      names.add(project.slice("features/".length));
     }
   }
   featureNamesByRoot.set(root, names);
