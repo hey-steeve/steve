@@ -114,7 +114,7 @@ export function HomeTopBar(props: { readonly firstName?: string | undefined }) {
                   <li key={item.id}>
                     <Link href={item.href} className="chat-home-notif">
                       <span className={`chat-home-notif-app chat-home-notif-${item.tone}`} aria-hidden="true">
-                        {item.tone === "indigo" ? <CalendarIcon /> : item.tone === "teal" ? <MailIcon /> : <BellIcon size={18} />}
+                        {item.tone === "indigo" ? <CalendarIcon /> : <BellIcon size={18} />}
                       </span>
                       <span className="chat-home-notif-copy">
                         <span className="chat-home-notif-meta">
@@ -220,7 +220,7 @@ export function HomeSpaceCard() {
     <section className="chat-home-card chat-home-space" aria-labelledby="chat-home-space-title">
       <div className="chat-home-card-head">
         <h2 id="chat-home-space-title">My health space</h2>
-        <Link href="/vault">
+        <Link href="/reminders">
           See all
           <ChevronIcon />
         </Link>
@@ -259,7 +259,7 @@ export function HomeUpcomingCard() {
           <li key={item.href}>
             <Link href={item.href}>
               <span className={`chat-home-upcoming-icon chat-home-upcoming-${item.kind}`} aria-hidden="true">
-                {item.kind === "reminder" ? <BellIcon size={20} /> : <MailIcon />}
+                <BellIcon size={20} />
               </span>
               <span className="chat-home-upcoming-copy">
                 <strong>{item.title}</strong>
@@ -374,15 +374,6 @@ function ChevronIcon() {
   return (
     <Svg size={14}>
       <path d="m9 6 6 6-6 6" />
-    </Svg>
-  );
-}
-
-function MailIcon() {
-  return (
-    <Svg size={20}>
-      <rect x="3" y="5" width="18" height="14" rx="2" />
-      <path d="m3 7 9 6 9-6" />
     </Svg>
   );
 }

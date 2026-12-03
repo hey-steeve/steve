@@ -33,7 +33,7 @@ export const heroSrc = "/mascot/bubbles-hd.webp";
 export const pageMascots = {
   profile: "/mascot/profile-card.webp",
   documents: "/mascot/documents.webp",
-  inbox: "/mascot/mailbox.webp",
+  mailbox: "/mascot/mailbox.webp",
   challenges: "/mascot/running.webp",
   rewards: "/mascot/celebrate.webp",
   agenda: "/mascot/clipboard.webp",

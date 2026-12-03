@@ -12,9 +12,7 @@ export const featureNavItems = [
   { href: "/booking", label: "Appointments" },
   { href: "/agenda", label: "Calendar" },
   { href: "/profile", label: "My profile" },
-  { href: "/vault", label: "Vault" },
   { href: "/reminders", label: "Reminders" },
-  { href: "/inbox", label: "Inbox" },
 ] as const;
 
 export type FeatureRoute = (typeof featureNavItems)[number]["href"];

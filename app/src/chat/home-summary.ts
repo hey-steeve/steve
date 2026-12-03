@@ -1,5 +1,4 @@
-// Synthetic home data. It mirrors the demo seeds of the agenda, reminders,
-// vault and inbox pages so the home cards and those pages tell one story.
+// Synthetic home data. It mirrors the demo seeds of the agenda and reminders pages.
 
 export const homeDemoNow = new Date("2026-11-27T10:00:00Z");
 
@@ -17,19 +16,10 @@ export const homeUpcoming = [
     detail: "By text",
     when: "1 Dec",
   },
-  {
-    kind: "message",
-    href: "/inbox",
-    title: "Document from the practice",
-    detail: "Lunéval practice",
-    when: "Read",
-  },
 ] as const;
 
 export const homeSpace = [
-  { count: 1, one: "document", many: "documents", href: "/vault", tone: "primary" },
   { count: 1, one: "rappel", many: "rappels", href: "/reminders", tone: "orange" },
-  { count: 2, one: "message", many: "messages", href: "/inbox", tone: "teal" },
 ] as const;
 
 const timeZone = "Europe/Paris";
@@ -91,15 +81,6 @@ export const homeNotifications = [
     body: "Dr Camille Lunéval confirmed Wednesday 2 Dec at 10:00.",
   },
   {
-    id: "inbox-document",
-    app: "Inbox",
-    tone: "teal",
-    href: "/inbox",
-    when: "Yesterday",
-    title: "Document from the practice",
-    body: "The Lunéval practice sent you an appointment letter.",
-  },
-  {
     id: "reminder-scheduled",
     app: "Reminders",
     tone: "orange",
@@ -112,7 +93,5 @@ export const homeNotifications = [
 
 export const homeAccountLinks = [
   { href: "/profile", label: "My profile", detail: "Identity, history, preferences" },
-  { href: "/vault", label: "Vault", detail: "Your documents, protected by Face ID" },
   { href: "/reminders", label: "My reminders", detail: "Texts and calls" },
-  { href: "/inbox", label: "Inbox", detail: "Your Steve address" },
 ] as const;

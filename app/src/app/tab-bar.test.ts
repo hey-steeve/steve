@@ -23,7 +23,7 @@ it("maps routes to tabs and leaves other pages without one", () => {
   expect(tabIndexFor("/chat")).toBe(0);
   expect(tabIndexFor("/challenges")).toBe(1);
   expect(tabIndexFor("/agenda")).toBe(2);
-  expect(tabIndexFor("/vault")).toBeNull();
+  expect(tabIndexFor("/reminders")).toBeNull();
   expect(tabIndexFor("/directory")).toBeNull();
 });
 

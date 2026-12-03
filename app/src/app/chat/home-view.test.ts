@@ -38,7 +38,10 @@ it("stacks the home cards in order under the greeting", async () => {
   expect(view.querySelector(".chat-home-appt-name")?.textContent).toBe("Dr Camille Lunéval");
   expect(view.querySelector(".chat-home-appt-foot")?.textContent).toBe("Wed 2 Dec10:00");
   expect(view.querySelector(".chat-home-stats")?.textContent).toBe(
-    "1document1rappel2messages",
+    "1rappel",
+  );
+  expect(view.querySelector(".chat-home-space .chat-home-card-head a")?.getAttribute("href")).toBe(
+    "/reminders",
   );
 });
 
@@ -53,9 +56,7 @@ it("reaches every Steve space from the home screen", async () => {
     "/booking",
     "/agenda",
     "/profile",
-    "/vault",
     "/reminders",
-    "/inbox",
   ]) {
     expect(hrefs.has(href)).toBe(true);
   }
@@ -94,12 +95,10 @@ it("opens the notification list from the bell without leaving the home", async (
   expect(view.querySelector(".chat-home-glass-dot")).toBeNull();
   expect([...(panel?.querySelectorAll(".chat-home-notif strong") ?? [])].map((n) => n.textContent)).toEqual([
     "Appointment confirmed",
-    "Document from the practice",
     "Reminder scheduled",
   ]);
   expect([...(panel?.querySelectorAll("a") ?? [])].map((a) => a.getAttribute("href"))).toEqual([
     "/agenda",
-    "/inbox",
     "/reminders",
   ]);
   await act(async () => {
@@ -120,9 +119,7 @@ it("opens the account menu and closes it from the backdrop", async () => {
   expect(panel?.querySelector(".chat-home-account-head strong")?.textContent).toBe("Peter");
   expect([...(panel?.querySelectorAll("a") ?? [])].map((a) => a.getAttribute("href"))).toEqual([
     "/profile",
-    "/vault",
     "/reminders",
-    "/inbox",
   ]);
   const backdrop = view.querySelector(".chat-home-pop-backdrop");
   if (!(backdrop instanceof HTMLButtonElement)) {

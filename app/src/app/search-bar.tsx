@@ -13,7 +13,6 @@ import "./search-bar.css";
 
 const suggestions = [
   "Sleep",
-  "Vault",
   "General practice",
   "Reminders",
 ] as const;
