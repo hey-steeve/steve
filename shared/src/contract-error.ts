@@ -14,6 +14,7 @@ export type ParseResult<T> =
 
 const isoTimestampPattern =
   /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
+const finiteMessage = "must be a finite number";
 const stringMessage = "must be a non-empty string";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -50,6 +51,10 @@ function isNonEmptyString(value: unknown): value is string {
   return typeof value === "string" && value.length > 0;
 }
 
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value);
+}
+
 function isPositiveInteger(value: unknown): value is number {
   return typeof value === "number" && Number.isInteger(value) && value > 0;
 }
@@ -76,6 +81,8 @@ export type FieldReader = {
   readonly optionalString: (key: string) => string | undefined;
   readonly timestamp: (key: string) => string | undefined;
   readonly positiveInteger: (key: string) => number | undefined;
+  readonly finiteNumber: (key: string) => number | undefined;
+  readonly optionalFiniteNumber: (key: string) => number | undefined;
   readonly oneOf: <T extends string>(
     key: string,
     list: readonly T[],
@@ -132,6 +139,9 @@ export function readObject(
       read(key, isIsoTimestamp, "must be an ISO 8601 timestamp with Z or offset"),
     positiveInteger: (key) =>
       read(key, isPositiveInteger, "must be a positive integer"),
+    finiteNumber: (key) => read(key, isFiniteNumber, finiteMessage),
+    optionalFiniteNumber: (key) =>
+      raw(key) === undefined ? undefined : read(key, isFiniteNumber, finiteMessage),
     oneOf: (key, list, message) =>
       read(key, (v): v is (typeof list)[number] => list.some((i) => i === v), message),
     literal: (key, value, message) =>
