@@ -97,6 +97,7 @@ describe("content", () => {
     expect(me).toContain('HKCharacteristicTypeIdentifierBiologicalSex="HKBiologicalSexMale"');
     expect(me).toContain('HKCharacteristicTypeIdentifierBloodType="HKBloodTypeNotSet"');
     expect(me).toContain('HKCharacteristicTypeIdentifierFitzpatrickSkinType="HKFitzpatrickSkinTypeNotSet"');
+    expect(me).toContain('HKCharacteristicTypeIdentifierCardioFitnessMedicationsUse="None"');
     expect(xml.endsWith("</HealthData>\n")).toBe(true);
   });
 
@@ -214,6 +215,18 @@ describe("dates", () => {
 
   it("formats UTC with +0000", () => {
     expect(formatAppleDate(new Date("2028-03-10T01:02:03Z"))).toBe("2028-03-10 01:02:03 +0000");
+  });
+
+  it.each([
+    [999, "0999-06-15 01:02:03 +0000"],
+    [1, "0001-06-15 01:02:03 +0000"],
+    [1000, "1000-06-15 01:02:03 +0000"],
+    [2028, "2028-06-15 01:02:03 +0000"],
+  ])("pads year %i to 4 digits", (year, expected) => {
+    const date = new Date(0);
+    date.setUTCFullYear(year, 5, 15);
+    date.setUTCHours(1, 2, 3, 0);
+    expect(formatAppleDate(date)).toBe(expected);
   });
 });
 
