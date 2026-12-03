@@ -81,7 +81,7 @@ export function HomeTopBar(props: { readonly firstName?: string | undefined }) {
         <button
           type="button"
           className="chat-home-glass"
-          aria-label={unread ? "Notifications, 3 new" : "Notifications"}
+          aria-label={unread ? `Notifications, ${homeNotifications.length} new` : "Notifications"}
           aria-haspopup="dialog"
           aria-expanded={panel === "notifications"}
           aria-controls="chat-home-notifications"

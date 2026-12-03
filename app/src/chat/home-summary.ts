@@ -19,7 +19,13 @@ export const homeUpcoming = [
 ] as const;
 
 export const homeSpace = [
-  { count: 1, one: "rappel", many: "rappels", href: "/reminders", tone: "orange" },
+  {
+    count: homeUpcoming.filter((item) => item.kind === "reminder").length,
+    one: "rappel",
+    many: "rappels",
+    href: "/reminders",
+    tone: "orange",
+  },
 ] as const;
 
 const timeZone = "Europe/Paris";

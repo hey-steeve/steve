@@ -3,6 +3,7 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, expect, it } from "vitest";
+import { homeNotifications, homeUpcoming } from "../../chat/home-summary.js";
 import ChatPage from "./chat-page.js";
 
 Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
@@ -37,8 +38,9 @@ it("stacks the home cards in order under the greeting", async () => {
   expect(view.querySelector(".chat-home-chip")?.textContent).toBe("In 5 days");
   expect(view.querySelector(".chat-home-appt-name")?.textContent).toBe("Dr Camille Lunéval");
   expect(view.querySelector(".chat-home-appt-foot")?.textContent).toBe("Wed 2 Dec10:00");
+  const reminderCount = homeUpcoming.filter((item) => item.kind === "reminder").length;
   expect(view.querySelector(".chat-home-stats")?.textContent).toBe(
-    "1rappel",
+    `${reminderCount}${reminderCount > 1 ? "rappels" : "rappel"}`,
   );
   expect(view.querySelector(".chat-home-space .chat-home-card-head a")?.getAttribute("href")).toBe(
     "/reminders",
@@ -84,10 +86,13 @@ it("hides the appointment card when dismissed", async () => {
 
 it("opens the notification list from the bell without leaving the home", async () => {
   const view = await mount();
-  const bell = view.querySelector('button[aria-label="Notifications, 3 new"]');
+  const bell = view.querySelector('button[aria-controls="chat-home-notifications"]');
   if (!(bell instanceof HTMLButtonElement)) {
     throw new Error("missing bell");
   }
+  const label = bell.getAttribute("aria-label");
+  expect(label).toBe(`Notifications, ${homeNotifications.length} new`);
+  expect(label).toBe("Notifications, 2 new");
   await act(async () => bell.click());
   const panel = view.querySelector('[role="dialog"][aria-label="Notifications"]');
   expect(bell.getAttribute("aria-expanded")).toBe("true");
