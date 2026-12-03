@@ -116,7 +116,11 @@ importers:
         specifier: workspace:*
         version: link:../../shared
 
-  features/reminders: {}
+  features/reminders:
+    dependencies:
+      '@steve/shared':
+        specifier: workspace:*
+        version: link:../../shared
 
   features/triage:
     dependencies:

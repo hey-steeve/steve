@@ -1,5 +1,7 @@
 export { InMemoryReminderStorage } from "./in-memory-storage.ts";
 export { createReminderService } from "./reminders.ts";
+export { createNotificationService } from "./notifications.ts";
+export { InMemoryNotificationStorage } from "./notification-storage.ts";
 export { reminderChannels, reminderLimits } from "./contracts.ts";
 export {
   MAX_SCRIPTED_HISTORY_ENTRIES,
@@ -50,3 +52,15 @@ export type {
   ScriptedReminderSenderOptions,
   ScriptedReminderStep,
 } from "./scripted-reminder-sender.ts";
+export type {
+  NotificationDispatchOutcome,
+  NotificationDispatchReport,
+  NotificationService,
+  NotificationServiceDependencies,
+  PlanForAppointmentInput,
+} from "./notifications.ts";
+export type {
+  NotificationStorage,
+  NotificationStorageCreateResult,
+  NotificationStorageReplaceResult,
+} from "./notification-storage.ts";

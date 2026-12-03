@@ -144,6 +144,42 @@ The orchestrator decides which planned proposals to pass to `schedule()`. No
 timer, worker, retry policy, Twilio adapter, real delivery, or App integration
 is included.
 
+## Notifications
+
+`createNotificationService` plans and dispatches notifications for an
+appointment. The model is the `Notification` contract from `@steve/shared`.
+The package depends on `@steve/shared`. It still does not import
+`@steve/agenda`.
+
+- `planForAppointment({ appointmentId, minutesBefore })` creates a
+  `reminder-before` notification due at `startAt` minus `minutesBefore`. That
+  time must be strictly after the clock.
+- With `endAt` on the agenda appointment, it also creates a `done-question`
+  due at `endAt`. `endAt` is optional, must be ISO with `Z` or a numeric
+  offset, and must be after `startAt`. Without `endAt`, no `done-question` is
+  planned. An invalid `endAt` is `INVALID_INPUT` with `field: "endAt"`.
+- Ids are `<appointmentId>:reminder-before` and `<appointmentId>:done-question`.
+  If either id exists, the whole plan is refused with `DUPLICATE_REMINDER`.
+- Texts are fixed and informative. They carry only the start time. They never
+  carry the title or the place.
+- `dispatchDue()` takes pending notifications with `dueAt` at or before the
+  injected clock, in `dueAt` then id order. It checks Agenda again. A missing
+  appointment is skipped and stays pending. It marks the notification `sent`
+  with a state-checked replace, then appends one `notification-sent` action
+  log entry (`subject: notification`, `detail: kind=<kind>`) through
+  `ActionLogWriter`. If the append fails, the notification returns to
+  `pending` and a later call retries.
+- `sent` means the notification is published in storage with a `sentAt`. There
+  is no push delivery.
+- `NotificationStorage` has `create`, `get`, `list`, and a state-checked
+  `replace`. `InMemoryNotificationStorage` is bounded. At the cap, `create`
+  returns `full` and drops nothing. A durable server-only file adapter follows
+  in the next part of #152; until then notifications are kept in memory.
+- Limits: single process, single writer. No timer. No push delivery. A plan
+  that hits the cap between its two creates can leave the reminder stored
+  without the question. After a partial plan the retry is refused as
+  `DUPLICATE_REMINDER`; part 2 or a follow-up handles repair.
+
 ## Scripted sender
 
 `ScriptedReminderSender` implements `ReminderSender` without a network request,
@@ -293,7 +329,11 @@ pnpm --filter @steve/reminders typecheck
 ## Not included yet
 
 - Twilio, real SMS, and real outbound calls.
-- Durable persistence or distributed locking.
+- Distributed locking.
+- Durable notification storage: a server-only file adapter in `app/` follows in
+  the next part of #152.
+- The user's answer to a `done-question` and the agenda glue (#159).
+- Push delivery of notifications.
 - An application-level scheduler or worker that calls `dispatchDue`.
 - Integration with `app/` or a concrete Agenda adapter.
 - Patient-facing UI.

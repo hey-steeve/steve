@@ -1,0 +1,303 @@
+import { parseNotification } from "@steve/shared";
+import type {
+  ActionLogWriter,
+  Notification,
+  NotificationKind,
+} from "@steve/shared";
+import { reminderLimits } from "./contracts.ts";
+import type {
+  AgendaAppointment,
+  AgendaSource,
+  ReminderError,
+  ReminderResult,
+} from "./contracts.ts";
+import { compareNotifications } from "./notification-storage.ts";
+import type { NotificationStorage } from "./notification-storage.ts";
+import { parseTimestamp, validIdentifier, validateAppointment } from "./validation.ts";
+
+export type PlanForAppointmentInput = {
+  readonly appointmentId: string;
+  readonly minutesBefore: number;
+};
+
+export type NotificationDispatchOutcome =
+  | { readonly notificationId: string; readonly outcome: "sent" }
+  | {
+      readonly notificationId: string;
+      readonly outcome: "skipped";
+      readonly reason:
+        | "appointment-missing"
+        | "agenda-unavailable"
+        | "state-changed";
+    }
+  | {
+      readonly notificationId: string;
+      readonly outcome: "failed";
+      readonly reason: "log-failed" | "storage-failed";
+    };
+
+export type NotificationDispatchReport = {
+  readonly dispatchedAt: string;
+  readonly outcomes: readonly NotificationDispatchOutcome[];
+};
+
+export type NotificationServiceDependencies = {
+  readonly agendaSource: AgendaSource;
+  readonly storage: NotificationStorage;
+  readonly actionLog: ActionLogWriter;
+  readonly now: () => Date;
+};
+
+export interface NotificationService {
+  planForAppointment(
+    input: PlanForAppointmentInput,
+  ): Promise<ReminderResult<readonly Notification[]>>;
+  dispatchDue(): Promise<ReminderResult<NotificationDispatchReport>>;
+  list(): Promise<ReminderResult<readonly Notification[]>>;
+}
+
+function failure<T>(
+  code: ReminderError["code"],
+  message: string,
+  field?: string,
+): ReminderResult<T> {
+  return {
+    ok: false,
+    error: field === undefined ? { code, message } : { code, message, field },
+  };
+}
+
+function readClock(now: () => Date): ReminderResult<{ iso: string; epoch: number }> {
+  try {
+    const value = now();
+    const epoch = value.valueOf();
+    if (!(value instanceof Date) || !Number.isFinite(epoch)) throw new Error();
+    return { ok: true, value: { iso: value.toISOString(), epoch } };
+  } catch {
+    return failure("CLOCK_FAILURE", "Notification clock failed.");
+  }
+}
+
+function snapshotAppointment(
+  appointment: AgendaAppointment,
+  appointmentId: string,
+): ReminderResult<{ startAt: string; endAt: string | undefined }> {
+  let id: unknown;
+  let startAt: unknown;
+  let endAt: unknown;
+  try {
+    id = appointment.id;
+    startAt = appointment.startAt;
+    endAt = appointment.endAt;
+  } catch {
+    return failure("AGENDA_FAILURE", "Agenda returned invalid appointment data.");
+  }
+  if (typeof id !== "string" || typeof startAt !== "string") {
+    return failure("AGENDA_FAILURE", "Agenda returned invalid appointment data.");
+  }
+  const valid = validateAppointment({ id, startAt }, appointmentId);
+  if (!valid.ok) return valid;
+  if (endAt === undefined) return { ok: true, value: { startAt, endAt } };
+  const start = parseTimestamp(startAt, "startAt");
+  const end = parseTimestamp(endAt, "endAt");
+  if (!start.ok || !end.ok || end.value.epoch <= start.value.epoch) {
+    return failure("INVALID_INPUT", "endAt must be after startAt.", "endAt");
+  }
+  return { ok: true, value: { startAt, endAt: end.value.iso } };
+}
+
+function build(
+  appointmentId: string,
+  kind: NotificationKind,
+  dueAt: string,
+  startAt: string,
+): ReminderResult<Notification> {
+  const text =
+    kind === "reminder-before"
+      ? `Reminder: your appointment starts at ${startAt}.`
+      : `Did your appointment of ${startAt} take place? Answer done or not done.`;
+  const parsed = parseNotification({
+    id: `${appointmentId}:${kind}`,
+    appointmentId,
+    dueAt,
+    text,
+    kind,
+    state: { status: "pending" },
+  });
+  return parsed.ok
+    ? { ok: true, value: parsed.value }
+    : failure("INVALID_INPUT", "Notification is invalid.");
+}
+
+export function createNotificationService(
+  deps: NotificationServiceDependencies,
+): NotificationService {
+  const { agendaSource, storage, actionLog, now } = deps;
+
+  async function listValid(): Promise<ReminderResult<Notification[]>> {
+    try {
+      const raw: unknown = await storage.list();
+      if (!Array.isArray(raw) || raw.length > reminderLimits.storedReminders) {
+        throw new Error();
+      }
+      const entries: readonly unknown[] = raw;
+      const items: Notification[] = [];
+      for (const entry of entries) {
+        const parsed = parseNotification(entry);
+        if (!parsed.ok) throw new Error();
+        items.push(parsed.value);
+      }
+      return { ok: true, value: items.sort(compareNotifications) };
+    } catch {
+      return failure("STORAGE_FAILURE", "Notification storage failed.");
+    }
+  }
+
+  return {
+    async planForAppointment(input) {
+      let rawId: unknown;
+      let rawMinutes: unknown;
+      try {
+        rawId = input.appointmentId;
+        rawMinutes = input.minutesBefore;
+      } catch {
+        return failure("INVALID_INPUT", "Plan input is invalid.");
+      }
+      const id = validIdentifier(rawId, "appointmentId");
+      if (!id.ok || id.value !== rawId) {
+        return failure("INVALID_INPUT", "appointmentId is invalid.", "appointmentId");
+      }
+      if (
+        typeof rawMinutes !== "number" ||
+        !Number.isInteger(rawMinutes) ||
+        rawMinutes < 1 ||
+        rawMinutes > reminderLimits.appointmentPlanMinutesBefore
+      ) {
+        return failure("INVALID_INPUT", "minutesBefore is invalid.", "minutesBefore");
+      }
+      const appointmentId = id.value;
+      let appointment: AgendaAppointment | null;
+      try {
+        appointment = await agendaSource.getAppointment(appointmentId);
+      } catch {
+        return failure("AGENDA_FAILURE", "Agenda lookup failed.");
+      }
+      if (appointment === null) {
+        return failure("APPOINTMENT_NOT_FOUND", "Appointment was not found in Agenda.");
+      }
+      const snapshot = snapshotAppointment(appointment, appointmentId);
+      if (!snapshot.ok) return snapshot;
+      const clock = readClock(now);
+      if (!clock.ok) return clock;
+      const { startAt, endAt } = snapshot.value;
+      const start = parseTimestamp(startAt, "startAt");
+      if (!start.ok) return failure("AGENDA_FAILURE", "Agenda returned invalid appointment data.");
+      const remindAt = start.value.epoch - rawMinutes * 60_000;
+      if (remindAt <= clock.value.epoch) {
+        return failure(
+          "INVALID_REMINDER_TIME",
+          "The reminder time must be in the future.",
+          "minutesBefore",
+        );
+      }
+      const built = [
+        build(appointmentId, "reminder-before", new Date(remindAt).toISOString(), startAt),
+        ...(endAt === undefined ? [] : [build(appointmentId, "done-question", endAt, startAt)]),
+      ];
+      const notifications: Notification[] = [];
+      for (const item of built) {
+        if (!item.ok) return item;
+        notifications.push(item.value);
+      }
+      try {
+        for (const item of notifications) {
+          if ((await storage.get(item.id)) !== null) {
+            return failure("DUPLICATE_REMINDER", "Notifications are already planned.");
+          }
+        }
+        for (const item of notifications) {
+          const created = await storage.create(item);
+          if (created === "duplicate") {
+            return failure("DUPLICATE_REMINDER", "Notifications are already planned.");
+          }
+          if (created === "full") {
+            return failure("STORAGE_FULL", "Notification storage is full.");
+          }
+          if (created !== "created") throw new Error();
+        }
+      } catch {
+        return failure("STORAGE_FAILURE", "Notification storage failed.");
+      }
+      return { ok: true, value: structuredClone(notifications) };
+    },
+
+    async dispatchDue() {
+      const clock = readClock(now);
+      if (!clock.ok) return clock;
+      const { iso, epoch } = clock.value;
+      const all = await listValid();
+      if (!all.ok) return all;
+      const due = all.value.filter(
+        (item) => item.state.status === "pending" && Date.parse(item.dueAt) <= epoch,
+      );
+      const outcomes: NotificationDispatchOutcome[] = [];
+      for (const item of due) {
+        const notificationId = item.id;
+        try {
+          let appointment: AgendaAppointment | null | undefined;
+          try {
+            appointment = await agendaSource.getAppointment(item.appointmentId);
+          } catch {
+            appointment = undefined;
+          }
+          if (appointment === null || appointment === undefined || !validateAppointment(appointment, item.appointmentId).ok) {
+            const reason = appointment === null ? "appointment-missing" : "agenda-unavailable";
+            outcomes.push({ notificationId, outcome: "skipped", reason });
+            continue;
+          }
+          const sent: Notification = { ...item, state: { status: "sent", sentAt: iso } };
+          const replaced = await storage.replace(notificationId, "pending", sent);
+          if (replaced !== "updated") {
+            outcomes.push({ notificationId, outcome: "skipped", reason: "state-changed" });
+            continue;
+          }
+          let logged = false;
+          try {
+            const result = await actionLog.append({
+              actor: { kind: "steve" },
+              action: "notification-sent",
+              at: iso,
+              subject: { kind: "notification", id: notificationId },
+              outcome: { status: "success", detail: `kind=${item.kind}` },
+            });
+            logged = result.ok === true;
+          } catch {
+            logged = false;
+          }
+          if (logged) {
+            outcomes.push({ notificationId, outcome: "sent" });
+            continue;
+          }
+          let restored = "";
+          try {
+            restored = await storage.replace(notificationId, "sent", item);
+          } catch {
+            // restored stays empty: reported as storage-failed.
+          }
+          outcomes.push({
+            notificationId,
+            outcome: "failed",
+            reason: restored === "updated" ? "log-failed" : "storage-failed",
+          });
+        } catch {
+          outcomes.push({ notificationId, outcome: "failed", reason: "storage-failed" });
+        }
+      }
+      return { ok: true, value: { dispatchedAt: iso, outcomes } };
+    },
+
+    async list() {
+      return listValid();
+    },
+  };
+}
