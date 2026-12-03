@@ -71,6 +71,7 @@ export function finish<T>(
 
 export type FieldReader = {
   readonly raw: (key: string) => unknown;
+  readonly fail: (key: string, message: string) => void;
   readonly string: (key: string) => string | undefined;
   readonly optionalString: (key: string) => string | undefined;
   readonly timestamp: (key: string) => string | undefined;
@@ -123,6 +124,7 @@ export function readObject(
   };
   return {
     raw,
+    fail,
     string: (key) => read(key, isNonEmptyString, stringMessage),
     optionalString: (key) =>
       raw(key) === undefined ? undefined : read(key, isNonEmptyString, stringMessage),
