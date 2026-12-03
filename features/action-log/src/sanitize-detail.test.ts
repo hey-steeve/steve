@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { MAX_DETAIL_LENGTH, sanitizeDetail } from "./sanitize-detail.ts";
 
 const key = `${["xai", "-"].join("")}abcd1234efgh`;
+const antKey = `${["sk", "ant", "api03"].join("-")}-abcdefgh12345678`;
 
 describe("sanitizeDetail", () => {
   it.each([
@@ -13,6 +14,13 @@ describe("sanitizeDetail", () => {
     ["phone with dots and dashes", "06.12.34.56.78 / 06-12-34-56-78", "[redacted] / [redacted]"],
     ["8 digits kept", "ref 12345678 ok", "ref 12345678 ok"],
     ["control characters", "a\u0000b\n\n c\t\td", "a b c d"],
+    ["nbsp phone", "call 06\u00a012\u00a034\u00a056\u00a078", "call [redacted]"],
+    ["narrow nbsp phone", "06\u202f12\u202f34\u202f56\u202f78", "[redacted]"],
+    ["control after Bearer", "Bearer\u0000abc.def-123", "[redacted]"],
+    ["zero width in key", `${key.slice(0, 4)}\u200b${key.slice(4)}`, "[redacted]"],
+    ["fullwidth digits", "call ０６ １２ ３４ ５６ ７８", "call [redacted]"],
+    ["uppercase key", key.toUpperCase(), "[redacted]"],
+    ["anthropic key", `error ${antKey}`, "error [redacted]"],
     ["empty string", "", ""],
     ["no secret", "Booking confirmed with the practice.", "Booking confirmed with the practice."],
   ])("%s", (_name, input, expected) => {

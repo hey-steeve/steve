@@ -2,18 +2,23 @@ export const MAX_DETAIL_LENGTH = 200;
 
 const REDACTED = "[redacted]";
 const patterns: readonly RegExp[] = [
-  /xai-[A-Za-z0-9_-]{8,}/g,
+  /xai-[A-Za-z0-9_-]{8,}/gi,
+  /sk-ant-[A-Za-z0-9_-]{8,}/gi,
   /Bearer\s+[A-Za-z0-9._~+/=-]+/gi,
   /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g,
-  /\d(?:[ .-]?\d){8,}/g,
+  /\d(?:[ .()/-]{0,2}\d){8,}/g,
 ];
 
 export function sanitizeDetail(detail: string): string {
-  const redacted = patterns.reduce(
+  const normalised = detail
+    .normalize("NFKC")
+    .replace(/\p{Cf}/gu, "")
+    .replace(/[\p{Cc}\s]+/gu, " ")
+    .trim();
+  const clean = patterns.reduce(
     (text, pattern) => text.replace(pattern, REDACTED),
-    detail,
+    normalised,
   );
-  const clean = redacted.replace(/[\p{Cc}\s]+/gu, " ").trim();
   if (clean.length <= MAX_DETAIL_LENGTH) return clean;
   let cut = "";
   for (const char of clean) {

@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -75,5 +75,80 @@ describe("file action log storage", () => {
 
   it("reads a missing file as an empty list", async () => {
     expect(await open().read()).toEqual([]);
+  });
+
+  it("stores a blank detail so the file stays readable", async () => {
+    const log = open();
+    await log.append({ ...input, outcome: { status: "success", detail: "   " } });
+    expect(await log.read()).toHaveLength(1);
+    const res = await open().append(input);
+    expect(res.ok && res.value.seq).toBe(2);
+  });
+
+  it.each([Number.NaN, Number.POSITIVE_INFINITY, -1, 1.5])(
+    "rejects maxEntries %s",
+    (maxEntries) => {
+      expect(() => createFileActionLogStorage({ path, maxEntries })).toThrow(RangeError);
+    },
+  );
+
+  describe("torn trailing line", () => {
+    async function seeded() {
+      const log = open();
+      await log.append(input);
+      await log.append(input);
+      return readFileSync(path, "utf8");
+    }
+
+    it("ignores a torn fragment on read and repairs it on append", async () => {
+      const good = await seeded();
+      appendFileSync(path, '{"id":"id-9","seq":3,"ac');
+      const log = open();
+      expect(await log.read()).toHaveLength(2);
+      const res = await log.append(input);
+      expect(res.ok && res.value.seq).toBe(3);
+      const text = readFileSync(path, "utf8");
+      expect(text.startsWith(good)).toBe(true);
+      expect(text.endsWith("\n")).toBe(true);
+      expect(text.slice(good.length)).not.toContain("id-9");
+      expect(await open().read()).toHaveLength(3);
+    });
+
+    it("keeps a valid entry that only misses its newline", async () => {
+      const good = await seeded();
+      writeFileSync(path, good.slice(0, -1));
+      const log = open();
+      expect(await log.read()).toHaveLength(2);
+      const res = await log.append(input);
+      expect(res.ok && res.value.seq).toBe(3);
+      expect(await open().read()).toHaveLength(3);
+    });
+
+    it("still throws on a newline-terminated corrupt line", async () => {
+      const good = await seeded();
+      writeFileSync(path, `${good}{"torn\n`);
+      await expect(open().read()).rejects.toThrow("line 3");
+    });
+  });
+
+  it("accepts a CRLF blank line", async () => {
+    const log = open();
+    await log.append(input);
+    appendFileSync(path, "\r\n");
+    expect(await log.read()).toHaveLength(1);
+  });
+
+  it("throws the line number when seq does not increase", async () => {
+    const log = open();
+    await log.append(input);
+    await log.append(input);
+    const lines = readFileSync(path, "utf8").trimEnd().split("\n");
+    writeFileSync(path, `${[lines[1], lines[0]].join("\n")}\n`);
+    await expect(log.read()).rejects.toThrow("line 2");
+  });
+
+  it("creates the directory with mode 0o700", async () => {
+    await open().append(input);
+    expect(statSync(join(dir, "nested")).mode & 0o777).toBe(0o700);
   });
 });

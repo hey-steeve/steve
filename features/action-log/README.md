@@ -13,6 +13,11 @@
 - Refuses an append at the cap with `{ kind: "full" }`. It never drops an entry.
 - Ships an in-memory storage (`createInMemoryActionLogStorage`). The file storage that survives a restart is a server-only adapter in `app/src/server/persistence/`.
 
+## Limits
+
+- Single process, single writer. No lock across processes.
+- Each append of the file storage reads the whole file: linear cost at the cap.
+
 ## Does not
 
 - Has no update and no delete.

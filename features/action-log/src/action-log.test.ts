@@ -134,4 +134,22 @@ describe("action log", () => {
     expect(detail.startsWith("[redacted] ")).toBe(true);
     expect(detail).toHaveLength(MAX_DETAIL_LENGTH);
   });
+
+  it("rejects an invalid generated id and stores nothing", async () => {
+    const storage = createInMemoryActionLogStorage();
+    const log = createActionLog({ storage, generateId: () => "" });
+    await expect(log.append(steve)).rejects.toThrow(
+      "action log: generateId returned an invalid id",
+    );
+    expect(storage.readAll()).toEqual([]);
+  });
+
+  it("omits detail when it is blank after sanitizing", async () => {
+    const { log } = setup();
+    const res = await log.append({
+      ...steve,
+      outcome: { status: "success", detail: " \u200b\u00a0 " },
+    });
+    expect(res.ok && res.value.outcome).toEqual({ status: "success" });
+  });
 });

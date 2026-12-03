@@ -28,4 +28,27 @@ describe("in-memory action log storage", () => {
     storage.append(entry(1));
     expect(storage.readAll()).not.toBe(storage.readAll());
   });
+
+  it.each([Number.NaN, Number.POSITIVE_INFINITY, -1, 1.5])(
+    "rejects maxEntries %s",
+    (maxEntries) => {
+      expect(() => createInMemoryActionLogStorage({ maxEntries })).toThrow(
+        RangeError,
+      );
+    },
+  );
+
+  it("accepts maxEntries 0 and is always full", () => {
+    const storage = createInMemoryActionLogStorage({ maxEntries: 0 });
+    expect(storage.append(entry(1))).toEqual({ ok: false, reason: "full" });
+  });
+
+  it("is isolated from the caller on append and on read", () => {
+    const storage = createInMemoryActionLogStorage();
+    const e = entry(1);
+    storage.append(e);
+    Object.assign(e.outcome, { status: "failure" });
+    Object.assign(storage.readAll()[0]?.outcome ?? {}, { status: "failure" });
+    expect(storage.readAll()).toEqual([entry(1)]);
+  });
 });

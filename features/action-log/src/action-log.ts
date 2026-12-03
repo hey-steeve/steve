@@ -1,4 +1,4 @@
-import { parseNewActionLogEntry } from "@steve/shared";
+import { parseActionLogEntry, parseNewActionLogEntry } from "@steve/shared";
 import type {
   ActionActor,
   ActionLogEntry,
@@ -31,15 +31,20 @@ export function createActionLog(options: {
       if (!parsed.ok) return { ok: false, error: parsed.error };
       const { outcome, ...rest } = parsed.value;
       const seq = (storage.readAll().at(-1)?.seq ?? 0) + 1;
+      const detail =
+        outcome.detail === undefined ? "" : sanitizeDetail(outcome.detail);
       const entry: ActionLogEntry = {
         ...rest,
         outcome:
-          outcome.detail === undefined
+          detail === ""
             ? { status: outcome.status }
-            : { status: outcome.status, detail: sanitizeDetail(outcome.detail) },
+            : { status: outcome.status, detail },
         id: generateId(),
         seq,
       };
+      if (!parseActionLogEntry(entry).ok) {
+        throw new Error("action log: generateId returned an invalid id");
+      }
       if (!storage.append(entry).ok) {
         return { ok: false, error: { kind: "full" } };
       }
