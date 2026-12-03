@@ -13,3 +13,11 @@ export type {
   HealthRecordType,
   HealthRecordUnit,
 } from "./records.ts";
+export { parseHealthExport, parseAppleDate } from "./parse-export.ts";
+export type {
+  HealthImportError,
+  HealthImportOptions,
+  HealthImportResult,
+  ImportUnit,
+  ImportedRecord,
+} from "./parse-export.ts";
