@@ -1,3 +1,4 @@
+import { DOCUMENT_KINDS, type ProfileDocument } from "./documents.ts";
 import {
   FHIR_INTERPRETATION_CODES,
   type FhirDiagnosticReport,
@@ -75,6 +76,7 @@ export type PatientMemory = {
   readonly callHistory: readonly CallRecord[];
   readonly labObservations: readonly FhirObservation[];
   readonly labReports: readonly FhirDiagnosticReport[];
+  readonly documents: readonly ProfileDocument[];
 };
 
 const realIdentifier =
@@ -700,6 +702,63 @@ function readLabReports(
   return reports;
 }
 
+function readKind(value: unknown, path: string): ProfileDocument["kind"] {
+  const kind = DOCUMENT_KINDS.find((item) => item === value);
+  if (kind === undefined) {
+    fail(path, `expected one of ${DOCUMENT_KINDS.join(", ")}`);
+  }
+  return kind;
+}
+
+function readDocument(
+  value: unknown,
+  path: string,
+  asOf: string,
+): ProfileDocument {
+  const record = readObject(value, path, [
+    "id",
+    "title",
+    "kind",
+    "issuedOn",
+    "text",
+    "synthetic",
+  ]);
+  const issuedOn = readDate(record["issuedOn"], `${path}.issuedOn`);
+  if (issuedOn > asOf) {
+    fail(`${path}.issuedOn`, "document is after asOf");
+  }
+  if (record["synthetic"] !== true) {
+    fail(`${path}.synthetic`, "synthetic must be true");
+  }
+  return {
+    id: readId(record["id"], `${path}.id`),
+    title: readString(record["title"], `${path}.title`),
+    kind: readKind(record["kind"], `${path}.kind`),
+    issuedOn,
+    text: readString(record["text"], `${path}.text`),
+    synthetic: true,
+  };
+}
+
+function readDocuments(
+  value: unknown,
+  asOf: string,
+): readonly ProfileDocument[] {
+  if (!Array.isArray(value)) {
+    fail("documents", "expected a list");
+  }
+  const seen = new Set<string>();
+  return value.map((item, index) => {
+    const path = `documents[${index}]`;
+    const document = readDocument(item, path, asOf);
+    if (seen.has(document.id)) {
+      fail(`${path}.id`, "duplicate id");
+    }
+    seen.add(document.id);
+    return document;
+  });
+}
+
 export function parsePatientMemory(input: unknown): PatientMemory {
   const record = readObject(input, "", [
     "demo",
@@ -710,6 +769,7 @@ export function parsePatientMemory(input: unknown): PatientMemory {
     "callHistory",
     "labObservations",
     "labReports",
+    "documents",
   ]);
   if (record["demo"] !== true) {
     fail("demo", "demo must be true");
@@ -725,5 +785,6 @@ export function parsePatientMemory(input: unknown): PatientMemory {
     callHistory: readCalls(record["callHistory"], asOf),
     labObservations,
     labReports: readLabReports(record["labReports"], asOf, labObservations),
+    documents: readDocuments(record["documents"], asOf),
   };
 }

@@ -49,6 +49,18 @@ describe("createInMemoryProfileStore", () => {
     expect(next.labReports[0]?.result).not.toBe(first.labReports[0]?.result);
   });
 
+  it("copies documents so a mutated snapshot does not leak", () => {
+    const store = createInMemoryProfileStore();
+    const first = store.get();
+    const document = first.documents[0];
+    if (document === undefined) throw new Error("no document");
+    Object.assign(document, { text: "changed" });
+    const next = store.get();
+    expect(next.documents).toEqual(loadDemoPatientMemory().documents);
+    expect(next.documents).not.toBe(first.documents);
+    expect(next.documents[0]).not.toBe(document);
+  });
+
   it("adds and removes preferences with trimming, deduplication, and bounds", () => {
     const store = createInMemoryProfileStore();
     const initialCount = store.get().preferences.length;

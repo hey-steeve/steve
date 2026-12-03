@@ -120,6 +120,7 @@ const expected = {
   callHistory: [],
   labObservations: createDemoPatientMemorySeed().labObservations,
   labReports: createDemoPatientMemorySeed().labReports,
+  documents: createDemoPatientMemorySeed().documents,
 };
 
 const realIdentifier =
@@ -261,7 +262,8 @@ it("keeps the knee X-ray as a history sentence", () => {
     .filter(isVisit)
     .find((visit) => visit.specialty === "radiologue");
   expect(imaging?.reason).toBe("Radio du genou");
-  expect(JSON.stringify(memory)).not.toMatch(
+  const { documents: _documents, ...withoutDocuments } = memory;
+  expect(JSON.stringify(withoutDocuments)).not.toMatch(
     /vault|document|compte[- ]rendu|fichier/i,
   );
 });

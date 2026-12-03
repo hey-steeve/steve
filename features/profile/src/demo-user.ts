@@ -1,3 +1,4 @@
+import { demoDocuments } from "./demo-documents.ts";
 import {
   interpretationSystem,
   loincSystem,
@@ -144,6 +145,7 @@ function demoLabReports() {
 }
 
 export function createDemoPatientMemorySeed() {
+  const labObservations = demoLabObservations();
   return {
     demo: true,
     asOf: "2026-11-22",
@@ -239,8 +241,9 @@ export function createDemoPatientMemorySeed() {
       "Prévenir la veille si le rendez-vous est en journée.",
     ],
     callHistory: [],
-    labObservations: demoLabObservations(),
+    labObservations,
     labReports: demoLabReports(),
+    documents: demoDocuments(labObservations),
   };
 }
 

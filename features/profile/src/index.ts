@@ -2,6 +2,8 @@ export {
   createDemoPatientMemorySeed,
   loadDemoPatientMemory,
 } from "./demo-user.ts";
+export { DOCUMENT_KINDS, findDocument } from "./documents.ts";
+export type { DocumentKind, ProfileDocument } from "./documents.ts";
 export {
   FHIR_INTERPRETATION_CODES,
   FHIR_RESOURCE_TYPES,
