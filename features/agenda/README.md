@@ -13,6 +13,7 @@ exports them as iCalendar content.
 - Synchronizes a recorded appointment through an injectable calendar gateway.
 - Uses an injectable storage contract.
 - Provides an in-memory adapter for tests and local integration.
+- A server-only file adapter for the storage contract lives in `app/src/server/persistence/appointment-file.ts`, outside this package.
 
 ## Does not
 
@@ -73,6 +74,9 @@ The public `agendaLimits` value documents the bounds enforced by the core:
 The in-memory adapter is intended only for tests and local integration. Its
 contents disappear when the process stops and it does not coordinate writes
 between processes.
+
+The file storage is a server-only adapter. Single process, single writer. No
+lock across processes. A lost update is possible with two writers.
 
 ## iCalendar export
 
