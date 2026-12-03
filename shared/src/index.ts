@@ -54,3 +54,9 @@ export type {
   NotificationKind,
   ReminderBefore,
 } from "./notification.ts";
+export { observationFlags, parseObservation } from "./observation.ts";
+export type {
+  Observation,
+  ObservationFlag,
+  ReferenceRange,
+} from "./observation.ts";
