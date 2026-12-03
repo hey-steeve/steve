@@ -19,6 +19,7 @@ export const reminderLimits = Object.freeze({
 export type AgendaAppointment = {
   readonly id: string;
   readonly startAt: string;
+  readonly endAt?: string;
   readonly title?: string;
   readonly location?: string;
 };
