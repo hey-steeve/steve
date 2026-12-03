@@ -11,18 +11,24 @@
 - Continues after a refusal, unavailability, invalid response, or adapter error.
 - Returns an explicit `confirmed` or `not-confirmed` result with the attempts made.
 - Contains adapter exceptions without exposing their internal details.
+- Plays simulated calls from deterministic scripts (a fixed list of turns ending in `confirmed`, `declined` or `no-answer`) and keeps the played script on the attempt.
+- Logs each call attempt through the injected `ActionLogWriter` port when `options` are given: simulated partner actor, outcome then script id in the detail (`outcome=<x> script=<id>`), and a timestamp from the injected clock. `options` and the clock are validated (`TypeError`) before use. Script ids match `^[A-Za-z][A-Za-z0-9._-]{0,63}$`. A script that contradicts its response (kind, confirmation id or slot) becomes `invalid-response`. The write is fail-closed: if it fails, `bookAppointment` rejects and places no further call.
 
 ## Does not
 
 - Does not provide medical advice, triage, diagnosis, or prescriptions.
 - Does not record the appointment. `agenda` does that, and only after the practice confirms.
-- Does not make a real phone call. The outbound channel belongs in an adapter.
+- Does not make a real phone call. The outbound channel belongs in an adapter. Calls stay simulated.
+- Does not store the action log. It writes through the port (#145); the log itself is #149.
+- Does not create the booking or the calendar entry (#151).
 
 ## Public API
 
 The package exports its public API only from `src/index.ts`:
 
-- `bookAppointment(request, candidates, caller)` runs the bounded booking flow.
+- `bookAppointment(request, candidates, caller, options?)` runs the bounded booking flow. Without `options`, nothing is logged.
+- `BookingOptions` carries the `actionLog` writer and the `now` clock.
+- `CallScript`, `CallTurn`, `CallScriptResult` describe a simulated dialogue and its single outcome. Refused maps to declined, unavailable to no-answer.
 - `AppointmentRequest` carries a request identifier and requested time window.
 - `PractitionerCandidate` identifies a selected practitioner.
 - `PracticeCaller` is the injected outbound-call boundary.
@@ -32,13 +38,13 @@ The package exports its public API only from `src/index.ts`:
 - `BookingResult` is a discriminated `confirmed` or `not-confirmed` result.
 - `ScriptedPracticeCaller` runs deterministic in-memory scenarios for tests, demos, and local integrations.
 - `ScriptedPracticeScenario` assigns an ordered step sequence to a practitioner identifier.
-- `ScriptedPracticeStep` is a discriminated `confirmed`, `refused`, `unavailable`, or simulated `failure` step.
+- `ScriptedPracticeStep` is a discriminated `confirmed`, `refused`, `unavailable`, simulated `failure`, or `script` step.
 
 Identifiers must be non-empty. Time windows must contain parseable ISO timestamps with an explicit timezone and end after they start. Invalid boundary values throw a `TypeError` before any call is attempted.
 
 ## Depends on
 
-No workspace package. An implementation of `PracticeCaller` is injected by the consumer.
+`@steve/shared` (the `ActionLogWriter` port type only). An implementation of `PracticeCaller` is injected by the consumer.
 
 ## Rules
 

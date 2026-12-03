@@ -1,3 +1,6 @@
+import type { ActionLogWriter } from "@steve/shared";
+
+import { copyScript, copyValidScript, type CallScript } from "./call-script.ts";
 import {
   copyPractitioner,
   copyRequest,
@@ -20,6 +23,17 @@ export {
   type ScriptedPracticeScenario,
   type ScriptedPracticeStep,
 } from "./scripted-practice-caller.ts";
+
+export {
+  type CallScript,
+  type CallScriptResult,
+  type CallTurn,
+} from "./call-script.ts";
+
+export interface BookingOptions {
+  readonly actionLog: ActionLogWriter;
+  readonly now: () => Date;
+}
 
 export interface AppointmentWindow {
   readonly startsAt: string;
@@ -46,9 +60,10 @@ export type PracticeCallResponse =
       readonly kind: "confirmed";
       readonly confirmationId: string;
       readonly slot: ConfirmedSlot;
+      readonly script?: CallScript;
     }
-  | { readonly kind: "refused" }
-  | { readonly kind: "unavailable" };
+  | { readonly kind: "refused"; readonly script?: CallScript }
+  | { readonly kind: "unavailable"; readonly script?: CallScript };
 
 export interface PracticeCallInput {
   readonly request: AppointmentRequest;
@@ -65,10 +80,12 @@ export type BookingAttempt =
       readonly practitioner: PractitionerCandidate;
       readonly confirmationId: string;
       readonly slot: ConfirmedSlot;
+      readonly script?: CallScript;
     }
   | {
       readonly kind: "refused" | "unavailable" | "invalid-response" | "caller-error";
       readonly practitioner: PractitionerCandidate;
+      readonly script?: CallScript;
     };
 
 export type BookingResult =
@@ -91,7 +108,18 @@ export async function bookAppointment(
   request: AppointmentRequest,
   candidates: readonly PractitionerCandidate[],
   caller: PracticeCaller,
+  options?: BookingOptions,
 ): Promise<BookingResult> {
+  if (
+    options !== undefined &&
+    (!isRecord(options) ||
+      !isRecord(options.actionLog) ||
+      typeof options.actionLog.append !== "function" ||
+      typeof options.now !== "function")
+  ) {
+    throw new TypeError("booking: invalid options");
+  }
+
   const requestSnapshot = copyValidRequest(request);
   const candidateSnapshots = candidates.slice(0, MAX_ATTEMPTS).map(copyValidCandidate);
   const attempts: BookingAttempt[] = [];
@@ -105,7 +133,7 @@ export async function bookAppointment(
     };
   }
 
-  for (const practitioner of candidateSnapshots) {
+  for (const [index, practitioner] of candidateSnapshots.entries()) {
     let response: unknown;
 
     try {
@@ -118,6 +146,7 @@ export async function bookAppointment(
         kind: "caller-error",
         practitioner: copyPractitioner(practitioner),
       });
+      await logAttempt(options, requestSnapshot, index, practitioner, "error");
       continue;
     }
 
@@ -127,6 +156,7 @@ export async function bookAppointment(
       requestSnapshot.requestedWindow,
     );
     attempts.push(attempt);
+    await logAttempt(options, requestSnapshot, index, practitioner, attempt);
 
     if (attempt.kind === "confirmed") {
       return {
@@ -157,11 +187,18 @@ function toBookingAttempt(
     return invalidResponseAttempt(practitioner);
   }
 
+  const rawScript = response["script"];
+  const script = readScript(rawScript);
+
+  if (script === null || !scriptMatches(script, response)) {
+    return invalidResponseAttempt(practitioner);
+  }
+
   if (response["kind"] === "refused" || response["kind"] === "unavailable") {
-    return {
-      kind: response["kind"],
-      practitioner: copyPractitioner(practitioner),
-    };
+    return withScript(
+      { kind: response["kind"], practitioner: copyPractitioner(practitioner) },
+      script,
+    );
   }
 
   if (
@@ -170,15 +207,46 @@ function toBookingAttempt(
     isValidWindow(response["slot"]) &&
     isWindowWithin(requestedWindow, response["slot"])
   ) {
-    return {
-      kind: "confirmed",
-      practitioner: copyPractitioner(practitioner),
-      confirmationId: response["confirmationId"],
-      slot: copyWindow(response["slot"]),
-    };
+    return withScript(
+      {
+        kind: "confirmed",
+        practitioner: copyPractitioner(practitioner),
+        confirmationId: response["confirmationId"],
+        slot: copyWindow(response["slot"]),
+      },
+      script,
+    );
   }
 
   return invalidResponseAttempt(practitioner);
+}
+
+function scriptMatches(
+  script: CallScript | undefined,
+  response: Record<string, unknown>,
+): boolean {
+  if (script === undefined) {
+    return true;
+  }
+
+  const expected = SCRIPT_KINDS[script.result.kind];
+
+  if (response["kind"] !== expected) {
+    return false;
+  }
+
+  if (script.result.kind !== "confirmed") {
+    return true;
+  }
+
+  const slot = response["slot"];
+
+  return (
+    isRecord(slot) &&
+    response["confirmationId"] === script.result.confirmationId &&
+    slot["startsAt"] === script.result.slot.startsAt &&
+    slot["endsAt"] === script.result.slot.endsAt
+  );
 }
 
 function isWindowWithin(
@@ -199,17 +267,97 @@ function invalidResponseAttempt(practitioner: PractitionerCandidate): BookingAtt
 }
 
 function copyAttempt(attempt: BookingAttempt): BookingAttempt {
+  const script = attempt.script === undefined ? undefined : copyScript(attempt.script);
+
   if (attempt.kind === "confirmed") {
-    return {
-      kind: "confirmed",
-      practitioner: copyPractitioner(attempt.practitioner),
-      confirmationId: attempt.confirmationId,
-      slot: copyWindow(attempt.slot),
-    };
+    return withScript(
+      {
+        kind: "confirmed",
+        practitioner: copyPractitioner(attempt.practitioner),
+        confirmationId: attempt.confirmationId,
+        slot: copyWindow(attempt.slot),
+      },
+      script,
+    );
   }
 
-  return {
-    kind: attempt.kind,
-    practitioner: copyPractitioner(attempt.practitioner),
-  };
+  return withScript(
+    { kind: attempt.kind, practitioner: copyPractitioner(attempt.practitioner) },
+    script,
+  );
+}
+
+function readScript(value: unknown): CallScript | undefined | null {
+  if (value === undefined) {
+    return undefined;
+  }
+
+  try {
+    return copyValidScript(value);
+  } catch {
+    return null;
+  }
+}
+
+function withScript(
+  attempt: BookingAttempt,
+  script: CallScript | undefined,
+): BookingAttempt {
+  return script === undefined ? attempt : { ...attempt, script };
+}
+
+const SCRIPT_KINDS = {
+  confirmed: "confirmed",
+  declined: "refused",
+  "no-answer": "unavailable",
+} as const;
+
+const OUTCOME_NAMES = {
+  confirmed: "confirmed",
+  refused: "declined",
+  unavailable: "no-answer",
+} as const;
+
+async function logAttempt(
+  options: BookingOptions | undefined,
+  request: AppointmentRequest,
+  index: number,
+  practitioner: PractitionerCandidate,
+  attempt: BookingAttempt | "error",
+): Promise<void> {
+  if (options === undefined) {
+    return;
+  }
+
+  const outcome =
+    attempt === "error" || attempt.kind === "invalid-response" || attempt.kind === "caller-error"
+      ? "error"
+      : OUTCOME_NAMES[attempt.kind];
+  const script = attempt === "error" ? undefined : attempt.script;
+  const detail =
+    script === undefined ? `outcome=${outcome}` : `outcome=${outcome} script=${script.id}`;
+
+  const at = options.now();
+
+  if (!(at instanceof Date) || !Number.isFinite(at.getTime())) {
+    throw new TypeError("booking: invalid clock");
+  }
+
+  try {
+    const result = await options.actionLog.append({
+      actor: { kind: "partner", partnerId: practitioner.practitionerId, simulated: true },
+      action: "call",
+      at: at.toISOString(),
+      outcome: { status: outcome === "confirmed" ? "success" : "failure", detail },
+      subject: { kind: "call", id: `${request.requestId}#${index + 1}` },
+    });
+
+    if (result.ok) {
+      return;
+    }
+  } catch {
+    // Fall through: any append failure is reported the same way.
+  }
+
+  throw new Error("booking: action log append failed");
 }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { confirmedScript, declinedScript } from "./call-script-fixtures.ts";
 import {
   bookAppointment,
   MAX_SCRIPTED_HISTORY_ENTRIES,
@@ -322,5 +323,101 @@ describe("ScriptedPracticeCaller", () => {
           historyLimit: MAX_SCRIPTED_HISTORY_ENTRIES + 1,
         }),
     ).toThrow("Invalid scripted practice history limit");
+  });
+});
+
+describe("script steps", () => {
+  const script = {
+    id: "script-declined",
+    turns: [{ speaker: "steve" as const, text: "Hello" }],
+    result: { kind: "declined" as const },
+  };
+  const input = { request, practitioner: practitioners[0] };
+
+  it("plays the same script twice with equal results, immune to mutation", async () => {
+    const caller = new ScriptedPracticeCaller([
+      {
+        practitionerId: practitioners[0].practitionerId,
+        steps: [
+          { kind: "script", script },
+          { kind: "script", script },
+        ],
+      },
+    ]);
+
+    const first = await caller.callPractice(input);
+    Object.assign(first.script?.turns[0] ?? {}, { text: "mutated" });
+    const second = await caller.callPractice(input);
+
+    expect(first.kind).toBe("refused");
+    expect(second).toEqual({ kind: "refused", script });
+  });
+
+  it("is not affected by later mutation of the configured script", async () => {
+    const mutable = { ...script, turns: [{ speaker: "steve" as const, text: "Hello" }] };
+    const caller = new ScriptedPracticeCaller([
+      { practitionerId: practitioners[0].practitionerId, steps: [{ kind: "script", script: mutable }] },
+    ]);
+
+    Object.assign(mutable.turns[0] ?? {}, { text: "mutated" });
+
+    expect(await caller.callPractice(input)).toEqual({ kind: "refused", script });
+  });
+
+  it("rejects an invalid script at construction", () => {
+    expect(
+      () =>
+        new ScriptedPracticeCaller([
+          {
+            practitionerId: "p",
+            steps: [{ kind: "script", script: { ...script, turns: [] } }],
+          },
+        ]),
+    ).toThrow(TypeError);
+  });
+});
+
+describe("script step isolation", () => {
+  it("does not alias response.slot to the script result slot", async () => {
+    const caller = new ScriptedPracticeCaller([
+      {
+        practitionerId: practitioners[0].practitionerId,
+        steps: [{ kind: "script", script: confirmedScript }],
+      },
+    ]);
+
+    const response = await caller.callPractice(inputFor(practitioners[0]));
+
+    const result = response.script?.result;
+
+    if (response.kind !== "confirmed" || result?.kind !== "confirmed") {
+      throw new Error("Expected a confirmed scripted response");
+    }
+
+    Object.assign(response.slot, { startsAt: "mutated" });
+
+    expect(result.slot).toEqual({
+      startsAt: "2026-12-01T10:00:00+01:00",
+      endsAt: "2026-12-01T10:30:00+01:00",
+    });
+  });
+
+  it("reads the step script once", () => {
+    let reads = 0;
+    const step = {
+      kind: "script" as const,
+      get script() {
+        reads += 1;
+        return reads === 1 ? declinedScript : { ...declinedScript, turns: [] };
+      },
+    };
+
+    expect(
+      () =>
+        new ScriptedPracticeCaller([
+          { practitionerId: practitioners[0].practitionerId, steps: [step] },
+        ]),
+    ).not.toThrow();
+    expect(reads).toBe(1);
   });
 });
