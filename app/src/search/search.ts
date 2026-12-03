@@ -4,7 +4,7 @@
 import { demoChallenges, demoInitialFriends, demoPeople } from "../community/demo";
 import { demoPractitioners } from "../app/directory/demo-practitioners";
 
-export type SearchKind = "page" | "challenge" | "friend" | "practitioner" | "document";
+export type SearchKind = "page" | "challenge" | "friend" | "practitioner";
 
 export type SearchEntry = {
   readonly kind: SearchKind;
@@ -19,7 +19,6 @@ export const searchKindLabels: Record<SearchKind, string> = {
   challenge: "Challenges",
   friend: "Friends",
   practitioner: "Practitioners",
-  document: "Vault",
 };
 
 const pages: readonly SearchEntry[] = [
@@ -27,16 +26,9 @@ const pages: readonly SearchEntry[] = [
   { kind: "page", title: "Challenges", detail: "My challenges, discover, friends", href: "/challenges", keywords: "défis berries friends" },
   { kind: "page", title: "Calendar", detail: "Your confirmed appointments", href: "/agenda", keywords: "calendar appointment" },
   { kind: "page", title: "My profile", detail: "Identity, preferences", href: "/profile", keywords: "account" },
-  { kind: "page", title: "Vault", detail: "Your documents, protected by Face ID", href: "/vault", keywords: "documents prescription report" },
   { kind: "page", title: "Directory", detail: "Find a practitioner", href: "/directory", keywords: "doctor gp" },
   { kind: "page", title: "Appointments", detail: "Steve calls the practice", href: "/booking", keywords: "book appointment" },
   { kind: "page", title: "Reminders", detail: "Texts and calls", href: "/reminders", keywords: "medication" },
-  { kind: "page", title: "Inbox", detail: "Your Steve address", href: "/inbox", keywords: "email mail" },
-];
-
-// Titles only: document content stays behind the Vault lock.
-const documents: readonly SearchEntry[] = [
-  { kind: "document", title: "Appointment letter", detail: "Medical practice · 27 November 2026", href: "/vault" },
 ];
 
 export function baseSearchEntries(): readonly SearchEntry[] {
@@ -63,7 +55,6 @@ export function baseSearchEntries(): readonly SearchEntry[] {
       detail: `${item.specialtyLabel} · ${item.address.postalCode}`,
       href: "/directory",
     })),
-    ...documents,
   ];
 }
 
@@ -95,7 +86,7 @@ export function searchApp(query: string, entries: readonly SearchEntry[]): reado
 export function groupResults(
   results: readonly SearchEntry[],
 ): readonly { readonly kind: SearchKind; readonly items: readonly SearchEntry[] }[] {
-  const order: readonly SearchKind[] = ["page", "challenge", "friend", "practitioner", "document"];
+  const order: readonly SearchKind[] = ["page", "challenge", "friend", "practitioner"];
   return order
     .map((kind) => ({ kind, items: results.filter((item) => item.kind === kind) }))
     .filter((group) => group.items.length > 0);

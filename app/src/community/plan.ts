@@ -13,14 +13,13 @@ export const planLabels: Record<Plan, string> = {
   free: "No subscription",
 };
 
-export type PremiumFeature = "berries" | "booking-call" | "vault" | "phone-reminders" | "memory";
+export type PremiumFeature = "berries" | "booking-call" | "phone-reminders" | "memory";
 
 // What a free account cannot use. Chat, directory, agenda and challenges stay
 // free; Berries and everything where Steve acts for you are for members.
 export const premiumFeatures: Record<PremiumFeature, { readonly title: string; readonly detail: string }> = {
   berries: { title: "Berries and rewards", detail: "Earn Berries with every challenge" },
   "booking-call": { title: "Steve calls the practice", detail: "Books the appointment for you" },
-  vault: { title: "Health vault", detail: "Your documents, filed and summarized" },
   "phone-reminders": { title: "Reminder calls", detail: "Steve calls you before each appointment" },
   memory: { title: "Long memory", detail: "Steve remembers everything, call after call" },
 };

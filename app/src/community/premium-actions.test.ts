@@ -5,7 +5,6 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
 import BookingClient from "../app/booking/booking-client.js";
 import RemindersClient from "../app/reminders/reminders-client.js";
-import { FaceIdGate } from "../app/vault/face-id-gate.js";
 import { setPlan, type PremiumFeature } from "./plan.js";
 
 Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
@@ -65,28 +64,6 @@ const actions: readonly { feature: PremiumFeature; run: () => Promise<boolean> }
       });
       await settle();
       return container.textContent?.includes("No slot confirmed") === true;
-    },
-  },
-  {
-    feature: "vault",
-    run: async () => {
-      const container = await mount(
-        createElement(FaceIdGate, {
-          timings: { scanMs: 0, successMs: 0 },
-          children: () => createElement("p", null, "Vault content"),
-        }),
-      );
-      // Mount auto-unlocks; the button is the manual path.
-      const manual = [...container.querySelectorAll("button")].find((b) =>
-        b.textContent?.includes("Unlock with Face ID"),
-      );
-      if (manual instanceof HTMLButtonElement) {
-        await act(async () => {
-          manual.click();
-        });
-        await settle();
-      }
-      return container.textContent?.includes("Vault content") === true;
     },
   },
   {

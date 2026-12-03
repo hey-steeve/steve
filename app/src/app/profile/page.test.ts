@@ -51,7 +51,11 @@ it("renders the patient identity, mascot, and profile menu sections", async () =
   expect(container.textContent).toContain("Preferences");
   expect(container.textContent).toContain("Declared history");
   expect(container.textContent).not.toContain("Historique des appels");
-  expect(container.querySelector('a[href="/vault"]')?.textContent).toBe("Vault");
+  const menu = container.querySelector('[aria-label="Profile sections"]');
+  expect([...(menu?.querySelectorAll("li") ?? [])].map((row) => row.textContent)).toEqual([
+    "Preferences",
+    "Declared history",
+  ]);
 });
 
 it("displays preferences and declared history from @steve/profile", async () => {

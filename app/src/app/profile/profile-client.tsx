@@ -7,7 +7,6 @@ import {
   type PatientMemory,
   type ProfileMutationError,
 } from "@steve/profile";
-import Link from "next/link";
 import { useRef, useState } from "react";
 import {
   CalendarIcon,
@@ -19,7 +18,7 @@ import {
 } from "../feature-shell";
 import { isMember, premiumFeatures, usePlan, type PremiumFeature } from "../../community/plan";
 import { useCommunity } from "../../community/store";
-import { AlanAppBar, AlanLogo, PlanSwitch, PremiumTag } from "../challenges/community-ui";
+import { AlanAppBar, AlanLogo, PlanSwitch } from "../challenges/community-ui";
 import { AgentStyleCard, MemoryCard } from "../chat/home-memory";
 import { ProfileChallenges, ProfileInvite } from "./profile-community";
 import "./profile.css";
@@ -130,16 +129,6 @@ export default function ProfileClient(props: {
 
       <section className="steve-card" aria-label="Profile sections">
         <ul className="steve-row-list">
-          <li>
-            <Link className="steve-row-button" href="/vault" data-locked={member ? undefined : ""}>
-              <LockIcon />
-              <span>Vault</span>
-              {member ? null : <PremiumTag />}
-              <span className="steve-row-chevron" aria-hidden="true">
-                <ChevronRightIcon />
-              </span>
-            </Link>
-          </li>
           <li>
             <button
               type="button"
@@ -294,7 +283,7 @@ export default function ProfileClient(props: {
   );
 }
 
-const featureOrder: readonly PremiumFeature[] = ["memory", "booking-call", "phone-reminders", "vault", "berries"];
+const featureOrder: readonly PremiumFeature[] = ["memory", "booking-call", "phone-reminders", "berries"];
 
 // What membership adds. Members see it all unlocked; a free account sees
 // the same list in grey, so the value of Alan is plain.

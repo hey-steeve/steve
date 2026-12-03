@@ -6,6 +6,7 @@ import { designTokens } from "@steve/shared";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
+import { homeNotifications } from "../../chat/home-summary.js";
 import RootLayout from "../layout.js";
 import ChatPage from "./chat-page.js";
 
@@ -68,7 +69,7 @@ it("puts the profile, Berries and notifications in the home header and Steve in 
     expect(buttons).toEqual([
       ["My account", "false"],
       [null, "false"],
-      ["Notifications, 3 new", "false"],
+      [`Notifications, ${homeNotifications.length} new`, "false"],
     ]);
     expect(greeting.textContent).toBe("Hello Peter,");
     const row = getComputedStyle(header);
