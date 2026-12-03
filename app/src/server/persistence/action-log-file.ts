@@ -72,8 +72,9 @@ export function writeAllSync(
   const buffer = Buffer.from(data, "utf8");
   let offset = 0;
   while (offset < buffer.length) {
-    const written = write(fd, buffer, offset, buffer.length - offset);
-    if (typeof written !== "number" || !(written > 0)) {
+    const remaining = buffer.length - offset;
+    const written = write(fd, buffer, offset, remaining);
+    if (!Number.isInteger(written) || written < 1 || written > remaining) {
       throw new Error("action log: write made no progress");
     }
     offset += written;

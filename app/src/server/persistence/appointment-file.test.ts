@@ -107,6 +107,22 @@ describe("file appointment storage", () => {
     expect(storage.list()).toHaveLength(1);
   });
 
+  it("stores the id it checked when an id getter changes between reads", () => {
+    const storage = createFileAppointmentStorage({ path });
+    storage.create(make("a"));
+    const ids = ["fresh", "a"];
+    let reads = 0;
+    const changing: ConfirmedAppointment = {
+      ...make("x"),
+      get id() {
+        return ids[Math.min(reads++, ids.length - 1)] ?? "a";
+      },
+    };
+    expect(storage.create(changing)).toEqual({ status: "created" });
+    expect(storage.list().map((item) => item.id)).toEqual(["a", "fresh"]);
+    expect(storage.get("fresh")?.id).toBe("fresh");
+  });
+
   it("treats a missing file as empty", () => {
     expect(createFileAppointmentStorage({ path }).list()).toEqual([]);
   });

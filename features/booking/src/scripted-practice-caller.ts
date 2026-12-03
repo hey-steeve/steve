@@ -13,7 +13,7 @@ import {
   copyWindow,
   isNonEmptyString,
   isRecord,
-  isValidWindow,
+  snapshotWindow,
 } from "./validation.ts";
 
 export const MAX_SCRIPTED_PRACTITIONERS = 50;
@@ -158,15 +158,17 @@ function copyValidStep(step: ScriptedPracticeStep): ScriptedPracticeStep {
     return { kind: "script", script: copyValidScript(script) };
   }
 
+  const slot = step["kind"] === "confirmed" ? snapshotWindow(step["slot"]) : undefined;
+
   if (
     step["kind"] === "confirmed" &&
     isNonEmptyString(step["confirmationId"]) &&
-    isValidWindow(step["slot"])
+    slot !== undefined
   ) {
     return {
       kind: "confirmed",
       confirmationId: step["confirmationId"],
-      slot: copyWindow(step["slot"]),
+      slot,
     };
   }
 

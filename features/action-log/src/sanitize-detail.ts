@@ -5,7 +5,7 @@ const patterns: readonly RegExp[] = [
   /xai-[A-Za-z0-9_-]{8,}/gi,
   /sk-ant-[A-Za-z0-9_-]{8,}/gi,
   /Bearer\s+[A-Za-z0-9._~+/=-]+/gi,
-  /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}.-]+\.\p{L}{2,}/gu,
+  /[\p{L}\p{M}\p{N}._%+-]+@[\p{L}\p{M}\p{N}.-]+\.(?:xn--[A-Za-z0-9-]+|[\p{L}\p{M}]{2,})/gu,
   /\d(?:[ .()/-]{0,2}\d){8,}/g,
 ];
 

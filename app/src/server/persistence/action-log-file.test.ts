@@ -180,4 +180,13 @@ describe("writeAllSync", () => {
     ).toThrow("action log: write made no progress");
     expect(calls).toBe(1);
   });
+
+  it.each([
+    ["a fractional count", () => 0.5],
+    ["more than the remaining bytes", (length: number) => length + 1],
+  ])("throws when the writer returns %s", (_name, count) => {
+    expect(() => writeAllSync(7, "abc", (_fd, _buffer, _offset, length) => count(length))).toThrow(
+      "action log: write made no progress",
+    );
+  });
 });

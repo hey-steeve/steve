@@ -8,6 +8,7 @@ interface Deps {
   download: (url: string) => Promise<string>;
   stdout: (text: string) => void;
   stderr: (text: string) => void;
+  jarExists: (jar: string) => boolean;
 }
 type Setup = { ok: false; message: string } | { ok: true; jar: string; java: string; schemaPath: string | undefined };
 interface Validator {
@@ -17,11 +18,12 @@ interface Validator {
   buildCommand: (input: { java: string; jar: string; schema: string; file: string }) => { file: string; args: string[] };
   exitCodeFor: (code: number) => number;
   validate: (argv: string[], env: Record<string, string>, deps: Deps) => Promise<number>;
+  isEntryPoint: (argv1: string | undefined, moduleUrl: string) => boolean;
 }
 
 const script = path.join(path.dirname(fileURLToPath(import.meta.url)), "healthkit-validate.mjs");
 const validator: Validator = await import(pathToFileURL(script).href);
-const { SCHEMA_URL, buildCommand, exitCodeFor, parseArgs, readSetup, validate } = validator;
+const { SCHEMA_URL, buildCommand, exitCodeFor, isEntryPoint, parseArgs, readSetup, validate } = validator;
 
 function harness(exec: Exec) {
   const log = { out: "", err: "", downloads: new Array<string>(), execs: new Array<string[]>() };
@@ -36,6 +38,7 @@ function harness(exec: Exec) {
     },
     stdout: (text) => void (log.out += text),
     stderr: (text) => void (log.err += text),
+    jarExists: () => true,
   };
   return { log, deps };
 }
@@ -85,6 +88,23 @@ describe("validate with stubs", () => {
     expect(log.err).toContain("JING_JAR");
   });
 
+  it("returns 2 naming JING_JAR when the jar is not a file, and runs nothing", async () => {
+    const { log, deps } = harness(async () => ({ code: 0, output: "" }));
+    const missing = { ...deps, jarExists: () => false };
+    expect(await validate(["/e.xml"], { JING_JAR: "/j.jar", HEALTHKIT_RNC: "/s.rnc" }, missing)).toBe(2);
+    expect(log.execs).toEqual([]);
+    expect(log.downloads).toEqual([]);
+    expect(log.err).toContain("JING_JAR");
+  });
+
+  it("checks the jar path it was given", async () => {
+    const { deps } = harness(async () => ({ code: 0, output: "" }));
+    const seen: string[] = [];
+    const spy = { ...deps, jarExists: (jar: string) => (seen.push(jar), true) };
+    await validate([], { JING_JAR: "/j.jar", HEALTHKIT_RNC: "/s.rnc" }, spy);
+    expect(seen).toEqual(["/j.jar"]);
+  });
+
   it("returns 0 when valid, using the local schema without download", async () => {
     const { log, deps } = harness(async () => ({ code: 0, output: "" }));
     const env = { JING_JAR: "/j.jar", HEALTHKIT_RNC: "/s.rnc" };
@@ -112,5 +132,19 @@ describe("validate with stubs", () => {
     };
     expect(await validate([], { JING_JAR: "/j.jar" }, deps)).toBe(2);
     expect(failing.log.execs).toEqual([]);
+  });
+});
+
+describe("isEntryPoint", () => {
+  const moduleUrl = pathToFileURL(script).href;
+  it("is true for the module path itself", () => {
+    expect(isEntryPoint(script, moduleUrl)).toBe(true);
+  });
+  it("is false, without throwing, for a missing or absent argv[1]", () => {
+    expect(isEntryPoint(undefined, moduleUrl)).toBe(false);
+    expect(isEntryPoint("/nonexistent/steve-no-such-file.mjs", moduleUrl)).toBe(false);
+  });
+  it("is false for another existing file", () => {
+    expect(isEntryPoint(fileURLToPath(import.meta.url), moduleUrl)).toBe(false);
   });
 });
