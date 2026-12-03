@@ -101,6 +101,8 @@ importers:
         specifier: workspace:*
         version: link:../../shared
 
+  features/health: {}
+
   features/inbox: {}
 
   features/profile: {}
