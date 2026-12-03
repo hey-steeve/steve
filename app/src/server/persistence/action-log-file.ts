@@ -56,6 +56,30 @@ function repairTail(path: string): string {
   return "";
 }
 
+export type SyncWriter = (
+  fd: number,
+  buffer: NodeJS.ArrayBufferView,
+  offset: number,
+  length: number,
+) => number;
+
+export function writeAllSync(
+  fd: number,
+  data: string,
+  write: SyncWriter = (file, buffer, offset, length) =>
+    writeSync(file, buffer, offset, length),
+): void {
+  const buffer = Buffer.from(data, "utf8");
+  let offset = 0;
+  while (offset < buffer.length) {
+    const written = write(fd, buffer, offset, buffer.length - offset);
+    if (typeof written !== "number" || !(written > 0)) {
+      throw new Error("action log: write made no progress");
+    }
+    offset += written;
+  }
+}
+
 export function createFileActionLogStorage(options: {
   readonly path: string;
   readonly maxEntries?: number;
@@ -71,7 +95,7 @@ export function createFileActionLogStorage(options: {
       const prefix = repairTail(path);
       const fd = openSync(path, "a", 0o600);
       try {
-        writeSync(fd, `${prefix}${JSON.stringify(entry)}\n`);
+        writeAllSync(fd, `${prefix}${JSON.stringify(entry)}\n`);
         fsyncSync(fd);
       } finally {
         closeSync(fd);
