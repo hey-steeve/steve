@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",
+    "@steve/action-log": "workspace:*",
     "@steve/agenda": "workspace:*",
     "@steve/booking": "workspace:*",
     "@steve/directory": "workspace:*",

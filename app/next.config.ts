@@ -16,6 +16,7 @@ export default async function nextConfig(): Promise<NextConfig> {
     output: "standalone",
     reactStrictMode: true,
     transpilePackages: [
+      "@steve/action-log",
       "@steve/agenda",
       "@steve/booking",
       "@steve/directory",
