@@ -1,5 +1,9 @@
 import { loadDemoPatientMemory } from "./demo-user.ts";
-import type { FhirObservation, FhirQuantity } from "./fhir-observation.ts";
+import type {
+  FhirDiagnosticReport,
+  FhirObservation,
+  FhirQuantity,
+} from "./fhir-observation.ts";
 import type { CallRecord, DeclaredNote, PatientMemory } from "./memory.ts";
 
 export const MAX_PREFERENCES = 64 as const;
@@ -47,6 +51,17 @@ function cloneObservation(observation: FhirObservation): FhirObservation {
   };
 }
 
+function cloneReport(report: FhirDiagnosticReport): FhirDiagnosticReport {
+  const [category] = report.category;
+  const [loinc] = report.code.coding;
+  return {
+    ...report,
+    category: [{ coding: [{ ...category.coding[0] }] }],
+    code: { coding: [{ ...loinc }], text: report.code.text },
+    result: report.result.map((entry) => ({ ...entry })),
+  };
+}
+
 function cloneMemory(memory: PatientMemory): PatientMemory {
   return {
     demo: memory.demo,
@@ -63,6 +78,7 @@ function cloneMemory(memory: PatientMemory): PatientMemory {
     preferences: [...memory.preferences],
     callHistory: memory.callHistory.map((call) => ({ ...call })),
     labObservations: memory.labObservations.map(cloneObservation),
+    labReports: memory.labReports.map(cloneReport),
   };
 }
 

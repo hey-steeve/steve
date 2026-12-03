@@ -97,7 +97,11 @@ importers:
 
   features/health: {}
 
-  features/profile: {}
+  features/profile:
+    dependencies:
+      '@steve/shared':
+        specifier: workspace:*
+        version: link:../../shared
 
   features/reminders: {}
 

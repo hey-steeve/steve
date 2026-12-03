@@ -4,10 +4,13 @@ export {
 } from "./demo-user.ts";
 export {
   FHIR_INTERPRETATION_CODES,
+  FHIR_RESOURCE_TYPES,
   FHIR_SYSTEMS,
+  isFhirResourceType,
   isFhirSystem,
 } from "./fhir-observation.ts";
 export type {
+  FhirDiagnosticReport,
   FhirInterpretationCode,
   FhirObservation,
   FhirQuantity,
@@ -27,6 +30,7 @@ export type {
   PatientMemory,
   Practitioner,
 } from "./memory.ts";
+export { toSharedObservations } from "./shared-observations.ts";
 export {
   MAX_CALL_HISTORY,
   MAX_DECLARED_HISTORY,

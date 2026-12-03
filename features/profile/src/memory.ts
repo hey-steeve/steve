@@ -1,11 +1,13 @@
 import {
   FHIR_INTERPRETATION_CODES,
+  type FhirDiagnosticReport,
   type FhirObservation,
   type FhirQuantity,
   type FhirReferenceRange,
   interpretationSystem,
   loincSystem,
   observationCategorySystem,
+  reportCategorySystem,
   ucumSystem,
 } from "./fhir-observation.ts";
 
@@ -72,6 +74,7 @@ export type PatientMemory = {
   readonly preferences: readonly string[];
   readonly callHistory: readonly CallRecord[];
   readonly labObservations: readonly FhirObservation[];
+  readonly labReports: readonly FhirDiagnosticReport[];
 };
 
 const realIdentifier =
@@ -589,6 +592,114 @@ function readLabObservations(
     return observation;
   });
 }
+
+const observationReference = /^Observation\/([A-Za-z0-9.-]{1,64})$/;
+
+function readReference(value: unknown, path: string): string {
+  const record = readObject(value, path, ["reference"]);
+  const text = readString(record["reference"], `${path}.reference`);
+  const id = observationReference.exec(text)?.[1];
+  if (id === undefined) {
+    fail(`${path}.reference`, "expected Observation/<id>");
+  }
+  return id;
+}
+
+function readLabReport(
+  value: unknown,
+  path: string,
+  asOf: string,
+  observations: ReadonlyMap<string, FhirObservation>,
+  referenced: Set<string>,
+): FhirDiagnosticReport {
+  const record = readObject(value, path, [
+    "resourceType",
+    "id",
+    "status",
+    "category",
+    "code",
+    "effectiveDateTime",
+    "issued",
+    "result",
+  ]);
+  const effectiveDateTime = readTimestamp(
+    record["effectiveDateTime"],
+    `${path}.effectiveDateTime`,
+    asOf,
+  );
+  const issued = readTimestamp(record["issued"], `${path}.issued`, asOf);
+  if (Date.parse(effectiveDateTime) > Date.parse(issued)) {
+    fail(`${path}.issued`, "report is issued before its effective time");
+  }
+  const list = record["result"];
+  if (!Array.isArray(list) || list.length === 0) {
+    fail(`${path}.result`, "expected a non-empty list");
+  }
+  const result = list.map((item, index) => {
+    const at = `${path}.result[${index}]`;
+    const id = readReference(item, at);
+    const observation = observations.get(id);
+    if (observation === undefined) {
+      fail(`${at}.reference`, "no such observation");
+    }
+    if (referenced.has(id)) {
+      fail(`${at}.reference`, "observation is already in a report");
+    }
+    if (Date.parse(observation.effectiveDateTime) > Date.parse(issued)) {
+      fail(`${at}.reference`, "observation is after the report issue time");
+    }
+    referenced.add(id);
+    return { reference: `Observation/${id}` };
+  });
+  return {
+    resourceType: readLiteral(
+      record["resourceType"],
+      `${path}.resourceType`,
+      "DiagnosticReport",
+    ),
+    id: readId(record["id"], `${path}.id`),
+    status: readLiteral(record["status"], `${path}.status`, "final"),
+    category: readConcept(
+      record["category"],
+      `${path}.category`,
+      reportCategorySystem,
+      (code, at) => readLiteral(code, at, "LAB"),
+    ),
+    code: readLoincCode(record["code"], `${path}.code`),
+    effectiveDateTime,
+    issued,
+    result,
+  };
+}
+
+function readLabReports(
+  value: unknown,
+  asOf: string,
+  labObservations: readonly FhirObservation[],
+): readonly FhirDiagnosticReport[] {
+  if (!Array.isArray(value)) {
+    fail("labReports", "expected a list");
+  }
+  const observations = new Map(labObservations.map((item) => [item.id, item]));
+  const referenced = new Set<string>();
+  const seen = new Set<string>();
+  const reports = value.map((item, index) => {
+    const path = `labReports[${index}]`;
+    const report = readLabReport(item, path, asOf, observations, referenced);
+    if (seen.has(report.id) || observations.has(report.id)) {
+      fail(`${path}.id`, "duplicate id");
+    }
+    seen.add(report.id);
+    return report;
+  });
+  labObservations.forEach((observation, index) => {
+    if (!referenced.has(observation.id)) {
+      fail(`labObservations[${index}].id`, "observation is in no report");
+    }
+  });
+  return reports;
+}
+
 export function parsePatientMemory(input: unknown): PatientMemory {
   const record = readObject(input, "", [
     "demo",
@@ -598,11 +709,13 @@ export function parsePatientMemory(input: unknown): PatientMemory {
     "preferences",
     "callHistory",
     "labObservations",
+    "labReports",
   ]);
   if (record["demo"] !== true) {
     fail("demo", "demo must be true");
   }
   const asOf = readDate(record["asOf"], "asOf");
+  const labObservations = readLabObservations(record["labObservations"], asOf);
   return {
     demo: true,
     asOf,
@@ -610,6 +723,7 @@ export function parsePatientMemory(input: unknown): PatientMemory {
     declaredHistory: readHistory(record["declaredHistory"], asOf),
     preferences: readPreferences(record["preferences"]),
     callHistory: readCalls(record["callHistory"], asOf),
-    labObservations: readLabObservations(record["labObservations"], asOf),
+    labObservations,
+    labReports: readLabReports(record["labReports"], asOf, labObservations),
   };
 }
