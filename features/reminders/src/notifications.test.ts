@@ -1024,3 +1024,137 @@ describe("followUpState", () => {
     expect(followUpState(items)).toBe(expected);
   });
 });
+
+describe("dispatch and answer serialization", () => {
+  const QID = "apt_1:done-question";
+  type Pending = { resolve: (ok: boolean) => void };
+
+  async function status(storage: NotificationStorage, id: string) {
+    const parsed = parseNotification(await storage.get(id));
+    return parsed.ok ? parsed.value.state : undefined;
+  }
+
+  async function flush() {
+    for (let i = 0; i < 50; i += 1) await Promise.resolve();
+  }
+
+  function holdSent(heldId: string) {
+    const held: Pending[] = [];
+    const entries: NewActionLogEntry[] = [];
+    const append: ActionLogWriter["append"] = (entry) => {
+      const ok = (): ActionLogAppendResult => {
+        entries.push(entry);
+        return { ok: true, value: { ...entry, id: "log", seq: entries.length } };
+      };
+      if (entry.action !== "notification-sent" || entry.subject.id !== heldId) {
+        return Promise.resolve(ok());
+      }
+      return new Promise<ActionLogAppendResult>((resolve) => {
+        held.push({ resolve: (success) => resolve(success ? ok() : { ok: false, error: { kind: "full" } }) });
+      });
+    };
+    return { held, entries, append };
+  }
+
+  async function raceEnv() {
+    const hold = holdSent(QID);
+    const env = setup({ append: hold.append });
+    await env.service.planForAppointment(plan);
+    env.setTime(END);
+    const dispatch = env.service.dispatchDue();
+    await flush();
+    expect(hold.held).toHaveLength(1);
+    expect((await status(env.storage, QID))?.status).toBe("sent");
+    const answer = env.service.answer({ notificationId: QID, value: "done" });
+    await flush();
+    return { ...env, hold, dispatch, answer };
+  }
+
+  it("rejects an answer that arrives while a failed dispatch log rolls back", async () => {
+    const { hold, dispatch, answer, storage } = await raceEnv();
+    hold.held[0]?.resolve(false);
+    const report = await dispatch;
+    const result = await answer;
+    expect(report.ok && report.value.outcomes.map((item) => item.outcome)).toEqual([
+      "sent",
+      "failed",
+    ]);
+    expect(result).toEqual({
+      ok: false,
+      error: { code: "INVALID_INPUT", message: "Notification was not sent yet.", field: "notificationId" },
+    });
+    expect(await status(storage, QID)).toEqual({ status: "pending" });
+    expect(hold.entries.map((entry) => entry.action)).toEqual(["notification-sent"]);
+  });
+
+  it("answers after a successful dispatch and logs sent before answer", async () => {
+    const { hold, dispatch, answer, storage } = await raceEnv();
+    hold.held[0]?.resolve(true);
+    await dispatch;
+    const result = await answer;
+    expect(result.ok).toBe(true);
+    expect((await status(storage, QID))?.status).toBe("answered");
+    expect(hold.entries.map((entry) => `${entry.action}:${entry.subject.id}`)).toEqual([
+      "notification-sent:apt_1:reminder-before",
+      `notification-sent:${QID}`,
+      `answer:${QID}`,
+    ]);
+  });
+
+  it("does not block different ids on each other", async () => {
+    const hold = holdSent("apt_2:done-question");
+    let time = new Date("2026-11-27T08:00:00.000Z");
+    const later = { startAt: "2026-11-29T10:00:00.000Z", endAt: "2026-11-29T10:30:00.000Z" };
+    const storage = new InMemoryNotificationStorage();
+    const service = createNotificationService({
+      agendaSource: {
+        getAppointment: async (id) =>
+          id === "apt_1"
+            ? { id, startAt: START, endAt: END }
+            : id === "apt_2"
+              ? { id, ...later }
+              : null,
+      },
+      storage,
+      actionLog: { append: hold.append },
+      now: () => time,
+    });
+    await service.planForAppointment(plan);
+    time = new Date(END);
+    await service.dispatchDue();
+    await service.planForAppointment({ appointmentId: "apt_2", minutesBefore: 60 });
+    time = new Date("2026-11-29T10:30:00.000Z");
+    const dispatch = service.dispatchDue();
+    await flush();
+    expect(hold.held).toHaveLength(1);
+    let settled = false;
+    const answer = service.answer({ notificationId: QID, value: "done" }).then((result) => {
+      settled = true;
+      return result;
+    });
+    await flush();
+    expect(settled).toBe(true);
+    expect((await answer).ok).toBe(true);
+    hold.held[0]?.resolve(true);
+    await dispatch;
+  });
+
+  it("re-checks pending inside the lock: plan lookup plus two dispatch lookups only", async () => {
+    let lookups = 0;
+    const env = setup({
+      appointment: () => {
+        lookups += 1;
+        return { id: "apt_1", startAt: START, endAt: END };
+      },
+    });
+    await env.service.planForAppointment(plan);
+    env.setTime(END);
+    const [first, second] = await Promise.all([env.service.dispatchDue(), env.service.dispatchDue()]);
+    expect(first.ok && first.value.outcomes.map((item) => item.outcome)).toEqual(["sent", "sent"]);
+    expect(second.ok && second.value.outcomes.map((item) => item.outcome)).toEqual([
+      "skipped",
+      "skipped",
+    ]);
+    expect(lookups).toBe(3);
+  });
+});

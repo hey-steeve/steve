@@ -202,6 +202,179 @@ export function createNotificationService(
     }
   }
 
+  const chains = new Map<string, Promise<void>>();
+
+  // Per-id exclusive queue. One service instance only: not shared across instances.
+  function runExclusive<T>(id: string, task: () => Promise<T>): Promise<T> {
+    const previous = chains.get(id) ?? Promise.resolve();
+    const run = previous.then(task, task);
+    const tail = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    chains.set(id, tail);
+    void tail.then(() => {
+      if (chains.get(id) === tail) chains.delete(id);
+    });
+    return run;
+  }
+
+  async function answerLocked(
+    id: string,
+    value: (typeof notificationAnswerValues)[number],
+    clock: { iso: string; epoch: number },
+  ): Promise<ReminderResult<AnswerNotificationOutput>> {
+  let original: Notification;
+  try {
+    const raw: unknown = await storage.get(id);
+    if (raw === null) {
+      return failure("REMINDER_NOT_FOUND", "Notification was not found.", "notificationId");
+    }
+    const parsed = parseNotification(raw);
+    if (!parsed.ok || parsed.value.id !== id) throw new Error();
+    original = parsed.value;
+  } catch {
+    return failure("STORAGE_FAILURE", "Notification storage failed.");
+  }
+  if (original.kind !== "done-question") {
+    return failure("INVALID_INPUT", "Only a done-question can be answered.", "notificationId");
+  }
+  const state = original.state;
+  if (state.status === "pending") {
+    return failure("INVALID_INPUT", "Notification was not sent yet.", "notificationId");
+  }
+  if (state.status === "answered") {
+    return failure("INVALID_INPUT", "Notification was already answered.", "notificationId");
+  }
+  if (clock.epoch < Date.parse(state.sentAt)) {
+    return failure("CLOCK_FAILURE", "Notification clock failed.");
+  }
+  const checked = parseNotification({
+    ...original,
+    state: {
+      status: "answered",
+      sentAt: state.sentAt,
+      answer: { value, answeredAt: clock.iso },
+    },
+  });
+  if (!checked.ok) return failure("CLOCK_FAILURE", "Notification clock failed.");
+  const answered = checked.value;
+  try {
+    const replaced = await storage.replace(id, "sent", answered);
+    if (replaced === "not-found") {
+      return failure("REMINDER_NOT_FOUND", "Notification was not found.", "notificationId");
+    }
+    if (replaced === "state-conflict") {
+      return failure("INVALID_INPUT", "Notification state conflict.", "notificationId");
+    }
+    if (replaced !== "updated") throw new Error();
+  } catch {
+    return failure("STORAGE_FAILURE", "Notification storage failed.");
+  }
+  let logged = false;
+  try {
+    const result = await actionLog.append({
+      actor: { kind: "user" },
+      action: "answer",
+      at: clock.iso,
+      subject: { kind: "answer", id },
+      outcome: { status: "success", detail: `answer=${value}` },
+    });
+    logged = result.ok === true;
+  } catch {
+    logged = false;
+  }
+  if (!logged) {
+    let restored = "";
+    try {
+      restored = await storage.replace(id, "answered", original);
+    } catch {
+      // restored stays empty: reported as a storage failure.
+    }
+    return restored === "updated"
+      ? failure("DEPENDENCY_FAILURE", "Answer was not logged.")
+      : failure("STORAGE_FAILURE", "Answer is stored but was not logged.");
+  }
+  return {
+    ok: true,
+    value: { followUp: followUpState([answered]), notification: structuredClone(answered) },
+  };
+  }
+
+  async function dispatchOne(
+    item: Notification,
+    iso: string,
+  ): Promise<NotificationDispatchOutcome> {
+    const notificationId = item.id;
+    try {
+      const stored: unknown = await storage.get(notificationId);
+      if (stored !== null) {
+        const current = parseNotification(stored);
+        if (!current.ok || current.value.state.status !== "pending") {
+          return { notificationId, outcome: "skipped", reason: "state-changed" };
+        }
+      }
+      let appointment: AgendaAppointment | null | undefined;
+      try {
+        appointment = await agendaSource.getAppointment(item.appointmentId);
+      } catch {
+        appointment = undefined;
+      }
+      if (appointment === null || appointment === undefined) {
+        const reason = appointment === null ? "appointment-missing" : "agenda-unavailable";
+        return { notificationId, outcome: "skipped", reason };
+      }
+      const snapshot = snapshotAppointment(appointment, item.appointmentId);
+      if (!snapshot.ok) {
+        const reason = snapshot.error.field === "endAt" ? "rescheduled" : "agenda-unavailable";
+        return { notificationId, outcome: "skipped", reason };
+      }
+      const currentStart = parseTimestamp(snapshot.value.startAt, "startAt");
+      const storedStart = embeddedStartEpoch(item.kind, item.text);
+      const endMatches =
+        item.kind !== "done-question" ||
+        (snapshot.value.endAt !== undefined &&
+          Date.parse(snapshot.value.endAt) === Date.parse(item.dueAt));
+      if (!currentStart.ok || storedStart !== currentStart.value.epoch || !endMatches) {
+        return { notificationId, outcome: "skipped", reason: "rescheduled" };
+      }
+      const sent: Notification = { ...item, state: { status: "sent", sentAt: iso } };
+      const replaced = await storage.replace(notificationId, "pending", sent);
+      if (replaced !== "updated") {
+        return { notificationId, outcome: "skipped", reason: "state-changed" };
+      }
+      let logged = false;
+      try {
+        const result = await actionLog.append({
+          actor: { kind: "steve" },
+          action: "notification-sent",
+          at: iso,
+          subject: { kind: "notification", id: notificationId },
+          outcome: { status: "success", detail: `kind=${item.kind}` },
+        });
+        logged = result.ok === true;
+      } catch {
+        logged = false;
+      }
+      if (logged) {
+        return { notificationId, outcome: "sent" };
+      }
+      let restored = "";
+      try {
+        restored = await storage.replace(notificationId, "sent", item);
+      } catch {
+        // restored stays empty: reported as storage-failed.
+      }
+      return {
+        notificationId,
+        outcome: "failed",
+        reason: restored === "updated" ? "log-failed" : "storage-failed",
+      };
+    } catch {
+      return { notificationId, outcome: "failed", reason: "storage-failed" };
+    }
+  }
+
   return {
     async answer(input) {
       let rawId: unknown;
@@ -221,82 +394,7 @@ export function createNotificationService(
       if (typeof rawId !== "string" || rawId === "") {
         return failure("INVALID_INPUT", "notificationId is invalid.", "notificationId");
       }
-      const id = rawId;
-      let original: Notification;
-      try {
-        const raw: unknown = await storage.get(id);
-        if (raw === null) {
-          return failure("REMINDER_NOT_FOUND", "Notification was not found.", "notificationId");
-        }
-        const parsed = parseNotification(raw);
-        if (!parsed.ok || parsed.value.id !== id) throw new Error();
-        original = parsed.value;
-      } catch {
-        return failure("STORAGE_FAILURE", "Notification storage failed.");
-      }
-      if (original.kind !== "done-question") {
-        return failure("INVALID_INPUT", "Only a done-question can be answered.", "notificationId");
-      }
-      const state = original.state;
-      if (state.status === "pending") {
-        return failure("INVALID_INPUT", "Notification was not sent yet.", "notificationId");
-      }
-      if (state.status === "answered") {
-        return failure("INVALID_INPUT", "Notification was already answered.", "notificationId");
-      }
-      if (clock.value.epoch < Date.parse(state.sentAt)) {
-        return failure("CLOCK_FAILURE", "Notification clock failed.");
-      }
-      const checked = parseNotification({
-        ...original,
-        state: {
-          status: "answered",
-          sentAt: state.sentAt,
-          answer: { value, answeredAt: clock.value.iso },
-        },
-      });
-      if (!checked.ok) return failure("CLOCK_FAILURE", "Notification clock failed.");
-      const answered = checked.value;
-      try {
-        const replaced = await storage.replace(id, "sent", answered);
-        if (replaced === "not-found") {
-          return failure("REMINDER_NOT_FOUND", "Notification was not found.", "notificationId");
-        }
-        if (replaced === "state-conflict") {
-          return failure("INVALID_INPUT", "Notification state conflict.", "notificationId");
-        }
-        if (replaced !== "updated") throw new Error();
-      } catch {
-        return failure("STORAGE_FAILURE", "Notification storage failed.");
-      }
-      let logged = false;
-      try {
-        const result = await actionLog.append({
-          actor: { kind: "user" },
-          action: "answer",
-          at: clock.value.iso,
-          subject: { kind: "answer", id },
-          outcome: { status: "success", detail: `answer=${value}` },
-        });
-        logged = result.ok === true;
-      } catch {
-        logged = false;
-      }
-      if (!logged) {
-        let restored = "";
-        try {
-          restored = await storage.replace(id, "answered", original);
-        } catch {
-          // restored stays empty: reported as a storage failure.
-        }
-        return restored === "updated"
-          ? failure("DEPENDENCY_FAILURE", "Answer was not logged.")
-          : failure("STORAGE_FAILURE", "Answer is stored but was not logged.");
-      }
-      return {
-        ok: true,
-        value: { followUp: followUpState([answered]), notification: structuredClone(answered) },
-      };
+      return runExclusive(rawId, () => answerLocked(rawId, value, clock.value));
     },
 
     async planForAppointment(input) {
@@ -387,72 +485,7 @@ export function createNotificationService(
       );
       const outcomes: NotificationDispatchOutcome[] = [];
       for (const item of due) {
-        const notificationId = item.id;
-        try {
-          let appointment: AgendaAppointment | null | undefined;
-          try {
-            appointment = await agendaSource.getAppointment(item.appointmentId);
-          } catch {
-            appointment = undefined;
-          }
-          if (appointment === null || appointment === undefined) {
-            const reason = appointment === null ? "appointment-missing" : "agenda-unavailable";
-            outcomes.push({ notificationId, outcome: "skipped", reason });
-            continue;
-          }
-          const snapshot = snapshotAppointment(appointment, item.appointmentId);
-          if (!snapshot.ok) {
-            const reason = snapshot.error.field === "endAt" ? "rescheduled" : "agenda-unavailable";
-            outcomes.push({ notificationId, outcome: "skipped", reason });
-            continue;
-          }
-          const currentStart = parseTimestamp(snapshot.value.startAt, "startAt");
-          const storedStart = embeddedStartEpoch(item.kind, item.text);
-          const endMatches =
-            item.kind !== "done-question" ||
-            (snapshot.value.endAt !== undefined &&
-              Date.parse(snapshot.value.endAt) === Date.parse(item.dueAt));
-          if (!currentStart.ok || storedStart !== currentStart.value.epoch || !endMatches) {
-            outcomes.push({ notificationId, outcome: "skipped", reason: "rescheduled" });
-            continue;
-          }
-          const sent: Notification = { ...item, state: { status: "sent", sentAt: iso } };
-          const replaced = await storage.replace(notificationId, "pending", sent);
-          if (replaced !== "updated") {
-            outcomes.push({ notificationId, outcome: "skipped", reason: "state-changed" });
-            continue;
-          }
-          let logged = false;
-          try {
-            const result = await actionLog.append({
-              actor: { kind: "steve" },
-              action: "notification-sent",
-              at: iso,
-              subject: { kind: "notification", id: notificationId },
-              outcome: { status: "success", detail: `kind=${item.kind}` },
-            });
-            logged = result.ok === true;
-          } catch {
-            logged = false;
-          }
-          if (logged) {
-            outcomes.push({ notificationId, outcome: "sent" });
-            continue;
-          }
-          let restored = "";
-          try {
-            restored = await storage.replace(notificationId, "sent", item);
-          } catch {
-            // restored stays empty: reported as storage-failed.
-          }
-          outcomes.push({
-            notificationId,
-            outcome: "failed",
-            reason: restored === "updated" ? "log-failed" : "storage-failed",
-          });
-        } catch {
-          outcomes.push({ notificationId, outcome: "failed", reason: "storage-failed" });
-        }
+        outcomes.push(await runExclusive(item.id, () => dispatchOne(item, iso)));
       }
       return { ok: true, value: { dispatchedAt: iso, outcomes } };
     },

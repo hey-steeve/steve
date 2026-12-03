@@ -178,7 +178,9 @@ The package depends on `@steve/shared`. It still does not import
   returns `full` and drops nothing. A durable server-only file adapter lives in
   `app/src/server/persistence/notification-file.ts`. It is still single
   process and single writer.
-- Limits: single process, single writer. No timer. No push delivery. A plan
+- Limits: single process, single writer. Dispatch and answer are serialized per
+  notification id within one service instance; two service instances on the
+  same storage are not coordinated. No timer. No push delivery. A plan
   that hits the cap between its two creates can leave the reminder stored
   without the question. After a partial plan the retry is refused as
   `DUPLICATE_REMINDER`; part 2 or a follow-up handles repair.
