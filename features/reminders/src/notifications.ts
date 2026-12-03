@@ -222,8 +222,10 @@ export function createNotificationService(
   async function answerLocked(
     id: string,
     value: (typeof notificationAnswerValues)[number],
-    clock: { iso: string; epoch: number },
   ): Promise<ReminderResult<AnswerNotificationOutput>> {
+  const read = readClock(now);
+  if (!read.ok) return read;
+  const clock = read.value;
   let original: Notification;
   try {
     const raw: unknown = await storage.get(id);
@@ -385,8 +387,6 @@ export function createNotificationService(
       } catch {
         return failure("INVALID_INPUT", "Answer input is invalid.");
       }
-      const clock = readClock(now);
-      if (!clock.ok) return clock;
       const value = notificationAnswerValues.find((item) => item === rawValue);
       if (value === undefined) {
         return failure("INVALID_INPUT", "value must be done or not-done.", "value");
@@ -394,7 +394,7 @@ export function createNotificationService(
       if (typeof rawId !== "string" || rawId === "") {
         return failure("INVALID_INPUT", "notificationId is invalid.", "notificationId");
       }
-      return runExclusive(rawId, () => answerLocked(rawId, value, clock.value));
+      return runExclusive(rawId, () => answerLocked(rawId, value));
     },
 
     async planForAppointment(input) {

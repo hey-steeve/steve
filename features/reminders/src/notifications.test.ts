@@ -1101,6 +1101,33 @@ describe("dispatch and answer serialization", () => {
     ]);
   });
 
+  it("reads the clock inside the lock for an answer queued behind a dispatch", async () => {
+    const hold = holdSent(QID);
+    const env = setup({ append: hold.append });
+    await env.service.planForAppointment(plan);
+    env.setTime(END);
+    const dispatch = env.service.dispatchDue();
+    await flush();
+    expect(hold.held).toHaveLength(1);
+    env.setTime("2026-11-28T10:00:00.000Z");
+    const answer = env.service.answer({ notificationId: QID, value: "done" });
+    await flush();
+    env.setTime(END);
+    hold.held[0]?.resolve(true);
+    await dispatch;
+    const result = await answer;
+    expect(result.ok).toBe(true);
+    expect(await status(env.storage, QID)).toEqual({
+      status: "answered",
+      sentAt: END,
+      answer: { value: "done", answeredAt: END },
+    });
+    expect(hold.entries.map((entry) => `${entry.action}:${entry.subject.id}`).slice(-2)).toEqual([
+      `notification-sent:${QID}`,
+      `answer:${QID}`,
+    ]);
+  });
+
   it("does not block different ids on each other", async () => {
     const hold = holdSent("apt_2:done-question");
     let time = new Date("2026-11-27T08:00:00.000Z");
