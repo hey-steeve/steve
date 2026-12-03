@@ -88,6 +88,20 @@ describe("logger", () => {
   });
 });
 
+describe("logger types", () => {
+  // Compile-time guard: typecheck fails if Sensitive becomes structural again.
+  // Never called, so the raw objects never reach a sink.
+  it("rejects look-alikes of Sensitive", () => {
+    const neverCalled = () => {
+      // @ts-expect-error a Date has toString and toJSON but is not Sensitive
+      log("info", "x", { when: new Date() });
+      // @ts-expect-error a duck-typed object is not Sensitive
+      log("info", "x", { fake: { toString: () => "a", toJSON: () => "b" } });
+    };
+    expect(neverCalled).toBeTypeOf("function");
+  });
+});
+
 describe("logger module contract", () => {
   it("has no console, node: import or require", () => {
     const src = read("./logger.ts");

@@ -1,11 +1,14 @@
 export type LogLevel = "info" | "warn" | "error";
 
 const REDACTED = "[redacted]";
-const secrets = new WeakMap<object, string | number | boolean>();
 
 class SensitiveValue {
+  readonly #value: string | number | boolean;
   constructor(value: string | number | boolean) {
-    secrets.set(this, value);
+    this.#value = value;
+  }
+  static is(value: unknown): value is SensitiveValue {
+    return typeof value === "object" && value !== null && #value in value;
   }
   toString(): string {
     return REDACTED;
@@ -59,7 +62,7 @@ export function createLogger(
     try {
       const safe: Record<string, Primitive> = {};
       for (const [key, value] of Object.entries(context)) {
-        safe[key] = value instanceof SensitiveValue ? REDACTED : value;
+        safe[key] = SensitiveValue.is(value) ? REDACTED : value;
       }
       sink({ level, event, context: safe, at: now().toISOString() });
     } catch {
