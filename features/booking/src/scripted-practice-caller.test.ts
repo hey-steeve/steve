@@ -324,3 +324,54 @@ describe("ScriptedPracticeCaller", () => {
     ).toThrow("Invalid scripted practice history limit");
   });
 });
+
+describe("script steps", () => {
+  const script = {
+    id: "script-declined",
+    turns: [{ speaker: "steve" as const, text: "Hello" }],
+    result: { kind: "declined" as const },
+  };
+  const input = { request, practitioner: practitioners[0] };
+
+  it("plays the same script twice with equal results, immune to mutation", async () => {
+    const caller = new ScriptedPracticeCaller([
+      {
+        practitionerId: practitioners[0].practitionerId,
+        steps: [
+          { kind: "script", script },
+          { kind: "script", script },
+        ],
+      },
+    ]);
+
+    const first = await caller.callPractice(input);
+    Object.assign(first.script?.turns[0] ?? {}, { text: "mutated" });
+    const second = await caller.callPractice(input);
+
+    expect(first.kind).toBe("refused");
+    expect(second).toEqual({ kind: "refused", script });
+  });
+
+  it("is not affected by later mutation of the configured script", async () => {
+    const mutable = { ...script, turns: [{ speaker: "steve" as const, text: "Hello" }] };
+    const caller = new ScriptedPracticeCaller([
+      { practitionerId: practitioners[0].practitionerId, steps: [{ kind: "script", script: mutable }] },
+    ]);
+
+    Object.assign(mutable.turns[0] ?? {}, { text: "mutated" });
+
+    expect(await caller.callPractice(input)).toEqual({ kind: "refused", script });
+  });
+
+  it("rejects an invalid script at construction", () => {
+    expect(
+      () =>
+        new ScriptedPracticeCaller([
+          {
+            practitionerId: "p",
+            steps: [{ kind: "script", script: { ...script, turns: [] } }],
+          },
+        ]),
+    ).toThrow(TypeError);
+  });
+});

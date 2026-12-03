@@ -1,3 +1,4 @@
+import { copyScript, copyValidScript, type CallScript } from "./call-script.ts";
 import type {
   ConfirmedSlot,
   PracticeCallInput,
@@ -27,7 +28,8 @@ export type ScriptedPracticeStep =
     }
   | { readonly kind: "refused" }
   | { readonly kind: "unavailable" }
-  | { readonly kind: "failure" };
+  | { readonly kind: "failure" }
+  | { readonly kind: "script"; readonly script: CallScript };
 
 export interface ScriptedPracticeScenario {
   readonly practitionerId: string;
@@ -70,6 +72,10 @@ export class ScriptedPracticeCaller implements PracticeCaller {
       return { kind: "refused" };
     }
 
+    if (step.kind === "script") {
+      return playScript(step.script);
+    }
+
     return {
       kind: "confirmed",
       confirmationId: step.confirmationId,
@@ -88,6 +94,21 @@ export class ScriptedPracticeCaller implements PracticeCaller {
       this.#history.shift();
     }
   }
+}
+
+function playScript(source: CallScript): PracticeCallResponse {
+  const script = copyScript(source);
+
+  if (script.result.kind === "confirmed") {
+    return {
+      kind: "confirmed",
+      confirmationId: script.result.confirmationId,
+      slot: script.result.slot,
+      script,
+    };
+  }
+
+  return { kind: script.result.kind === "declined" ? "refused" : "unavailable", script };
 }
 
 function copyValidScenarios(
@@ -130,6 +151,10 @@ function copyValidStep(step: ScriptedPracticeStep): ScriptedPracticeStep {
 
   if (step["kind"] === "failure") {
     return { kind: "failure" };
+  }
+
+  if (step["kind"] === "script") {
+    return { kind: "script", script: copyValidScript(step["script"]) };
   }
 
   if (
