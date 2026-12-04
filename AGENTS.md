@@ -38,7 +38,7 @@ Each directory under `features/` with a `package.json` is one package. The packa
 
 `@steve/insights` turns shared `Observation` values into a sourced biomarker synthesis. It does not diagnose.
 
-`app/src/journey/` is the server-only journey glue. `createJourneyRuntime` composes action-log, booking, agenda, and reminders through their public indexes and the file adapters in `app/src/server/persistence/`. `propose` turns an abnormal observation into a proposal. `acceptProposal` logs the user acceptance first, then books, registers the appointment, and plans the follow-up. A later `acceptProposal` on the same `proposalId` returns `already accepted`, including after a booking failure. There is no retry.
+`app/src/journey/` is the server-only journey glue. `createJourneyRuntime` composes action-log, booking, agenda, and reminders through their public indexes and the file adapters in `app/src/server/persistence/`. `propose` turns an abnormal observation into a proposal. `acceptProposal` logs the user acceptance first, then books, registers the appointment, and plans the follow-up. A later `acceptProposal` on the same `proposalId` may retry when the last booking failed or is unconfirmed. A confirmed booking still returns `already accepted`.
 
 `app/` is the workspace package `@steve/app`. It is the user app, the front. `/` redirects to `/chat`, the home. `app/` may import `@steve/shared`. It may import a feature only as `@steve/<feature>`, the package public index. It must not import a path into `features/*/src`. A feature must not import `app/`. `shared/` must not import `app/`.
 
