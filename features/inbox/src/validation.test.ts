@@ -127,7 +127,7 @@ describe("parseNormalizedMessage", () => {
   describe("attachment array copy", () => {
     const numericKey = /^(0|[1-9][0-9]*)$/;
 
-    function indexReads(target: unknown[], length?: () => number) {
+    function indexReads(target: unknown[], length?: () => unknown) {
       const reads: number[] = [];
       const proxy = new Proxy(target, {
         get(object, key, receiver) {
@@ -165,6 +165,22 @@ describe("parseNormalizedMessage", () => {
       expect(parseNormalizedMessage(validMessage({ attachments: proxy }))).toBeUndefined();
       expect(reads.length).toBeGreaterThan(0);
       expect(Math.max(...reads)).toBeLessThan(inboxLimits.attachmentCount);
+    });
+
+    it("rejects a non-number length without reading any index", () => {
+      let coercions = 0;
+      const length = {
+        valueOf: () => {
+          coercions += 1;
+          return coercions === 1 ? 0 : 1_000_000;
+        },
+      };
+      const { proxy, reads } = indexReads(
+        Array.from({ length: 3 }, () => undefined),
+        () => length,
+      );
+      expect(parseNormalizedMessage(validMessage({ attachments: proxy }))).toBeUndefined();
+      expect(reads).toEqual([]);
     });
 
     it("accepts exactly the attachment count limit", () => {
