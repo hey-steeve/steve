@@ -180,12 +180,18 @@ describe("inbound Inbox lifecycle", () => {
         throw new Error("database connection string");
       },
       createInbound: async () => "created",
+      claimOutbound: async () => ({ status: "claimed" }),
+      completeOutbound: async () => undefined,
+      releaseOutbound: async () => undefined,
     };
     const onCreate: InboxStorage = {
       getInbound: async () => undefined,
       createInbound: async () => {
         throw new Error("database connection string");
       },
+      claimOutbound: async () => ({ status: "claimed" }),
+      completeOutbound: async () => undefined,
+      releaseOutbound: async () => undefined,
     };
     for (const storage of [onGet, onCreate]) {
       const result = await inboxWith(async () => ({ type: "unsupported" }), storage).ingestMessage(
