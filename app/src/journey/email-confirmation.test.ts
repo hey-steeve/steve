@@ -1,0 +1,321 @@
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { AppointmentLocation } from "@steve/agenda";
+import { ScriptedPracticeCaller } from "@steve/booking";
+import type { ScriptedPracticeStep } from "@steve/booking";
+import type { Observation } from "@steve/shared";
+import { createJourneyRuntime } from "./runtime.ts";
+import type { JourneyRuntime } from "./runtime.ts";
+
+const location: AppointmentLocation = { kind: "physical", address: "1 Synthetic Street, Paris" };
+const request = {
+  requestId: "req-1",
+  requestedWindow: { startsAt: "2026-12-01T09:00:00+01:00", endsAt: "2026-12-01T12:00:00+01:00" },
+};
+const slot = { startsAt: "2026-12-01T10:00:00+01:00", endsAt: "2026-12-01T10:30:00+01:00" };
+const candidates = [{ practitionerId: "p1", displayName: "Dr Synthetic One" }];
+const confirm: ScriptedPracticeStep = { kind: "confirmed", confirmationId: "conf-1", slot };
+const flagged: Observation = {
+  id: "obs-1",
+  code: "synthetic-code",
+  value: 9,
+  unit: "u",
+  referenceRange: { low: 2, high: 5 },
+  flag: "H",
+  effectiveAt: "2026-11-30T08:00:00.000Z",
+};
+
+function event(id: string, confirmation: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    type: "appointment-confirmation-received",
+    provenance: {
+      providerMessageId: id,
+      from: "practice@example.test",
+      to: "user@example.test",
+      subject: "Appointment confirmation",
+      receivedAt: "2026-12-01T08:00:00.000Z",
+    },
+    confirmation: { reference: "conf-1", startsAt: "2026-12-01T09:00:00Z", endsAt: "2026-12-01T09:30:00Z", ...confirmation },
+    requiresOwnerValidation: true,
+  };
+}
+
+let dir: string;
+const now = () => new Date("2026-12-01T07:10:00.000Z");
+const build = () => createJourneyRuntime({ dataDir: dir, now });
+const pendingFile = () => join(dir, "pending-confirmations.json");
+
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), "email-confirmation-"));
+});
+afterEach(() => {
+  rmSync(dir, { recursive: true, force: true });
+});
+
+/** Lot 1 path: creates `booking-req-1`, reference conf-1, Dr Synthetic One, 09:00Z-09:30Z. */
+async function bookViaJourney(runtime: JourneyRuntime) {
+  await runtime.propose(flagged);
+  const caller = new ScriptedPracticeCaller([{ practitionerId: "p1", steps: [confirm] }]);
+  const accepted = await runtime.acceptProposal({ proposalId: "proposal-obs-1", request, candidates, caller, location });
+  expect(accepted.kind).toBe("accepted");
+}
+
+const logShape = async (runtime: JourneyRuntime) => (await runtime.actionLog.read()).map((e) => e.action);
+const calendar = (runtime: JourneyRuntime) => {
+  const listed = runtime.agenda.list();
+  return listed.status === "success" ? listed.value : [];
+};
+const stored = (): unknown => JSON.parse(readFileSync(pendingFile(), "utf8"));
+
+describe("receiveEmailConfirmation", () => {
+  it("stores a pending record, no calendar entry, one log entry", async () => {
+    const runtime = build();
+    const result = await runtime.receiveEmailConfirmation(event("m1"));
+    expect(result.status).toBe("pending");
+    expect(stored()).toMatchObject([{ id: "m1", status: "pending" }]);
+    expect(calendar(runtime)).toEqual([]);
+    const entries = await runtime.actionLog.read();
+    expect(entries).toHaveLength(1);
+    expect(entries[0]).toMatchObject({
+      action: "email-confirmation-received",
+      actor: { kind: "steve" },
+      subject: { kind: "email", id: "m1" },
+      outcome: { status: "success" },
+      at: "2026-12-01T07:10:00.000Z",
+    });
+  });
+
+  it("keeps the pending record after a restart", async () => {
+    await build().receiveEmailConfirmation(event("m1"));
+    const restarted = build();
+    expect(await restarted.validateEmailConfirmation("m1")).toMatchObject({ status: "pending" });
+    expect(await restarted.receiveEmailConfirmation(event("m1"))).toEqual({ status: "duplicate" });
+  });
+
+  it("second receipt is a duplicate: one record, one log entry", async () => {
+    const runtime = build();
+    await runtime.receiveEmailConfirmation(event("m1"));
+    expect(await runtime.receiveEmailConfirmation(event("m1"))).toEqual({ status: "duplicate" });
+    expect(stored()).toHaveLength(1);
+    expect(await logShape(runtime)).toEqual(["email-confirmation-received"]);
+  });
+
+  it.each([
+    ["document event", { type: "document-received", provenance: (event("m1")["provenance"]), document: {}, verification: "unverified" }],
+    ["no owner validation", { ...event("m1"), requiresOwnerValidation: false }],
+    ["not an object", "text"],
+    ["null", null],
+    ["calendar-invalid date", event("m1", { startsAt: "2026-02-30T10:00:00Z" })],
+    ["no provenance", { ...event("m1"), provenance: undefined }],
+    ["provenance not an object", { ...event("m1"), provenance: "m1" }],
+    ["no providerMessageId", { ...event("m1"), provenance: { from: "a@example.test" } }],
+  ])("rejects %s and stores nothing", async (_name, input) => {
+    const runtime = build();
+    expect(await runtime.receiveEmailConfirmation(input)).toEqual({ status: "rejected", reason: "invalid-event" });
+    expect(() => readFileSync(pendingFile())).toThrow();
+    expect(await logShape(runtime)).toEqual([]);
+  });
+
+  it("an invalid clock rejects before any write: no file, no log entry", async () => {
+    const runtime = createJourneyRuntime({ dataDir: dir, now: () => new Date("invalid") });
+    await expect(runtime.receiveEmailConfirmation(event("m1"))).rejects.toThrow("journey: invalid clock");
+    expect(() => readFileSync(pendingFile())).toThrow();
+    expect(await logShape(runtime)).toEqual([]);
+  });
+
+  it("does not store the inbox provenance beyond the id", async () => {
+    await build().receiveEmailConfirmation(event("m1"));
+    expect(stored()).toEqual([
+      { id: "m1", status: "pending", confirmation: { reference: "conf-1", startsAt: "2026-12-01T09:00:00Z", endsAt: "2026-12-01T09:30:00Z" } },
+    ]);
+  });
+
+  it("leaves no pending record when the log fails", async () => {
+    mkdirSync(join(dir, "action-log.jsonl"));
+    const runtime = build();
+    expect(await runtime.receiveEmailConfirmation(event("m1"))).toEqual({ status: "error", reason: "log-failed" });
+    expect(stored()).toEqual([]);
+  });
+
+  it("fails closed on a corrupt pending file", async () => {
+    writeFileSync(pendingFile(), "{corrupt");
+    const runtime = build();
+    await expect(runtime.receiveEmailConfirmation(event("m1"))).rejects.toThrow();
+    await expect(runtime.validateEmailConfirmation("m1")).rejects.toThrow();
+    expect(readFileSync(pendingFile(), "utf8")).toBe("{corrupt");
+  });
+});
+
+describe("validateEmailConfirmation", () => {
+  it("unknown id", async () => {
+    expect(await build().validateEmailConfirmation("nope")).toEqual({ status: "unknown" });
+  });
+
+  it("links to the existing entry, plans notifications, never twice", async () => {
+    const runtime = build();
+    await bookViaJourney(runtime);
+    await runtime.receiveEmailConfirmation(event("m1"));
+    const first = await runtime.validateEmailConfirmation("m1");
+    expect(first).toMatchObject({ status: "validated", appointmentId: "booking-req-1", calendar: "existing" });
+    expect(calendar(runtime)).toHaveLength(1);
+    const planned = await runtime.notifications.list();
+    expect(planned.ok && planned.value.length).toBeGreaterThan(0);
+    const shape = await logShape(runtime);
+    expect(shape.slice(-2)).toEqual(["email-confirmation-received", "email-confirmation-validated"]);
+    const validated = (await runtime.actionLog.read()).at(-1);
+    expect(validated).toMatchObject({ actor: { kind: "user" }, subject: { kind: "email", id: "m1" } });
+
+    const again = await runtime.validateEmailConfirmation("m1");
+    expect(again).toEqual({ status: "already-validated", appointmentId: "booking-req-1" });
+    expect(await logShape(runtime)).toEqual(shape);
+    expect(calendar(runtime)).toHaveLength(1);
+    expect(stored()).toMatchObject([{ status: "validated", appointmentId: "booking-req-1" }]);
+  });
+
+  it("same instant with other offsets matches; no practitioner in the email is fine", async () => {
+    const runtime = build();
+    await bookViaJourney(runtime);
+    await runtime.receiveEmailConfirmation(event("m1", { startsAt: "2026-12-01T10:00:00+01:00", endsAt: "2026-12-01T09:30:00Z" }));
+    expect(await runtime.validateEmailConfirmation("m1")).toMatchObject({ status: "validated" });
+  });
+
+  it("matching practitioner name validates", async () => {
+    const runtime = build();
+    await bookViaJourney(runtime);
+    await runtime.receiveEmailConfirmation(event("m1", { practitionerName: "Dr Synthetic One" }));
+    expect(await runtime.validateEmailConfirmation("m1")).toMatchObject({ status: "validated" });
+  });
+
+  it("same reference with other times stays pending: time-mismatch", async () => {
+    const runtime = build();
+    await bookViaJourney(runtime);
+    await runtime.receiveEmailConfirmation(event("m1", { startsAt: "2026-12-01T09:05:00Z" }));
+    expect(await runtime.validateEmailConfirmation("m1")).toEqual({ status: "pending", reason: "time-mismatch" });
+    expect(stored()).toMatchObject([{ status: "pending", pendingReason: "time-mismatch" }]);
+    expect(await logShape(runtime)).not.toContain("email-confirmation-validated");
+    expect(calendar(runtime)).toHaveLength(1);
+  });
+
+  it("same reference with another practitioner stays pending: practitioner-mismatch", async () => {
+    const runtime = build();
+    await bookViaJourney(runtime);
+    await runtime.receiveEmailConfirmation(event("m1", { practitionerName: "Dr Synthetic Two" }));
+    expect(await runtime.validateEmailConfirmation("m1")).toEqual({ status: "pending", reason: "practitioner-mismatch" });
+  });
+
+  it("practitioner and time alone stay pending: ambiguous-practitioner-time", async () => {
+    const runtime = build();
+    await bookViaJourney(runtime);
+    const plannedBefore = await notificationCount(runtime);
+    await runtime.receiveEmailConfirmation(event("m1", { reference: "other", practitionerName: "Dr Synthetic One" }));
+    expect(await runtime.validateEmailConfirmation("m1")).toEqual({ status: "pending", reason: "ambiguous-practitioner-time" });
+    expect(calendar(runtime)).toHaveLength(1);
+    expect(await notificationCount(runtime)).toBe(plannedBefore);
+  });
+
+  it("no match with a practitioner stays pending: missing-location, no remote entry", async () => {
+    const runtime = build();
+    await runtime.receiveEmailConfirmation(event("m1", { practitionerName: "Dr Synthetic One" }));
+    expect(await runtime.validateEmailConfirmation("m1")).toEqual({ status: "pending", reason: "missing-location" });
+    expect(calendar(runtime)).toEqual([]);
+    expect(await logShape(runtime)).toEqual(["email-confirmation-received"]);
+  });
+
+  it("no match without a practitioner stays pending: missing-practitioner", async () => {
+    const runtime = build();
+    await runtime.receiveEmailConfirmation(event("m1"));
+    expect(await runtime.validateEmailConfirmation("m1")).toEqual({ status: "pending", reason: "missing-practitioner" });
+    expect(calendar(runtime)).toEqual([]);
+  });
+
+  it("two entries with the same reference stay pending: ambiguous-reference", async () => {
+    const runtime = build();
+    await bookViaJourney(runtime);
+    const second = runtime.agenda.register({
+      id: "manual-2",
+      confirmation: { status: "confirmed", reference: "conf-1" },
+      practitioner: { name: "Dr Synthetic One" },
+      startsAt: "2026-12-01T09:00:00Z",
+      endsAt: "2026-12-01T09:30:00Z",
+      location,
+    });
+    expect(second.status).toBe("success");
+    await runtime.receiveEmailConfirmation(event("m1"));
+    expect(await runtime.validateEmailConfirmation("m1")).toEqual({ status: "pending", reason: "ambiguous-reference" });
+  });
+
+  it("concurrent validations: one validated, one already-validated, one log entry", async () => {
+    const runtime = build();
+    await bookViaJourney(runtime);
+    await runtime.receiveEmailConfirmation(event("m1"));
+    const results = await Promise.all([runtime.validateEmailConfirmation("m1"), runtime.validateEmailConfirmation("m1")]);
+    expect(results.map((r) => r.status).sort()).toEqual(["already-validated", "validated"]);
+    expect((await logShape(runtime)).filter((a) => a === "email-confirmation-validated")).toHaveLength(1);
+    expect(calendar(runtime)).toHaveLength(1);
+  });
+
+  it("log failure on validate leaves the record pending with log-failed", async () => {
+    const runtime = build();
+    await bookViaJourney(runtime);
+    await runtime.receiveEmailConfirmation(event("m1"));
+    chmodSync(join(dir, "action-log.jsonl"), 0o444);
+    expect(await runtime.validateEmailConfirmation("m1")).toEqual({ status: "error", reason: "log-failed" });
+    expect(stored()).toMatchObject([{ status: "pending", pendingReason: "log-failed" }]);
+    chmodSync(join(dir, "action-log.jsonl"), 0o644);
+    expect(await runtime.validateEmailConfirmation("m1")).toMatchObject({ status: "validated" });
+  });
+
+  it("a clock failure when validating leaves the record pending and unlogged", async () => {
+    let calls = 0;
+    let failAt = Number.POSITIVE_INFINITY;
+    const counting = () => (++calls === failAt ? new Date("invalid") : now());
+    const run = async () => {
+      const runtime = createJourneyRuntime({ dataDir: dir, now: counting });
+      await bookViaJourney(runtime);
+      await runtime.receiveEmailConfirmation(event("m1"));
+      calls = 0;
+      return runtime;
+    };
+    await run().then((r) => r.validateEmailConfirmation("m1"));
+    const total = calls;
+    rmSync(dir, { recursive: true, force: true });
+    dir = mkdtempSync(join(tmpdir(), "email-confirmation-"));
+    const runtime = await run();
+    failAt = total;
+    await expect(runtime.validateEmailConfirmation("m1")).rejects.toThrow("journey: invalid clock");
+    expect(stored()).toMatchObject([{ status: "pending" }]);
+    expect(await logShape(runtime)).not.toContain("email-confirmation-validated");
+    failAt = Number.POSITIVE_INFINITY;
+    expect(await runtime.validateEmailConfirmation("m1")).toMatchObject({ status: "validated" });
+    expect(await logShape(runtime)).toContain("email-confirmation-validated");
+  });
+
+  it.skipIf(process.getuid?.() === 0)("a store write error is an error and the record is unchanged", async () => {
+    const runtime = build();
+    await runtime.receiveEmailConfirmation(event("m1"));
+    const before = readFileSync(pendingFile(), "utf8");
+    chmodSync(dir, 0o555);
+    try {
+      expect(await runtime.validateEmailConfirmation("m1")).toEqual({ status: "error", reason: "store-failed" });
+    } finally {
+      chmodSync(dir, 0o755);
+    }
+    expect(readFileSync(pendingFile(), "utf8")).toBe(before);
+  });
+
+  it("an unreadable calendar is an error and the record is unchanged", async () => {
+    const runtime = build();
+    await runtime.receiveEmailConfirmation(event("m1"));
+    const before = readFileSync(pendingFile(), "utf8");
+    writeFileSync(join(dir, "appointments.json"), "{corrupt");
+    await expect(runtime.validateEmailConfirmation("m1")).resolves.toEqual({ status: "error", reason: "calendar-unavailable" });
+    expect(readFileSync(pendingFile(), "utf8")).toBe(before);
+  });
+});
+
+async function notificationCount(runtime: JourneyRuntime): Promise<number> {
+  const listed = await runtime.notifications.list();
+  return listed.ok ? listed.value.length : -1;
+}
