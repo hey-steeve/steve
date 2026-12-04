@@ -59,6 +59,9 @@ importers:
       '@steve/triage':
         specifier: workspace:*
         version: link:../features/triage
+      '@steve/vault':
+        specifier: workspace:*
+        version: link:../features/vault
       '@steve/voice':
         specifier: workspace:*
         version: link:../features/voice

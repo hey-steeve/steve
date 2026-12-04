@@ -7,10 +7,12 @@ import { createAgenda } from "@steve/agenda";
 import type { Agenda, AppointmentLocation } from "@steve/agenda";
 import { bookAppointment } from "@steve/booking";
 import type { AppointmentRequest, BookingResult, PracticeCaller, PractitionerCandidate } from "@steve/booking";
+import type { Inbox } from "@steve/inbox";
 import { createNotificationService } from "@steve/reminders";
 import type { NotificationService } from "@steve/reminders";
 import { parseObservation } from "@steve/shared";
 import type { ActionActor, ActionLogWriter } from "@steve/shared";
+import type { Vault } from "@steve/vault";
 import { createFileActionLogStorage } from "../server/persistence/action-log-file.ts";
 import { createFileAppointmentStorage } from "../server/persistence/appointment-file.ts";
 import { writeJsonAtomic } from "../server/persistence/atomic-json.ts";
@@ -19,6 +21,8 @@ import { createEmailConfirmation } from "./email-confirmation.ts";
 import type { ReceiveEmailConfirmationResult, ValidateEmailConfirmationResult } from "./email-confirmation.ts";
 import { createFilePendingConfirmationStore } from "./pending-confirmations.ts";
 import { createAgendaNotificationSource, planFollowUp } from "./follow-up.ts";
+import { createSendDocument } from "./send-document.ts";
+import type { SendStoredDocumentResult } from "./send-document.ts";
 import { registerConfirmedBooking } from "./register-booking.ts";
 import type { RegisterBookingResult } from "./register-booking.ts";
 
@@ -65,6 +69,7 @@ export type JourneyRuntime = {
   readonly actionLog: ActionLog;
   readonly notifications: NotificationService;
   readonly agenda: Agenda;
+  sendStoredDocument(input: unknown): Promise<SendStoredDocumentResult>;
   propose(observation: unknown): Promise<ProposeResult>;
   acceptProposal(input: AcceptInput): Promise<AcceptResult>;
   receiveEmailConfirmation(event: unknown): Promise<ReceiveEmailConfirmationResult>;
@@ -77,9 +82,23 @@ const isInvalidClock = (error: unknown): boolean => error instanceof TypeError &
 const fail = (step: JourneyStep, reason: string): JourneyError => ({ kind: "error", step, reason });
 
 /** Server only: uses node:crypto, node:path and the file adapters. */
-export function createJourneyRuntime(options: { readonly dataDir: string; readonly now: () => Date }): JourneyRuntime {
-  const { dataDir, now } = options;
-  if (typeof dataDir !== "string" || dataDir.trim() === "" || dataDir.includes("\0") || typeof now !== "function") {
+export function createJourneyRuntime(options: {
+  readonly dataDir: string;
+  readonly now: () => Date;
+  readonly vault?: Pick<Vault, "get">;
+  readonly inbox?: Pick<Inbox, "sendDocument">;
+}): JourneyRuntime {
+  const { dataDir, now, vault, inbox } = options;
+  const hasMethod = (value: unknown, name: string): boolean =>
+    typeof value === "object" && value !== null && typeof Reflect.get(value, name) === "function";
+  if (
+    typeof dataDir !== "string" ||
+    dataDir.trim() === "" ||
+    dataDir.includes("\0") ||
+    typeof now !== "function" ||
+    (vault !== undefined && !hasMethod(vault, "get")) ||
+    (inbox !== undefined && !hasMethod(inbox, "sendDocument"))
+  ) {
     throw new TypeError("journey: invalid options");
   }
   const readClock = (): Date => {
@@ -135,6 +154,8 @@ export function createJourneyRuntime(options: { readonly dataDir: string; readon
     now: checkedNow,
   });
 
+  const sendDocument = createSendDocument({ vault, inbox, actionLog, runExclusive, now: checkedNow });
+
   async function log(
     writer: ActionLogWriter,
     actor: ActionActor,
@@ -160,6 +181,7 @@ export function createJourneyRuntime(options: { readonly dataDir: string; readon
     actionLog,
     notifications,
     agenda,
+    sendStoredDocument: sendDocument,
     receiveEmailConfirmation: emailConfirmation.receiveEmailConfirmation,
     validateEmailConfirmation: emailConfirmation.validateEmailConfirmation,
 
