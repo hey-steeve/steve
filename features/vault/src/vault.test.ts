@@ -304,8 +304,10 @@ describe("stored content integrity", () => {
     expect(create).not.toHaveBeenCalled();
   });
 
-  test("rejects PDF input as unsupported content", async () => {
-    const service = createVault(dependencies());
+  test("rejects PDF input without a PDF header before storage", async () => {
+    const storage = new InMemoryDocumentStorage();
+    const create = vi.spyOn(storage, "create");
+    const service = createVault(dependencies({ storage }));
 
     const result = await service.store(
       documentInput({ mimeType: "application/pdf" }),
@@ -314,11 +316,12 @@ describe("stored content integrity", () => {
     expect(result).toEqual({
       ok: false,
       error: {
-        code: "UNSUPPORTED_CONTENT_TYPE",
-        message: "Document content type is not supported.",
-        field: "mimeType",
+        code: "INVALID_DOCUMENT",
+        message: "Document content is not a valid PDF.",
+        field: "content",
       },
     });
+    expect(create).not.toHaveBeenCalled();
   });
 
   test("rejects content that is not strict UTF-8", async () => {

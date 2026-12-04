@@ -404,13 +404,6 @@ export function validateDocumentInput(
       "content",
     );
   }
-  if (mimeType === "application/pdf") {
-    return failure(
-      "UNSUPPORTED_CONTENT_TYPE",
-      "Document content type is not supported.",
-      "mimeType",
-    );
-  }
   const content = contentSnapshot.value;
 
   const text = validateDocumentText(mimeType, content);

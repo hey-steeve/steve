@@ -14,6 +14,7 @@ import {
 } from "./contracts.ts";
 import { digestContent } from "./content-digest.ts";
 import { copyDocument, copyListItem, copySummary } from "./document-copy.ts";
+import { extractPdfText } from "./document-text.ts";
 import {
   validateDocumentInput,
   validateDocumentList,
@@ -204,13 +205,13 @@ export function createVault(dependencies: VaultDependencies): Vault {
       if (contentDigest === null) {
         return failure("DEPENDENCY_FAILURE", "Document integrity check failed.");
       }
-      const extractedText = validated.value.text;
+      let extractedText = validated.value.text;
       if (extractedText === null) {
-        return failure(
-          "UNSUPPORTED_CONTENT_TYPE",
-          "Document content type is not supported.",
-          "mimeType",
-        );
+        const extracted = await extractPdfText(validated.value.document.content);
+        if (!extracted.ok) {
+          return extracted;
+        }
+        extractedText = extracted.value;
       }
       const document: StoredDocument = {
         ...validated.value.document,

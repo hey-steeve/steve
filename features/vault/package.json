@@ -6,7 +6,8 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "@steve/shared": "workspace:*"
+    "@steve/shared": "workspace:*",
+    "pdfjs-dist": "6.5.438"
   },
   "scripts": {
     "typecheck": "pnpm --dir ../.. exec tsc --noEmit -p features/vault",
