@@ -1,3 +1,5 @@
+> The `vault` feature code is not in the repo. Only this README remains. The text below is historical. See `tooling/removed-features.test.ts`.
+
 # vault
 
 ## Role

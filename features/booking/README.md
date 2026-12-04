@@ -19,8 +19,8 @@
 - Does not provide medical advice, triage, diagnosis, or prescriptions.
 - Does not record the appointment. `agenda` does that, and only after the practice confirms.
 - Does not make a real phone call. The outbound channel belongs in an adapter. Calls stay simulated.
-- Does not store the action log. It writes through the port (#145); the log itself is #149.
-- Does not create the booking or the calendar entry (#151).
+- Does not store the action log. It writes through the port. `@steve/action-log` holds the log.
+- Does not create the calendar entry. `app/src/journey/register-booking.ts` does that.
 
 ## Public API
 
@@ -136,4 +136,4 @@ The requested-window rule is part of the Booking core only. It does not add an A
 
 ## Status
 
-Core and deterministic scripted adapter implemented. Twilio and application integration remain to be done separately.
+Core and deterministic scripted adapter implemented. The journey in `app/src/journey/runtime.ts` calls `bookAppointment`. Twilio and a real `PracticeCaller` do not exist.
