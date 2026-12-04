@@ -26,6 +26,7 @@ function textInput(overrides: Record<string, unknown> = {}) {
     fileName: "note.txt",
     mimeType: "text/plain",
     content: encoder.encode("Follow-up on 20 November."),
+    provenance: { kind: "synthetic-upload", sourceId: "upload-1" },
     ...overrides,
   };
 }
@@ -62,9 +63,9 @@ describe("validateDocumentInput", () => {
       sizeBytes: bytes.byteLength,
       content: bytes,
       metadata: {},
+      provenance: { kind: "synthetic-upload", sourceId: "upload-1" },
       storedAt,
     });
-    expect("provenance" in result.value.document).toBe(false);
     expect(result.value.text).toBe("# Follow-up on 20 November.");
   });
 
@@ -206,12 +207,56 @@ describe("validateDocumentInput", () => {
     );
   });
 
-  it("rejects a provenance key", () => {
+  it.each(["profile-fixture", "inbox-attachment", "synthetic-upload"] as const)(
+    "accepts and snapshots input provenance kind %s",
+    (kind) => {
+      const provenance = { kind, sourceId: "source-1" };
+      const result = validate(textInput({ provenance }));
+      expect(result.ok && result.value.document.provenance).toEqual(provenance);
+      expect(result.ok && result.value.document.provenance).not.toBe(provenance);
+    },
+  );
+
+  it.each([
+    ["missing", undefined],
+    ["unknown kind", { kind: "email", sourceId: "x" }],
+    ["non-record", "synthetic-upload"],
+    ["array", ["synthetic-upload", "x"]],
+    ["extra key", { kind: "synthetic-upload", sourceId: "x", y: 1 }],
+    ["missing sourceId", { kind: "synthetic-upload" }],
+  ])("rejects %s provenance", (_name, provenance) => {
+    const result = validate(textInput({ provenance }));
+    expectFailure(result, "INVALID_DOCUMENT", "provenance");
+    expect(!result.ok && result.error.message).toBe(
+      "Document provenance is invalid.",
+    );
+  });
+
+  it("reads input provenance once", () => {
+    const input = textInput();
+    let reads = 0;
+    Object.defineProperty(input, "provenance", {
+      enumerable: true,
+      get() {
+        reads += 1;
+        return reads === 1
+          ? { kind: "profile-fixture", sourceId: "first" }
+          : { kind: "email", sourceId: "later" };
+      },
+    });
+    const result = validate(input);
+    expect(result.ok && result.value.document.provenance).toEqual({
+      kind: "profile-fixture",
+      sourceId: "first",
+    });
+    expect(reads).toBe(1);
+  });
+
+  it("checks provenance after metadata", () => {
     expectFailure(
-      validate(
-        textInput({ provenance: { kind: "synthetic-upload", sourceId: "s" } }),
-      ),
+      validate(textInput({ provenance: undefined, metadata: { title: " " } })),
       "INVALID_DOCUMENT",
+      "metadata.title",
     );
   });
 
@@ -271,6 +316,10 @@ describe("validateDocumentInput", () => {
     define("fileName", "note.txt", "../bad");
     define("mimeType", "text/plain", "application/pdf");
     define("content", encoder.encode("Follow-up."), new Uint8Array());
+    Object.defineProperty(input, "provenance", {
+      enumerable: true,
+      value: { kind: "synthetic-upload", sourceId: "upload-1" },
+    });
     const result = validate(input);
     expect(result.ok).toBe(true);
     if (!result.ok) {
@@ -474,6 +523,36 @@ describe("validateDocumentList", () => {
     ["invalid metadata", { metadata: { title: " " } }],
   ])("rejects item with %s", (_name, overrides) => {
     listInvalid([listFixture(overrides)]);
+  });
+});
+
+describe("provenance sourceId bound", () => {
+  const accepted = ["a", "s".repeat(vaultLimits.metadataSourceCharacters)];
+  const rejected: [string, string][] = [
+    ["101 characters", "s".repeat(vaultLimits.metadataSourceCharacters + 1)],
+    ["empty", ""],
+    ["whitespace only", "   "],
+    ["leading space", " source"],
+    ["trailing space", "source "],
+    ["control character", "sou\u0007rce"],
+  ];
+
+  it.each(accepted)("accepts sourceId of %#", (sourceId) => {
+    const provenance = { kind: "inbox-attachment", sourceId };
+    expect(validate(textInput({ provenance })).ok).toBe(true);
+    expect(validateStoredDocument(storedFixture({ provenance })).ok).toBe(true);
+    expect(validateDocumentList([listFixture({ provenance })]).ok).toBe(true);
+  });
+
+  it.each(rejected)("rejects sourceId with %s", (_name, sourceId) => {
+    const provenance = { kind: "inbox-attachment", sourceId };
+    expectFailure(
+      validate(textInput({ provenance })),
+      "INVALID_DOCUMENT",
+      "provenance",
+    );
+    storedInvalid(storedFixture({ provenance }));
+    listInvalid([listFixture({ provenance })]);
   });
 });
 
