@@ -251,9 +251,11 @@ Every valid call is added to history before its step executes, including calls
 that fail or return `not-sent`.
 
 When the adapter is used with `createInbox`, Inbox converts `not-sent` to
-`GATEWAY_REJECTED` and `failure` to `DELIVERY_FAILURE`. Both outcomes release
-the outbound storage reservation, so a retry with the same `requestId` can
-consume the next scripted step. After a successful response is recorded, the
+`GATEWAY_REJECTED` and `failure` to `DELIVERY_FAILURE`. A definite gateway
+`not-sent` releases the outbound reservation, so a retry can consume the next
+scripted step. A gateway exception or invalid response leaves the reservation
+pending, so a retry with the same `requestId` returns `REQUEST_IN_PROGRESS`
+and does not call the gateway again. After a successful response is recorded, the
 Inbox storage deduplicates another request with that identifier without
 calling the gateway again. The adapter supplements this core idempotence; it
 does not replace a production provider idempotency guarantee.

@@ -201,7 +201,7 @@ describe("authorized document delivery", () => {
     expect(send).toHaveBeenCalledTimes(2);
   });
 
-  it("releases the reservation after an invalid gateway response", async () => {
+  it("keeps the reservation after an invalid gateway response", async () => {
     const send = vi
       .fn()
       .mockResolvedValueOnce({ status: "sent", notSent: true })
@@ -210,11 +210,11 @@ describe("authorized document delivery", () => {
     const first = await inbox.sendDocument(validSendRequest());
     const retry = await inbox.sendDocument(validSendRequest());
     expect(first).toMatchObject({ error: { code: "INVALID_GATEWAY_RESPONSE" } });
-    expect(retry).toMatchObject({ status: "sent" });
-    expect(send).toHaveBeenCalledTimes(2);
+    expect(retry).toMatchObject({ status: "not-sent", error: { code: "REQUEST_IN_PROGRESS" } });
+    expect(send).toHaveBeenCalledOnce();
   });
 
-  it("releases the reservation after a gateway exception", async () => {
+  it("keeps the reservation after a gateway exception", async () => {
     const send = vi
       .fn()
       .mockRejectedValueOnce(new Error("provider secret"))
@@ -223,8 +223,43 @@ describe("authorized document delivery", () => {
     const first = await inbox.sendDocument(validSendRequest());
     const retry = await inbox.sendDocument(validSendRequest());
     expect(first).toMatchObject({ error: { code: "DELIVERY_FAILURE" } });
-    expect(retry).toMatchObject({ status: "sent" });
-    expect(send).toHaveBeenCalledTimes(2);
+    expect(retry).toMatchObject({ status: "not-sent", error: { code: "REQUEST_IN_PROGRESS" } });
+    expect(send).toHaveBeenCalledOnce();
+  });
+
+  it("does not release the reservation after a gateway exception", async () => {
+    let releases = 0;
+    class CountingStorage extends InMemoryInboxStorage {
+      override async releaseOutbound(requestId: string): Promise<void> {
+        releases += 1;
+        return super.releaseOutbound(requestId);
+      }
+    }
+    const send = vi.fn().mockRejectedValue(new Error("provider secret"));
+    const inbox = outboundInbox({ send }, new CountingStorage());
+    await inbox.sendDocument(validSendRequest());
+    await inbox.sendDocument(validSendRequest());
+    expect(releases).toBe(0);
+    expect(send).toHaveBeenCalledOnce();
+  });
+
+  it("returns STORAGE_FAILURE and keeps the reservation when release fails after not-sent", async () => {
+    class FailingReleaseStorage extends InMemoryInboxStorage {
+      override async releaseOutbound(): Promise<void> {
+        throw new Error("storage secret");
+      }
+    }
+    const send = vi
+      .fn()
+      .mockResolvedValueOnce({ status: "not-sent" })
+      .mockResolvedValueOnce(sentResponse);
+    const inbox = outboundInbox({ send }, new FailingReleaseStorage());
+    const first = await inbox.sendDocument(validSendRequest());
+    const retry = await inbox.sendDocument(validSendRequest());
+    expect(first).toMatchObject({ status: "not-sent", error: { code: "STORAGE_FAILURE" } });
+    expect(JSON.stringify(first)).not.toContain("storage secret");
+    expect(retry).toMatchObject({ status: "not-sent", error: { code: "REQUEST_IN_PROGRESS" } });
+    expect(send).toHaveBeenCalledOnce();
   });
 
   it("reports sent with unavailable tracking and keeps the reservation when completion fails", async () => {

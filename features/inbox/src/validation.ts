@@ -326,11 +326,12 @@ export function parseMailGatewayResponse(value: unknown): MailGatewayResponse | 
   if (!isRecord(value)) {
     return undefined;
   }
-  if (value["status"] === "not-sent" && hasOnlyKeys(value, ["status"])) {
+  const status = value["status"];
+  if (status === "not-sent" && hasOnlyKeys(value, ["status"])) {
     return { status: "not-sent" };
   }
   if (
-    value["status"] !== "sent" ||
+    status !== "sent" ||
     !hasOnlyKeys(value, ["status", "providerMessageId", "sentAt"])
   ) {
     return undefined;
