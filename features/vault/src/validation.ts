@@ -1,9 +1,12 @@
 import {
+  documentProvenanceKinds,
   supportedDocumentMimeTypes,
   vaultLimits,
+  type DocumentProvenance,
   type StoredDocument,
   type SupportedDocumentMimeType,
   type VaultDocumentMetadata,
+  type VaultDocumentListItem,
   type VaultError,
   type VaultResult,
 } from "./contracts.ts";
@@ -201,6 +204,68 @@ export function validTimestamp(value: unknown): value is string {
   return !Number.isNaN(timestamp.valueOf()) && timestamp.toISOString() === value;
 }
 
+function validateMetadata(
+  value: unknown,
+): VaultResult<VaultDocumentMetadata> {
+  if (value === undefined) {
+    return { ok: true, value: {} };
+  }
+  if (
+    !isRecord(value) ||
+    !hasOnlyKeys(value, ["title", "source", "documentDate"])
+  ) {
+    return failure(
+      "INVALID_DOCUMENT",
+      "Document metadata is invalid.",
+      "metadata",
+    );
+  }
+
+  const metadata: {
+    title?: string;
+    source?: string;
+    documentDate?: string;
+  } = {};
+  const title: unknown = Reflect.get(value, "title");
+  const source: unknown = Reflect.get(value, "source");
+  const documentDate: unknown = Reflect.get(value, "documentDate");
+  if (title !== undefined) {
+    if (
+      !validBoundedText(title, vaultLimits.metadataTitleCharacters)
+    ) {
+      return failure(
+        "INVALID_DOCUMENT",
+        "Document metadata is invalid.",
+        "metadata.title",
+      );
+    }
+    metadata.title = title;
+  }
+  if (source !== undefined) {
+    if (
+      !validBoundedText(source, vaultLimits.metadataSourceCharacters)
+    ) {
+      return failure(
+        "INVALID_DOCUMENT",
+        "Document metadata is invalid.",
+        "metadata.source",
+      );
+    }
+    metadata.source = source;
+  }
+  if (documentDate !== undefined) {
+    if (!validCalendarDate(documentDate)) {
+      return failure(
+        "INVALID_DOCUMENT",
+        "Document metadata is invalid.",
+        "metadata.documentDate",
+      );
+    }
+    metadata.documentDate = documentDate;
+  }
+  return { ok: true, value: metadata };
+}
+
 
 function decodeText(content: Uint8Array): VaultResult<string> {
   let text: string;
@@ -339,15 +404,10 @@ export function validateDocumentInput(
   if (!text.ok) {
     return text;
   }
-  // Interim: metadata validation lands in #207, which replaces this rejection.
-  if (metadataInput !== undefined) {
-    return failure(
-      "INVALID_DOCUMENT",
-      "Document metadata is invalid.",
-      "metadata",
-    );
+  const metadata = validateMetadata(metadataInput);
+  if (!metadata.ok) {
+    return metadata;
   }
-  const metadata: VaultDocumentMetadata = {};
 
   return {
     ok: true,
@@ -358,10 +418,203 @@ export function validateDocumentInput(
         mimeType,
         sizeBytes: content.byteLength,
         content,
-        metadata,
+        metadata: metadata.value,
         storedAt,
       },
       text: text.value,
     },
   };
 }
+
+function validateProvenance(value: unknown): DocumentProvenance | null {
+  if (!isRecord(value) || !hasOnlyKeys(value, ["kind", "sourceId"])) {
+    return null;
+  }
+  const kind: unknown = Reflect.get(value, "kind");
+  const sourceId: unknown = Reflect.get(value, "sourceId");
+  const allowedKind = documentProvenanceKinds.find((allowed) => allowed === kind);
+  if (allowedKind === undefined || typeof sourceId !== "string") {
+    return null;
+  }
+  return { kind: allowedKind, sourceId };
+}
+
+export function validateStoredDocument(
+  input: unknown,
+): VaultResult<ValidatedStoredDocument> {
+  if (
+    !isRecord(input) ||
+    !hasOnlyKeys(input, [
+      "id",
+      "fileName",
+      "mimeType",
+      "sizeBytes",
+      "content",
+      "extractedText",
+      "contentDigest",
+      "metadata",
+      "provenance",
+      "storedAt",
+    ])
+  ) {
+    return failure("INVALID_DOCUMENT", "Stored document is invalid.");
+  }
+
+  const id: unknown = Reflect.get(input, "id");
+  const fileName: unknown = Reflect.get(input, "fileName");
+  const mimeType: unknown = Reflect.get(input, "mimeType");
+  const sizeBytes: unknown = Reflect.get(input, "sizeBytes");
+  const contentSnapshot = snapshotBytes(Reflect.get(input, "content"));
+  const extractedText: unknown = Reflect.get(input, "extractedText");
+  const contentDigest: unknown = Reflect.get(input, "contentDigest");
+  const metadataInput: unknown = Reflect.get(input, "metadata");
+  const provenance = validateProvenance(Reflect.get(input, "provenance"));
+  const storedAt: unknown = Reflect.get(input, "storedAt");
+  if (
+    !validDocumentId(id) ||
+    !validFileName(fileName) ||
+    !isSupportedMimeType(mimeType) ||
+    typeof sizeBytes !== "number" ||
+    !Number.isInteger(sizeBytes) ||
+    contentSnapshot.kind !== "ok" ||
+    sizeBytes !== contentSnapshot.value.byteLength ||
+    typeof contentDigest !== "string" ||
+    !contentDigestPattern.test(contentDigest) ||
+    provenance === null ||
+    !validTimestamp(storedAt)
+  ) {
+    return failure("INVALID_DOCUMENT", "Stored document is invalid.");
+  }
+  const content = contentSnapshot.value;
+
+  const text = validateDocumentText(mimeType, content);
+  if (!text.ok) {
+    return text;
+  }
+  const textLimit = mimeType === "application/pdf"
+    ? vaultLimits.extractedTextCharacters
+    : vaultLimits.contentBytes;
+  if (
+    !validExtractedText(extractedText, textLimit) ||
+    (text.value !== null && extractedText !== text.value)
+  ) {
+    return failure("INVALID_DOCUMENT", "Stored document is invalid.");
+  }
+  const metadata = validateMetadata(metadataInput);
+  if (!metadata.ok) {
+    return metadata;
+  }
+  return {
+    ok: true,
+    value: {
+      document: {
+        id,
+        fileName,
+        mimeType,
+        sizeBytes,
+        content,
+        extractedText,
+        contentDigest,
+        metadata: metadata.value,
+        provenance,
+        storedAt,
+      },
+    },
+  };
+}
+
+function validateListItem(input: unknown): VaultResult<VaultDocumentListItem> {
+  if (
+    !isRecord(input) ||
+    !hasOnlyKeys(input, [
+      "id",
+      "fileName",
+      "mimeType",
+      "sizeBytes",
+      "contentDigest",
+      "metadata",
+      "provenance",
+      "storedAt",
+    ])
+  ) {
+    return failure("INVALID_DOCUMENT", "Stored document list is invalid.");
+  }
+  const id: unknown = Reflect.get(input, "id");
+  const fileName: unknown = Reflect.get(input, "fileName");
+  const mimeType: unknown = Reflect.get(input, "mimeType");
+  const sizeBytes: unknown = Reflect.get(input, "sizeBytes");
+  const contentDigest: unknown = Reflect.get(input, "contentDigest");
+  const metadataInput: unknown = Reflect.get(input, "metadata");
+  const provenance = validateProvenance(Reflect.get(input, "provenance"));
+  const storedAt: unknown = Reflect.get(input, "storedAt");
+  if (
+    !validDocumentId(id) ||
+    !validFileName(fileName) ||
+    !isSupportedMimeType(mimeType) ||
+    typeof sizeBytes !== "number" ||
+    !Number.isInteger(sizeBytes) ||
+    sizeBytes <= 0 ||
+    sizeBytes > vaultLimits.contentBytes ||
+    typeof contentDigest !== "string" ||
+    !contentDigestPattern.test(contentDigest) ||
+    provenance === null ||
+    !validTimestamp(storedAt)
+  ) {
+    return failure("INVALID_DOCUMENT", "Stored document list is invalid.");
+  }
+  const metadata = validateMetadata(metadataInput);
+  if (!metadata.ok) {
+    return failure("INVALID_DOCUMENT", "Stored document list is invalid.");
+  }
+  return {
+    ok: true,
+    value: {
+      id,
+      fileName,
+      mimeType,
+      sizeBytes,
+      contentDigest,
+      metadata: metadata.value,
+      provenance,
+      storedAt,
+    },
+  };
+}
+
+export function validateDocumentList(
+  input: unknown,
+): VaultResult<readonly VaultDocumentListItem[]> {
+  const items = snapshotArray(input, vaultLimits.listedDocuments);
+  if (items === null) {
+    return failure("INVALID_DOCUMENT", "Stored document list is invalid.");
+  }
+  const documents: VaultDocumentListItem[] = [];
+  const ids = new Set<string>();
+  const digests = new Set<string>();
+  for (const item of items) {
+    const validated = validateListItem(item);
+    if (
+      !validated.ok ||
+      ids.has(validated.value.id) ||
+      digests.has(validated.value.contentDigest)
+    ) {
+      return failure("INVALID_DOCUMENT", "Stored document list is invalid.");
+    }
+    ids.add(validated.value.id);
+    digests.add(validated.value.contentDigest);
+    documents.push(validated.value);
+  }
+  return { ok: true, value: documents };
+}
+
+export function validateLookupId(id: string): VaultResult<string> {
+  if (!validDocumentId(id)) {
+    return failure(
+      "INVALID_DOCUMENT",
+      "Document identifier is invalid.",
+      "id",
+    );
+  }
+  return { ok: true, value: id };
+}
+
