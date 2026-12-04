@@ -6,6 +6,7 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
+    "@steve/shared": "workspace:*",
     "pdfjs-dist": "6.5.438"
   },
   "scripts": {
