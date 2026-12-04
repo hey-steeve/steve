@@ -1,0 +1,245 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { InMemoryInboxStorage, ScriptedMailGateway, createInbox } from "@steve/inbox";
+import type { ScriptedMailGatewayStep } from "@steve/inbox";
+import { InMemoryDocumentStorage, createVault } from "@steve/vault";
+import { createJourneyRuntime } from "./runtime.ts";
+
+const sentStep = { type: "sent", providerMessageId: "gateway-message-1", sentAt: "2026-11-27T11:00:00.000Z" } as const;
+const content = new TextEncoder().encode("Synthetic consultation note.");
+const classifier = { classify: async () => ({ type: "unsupported" as const }) };
+
+/** One-page synthetic PDF. Inline: the package fixture sits under a path that the removed-routes guard rejects. */
+function syntheticPdf(text: string): Uint8Array {
+  const commands = `BT /F1 12 Tf 72 720 Td (${text}) Tj ET`;
+  const objects = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [4 0 R] /Count 1 >>",
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 5 0 R >>",
+    `<< /Length ${commands.length} >>\nstream\n${commands}\nendstream`,
+  ];
+  let source = "%PDF-1.4\n";
+  const offsets = objects.map((body, index) => {
+    const offset = source.length;
+    source += `${index + 1} 0 obj\n${body}\nendobj\n`;
+    return offset;
+  });
+  const xref = ["xref", "0 6", "0000000000 65535 f ", ...offsets.map((o) => `${String(o).padStart(10, "0")} 00000 n `)];
+  const trailer = `trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${source.length}\n%%EOF\n`;
+  return new TextEncoder().encode(`${source}${xref.join("\n")}\n${trailer}`);
+}
+
+let dir: string;
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), "send-document-"));
+});
+afterEach(() => {
+  rmSync(dir, { recursive: true, force: true });
+});
+
+async function setup(steps: readonly ScriptedMailGatewayStep[] = [sentStep]) {
+  const vault = createVault({ storage: new InMemoryDocumentStorage() });
+  const stored = await vault.store({
+    fileName: "note.txt",
+    mimeType: "text/plain",
+    content,
+    provenance: { kind: "synthetic-upload", sourceId: "fixture_upload" },
+  });
+  if (!stored.ok) throw new Error("fixture");
+  const gateway = new ScriptedMailGateway([{ requestId: "req-1", steps }]);
+  const inbox = createInbox({ classifier, storage: new InMemoryInboxStorage(), mailGateway: gateway });
+  const get = vi.spyOn(vault, "get");
+  const runtime = createJourneyRuntime({ dataDir: dir, now: () => new Date("2026-11-27T10:00:00.000Z"), vault, inbox });
+  return { vault, gateway, runtime, get, doc: stored.value };
+}
+
+const request = (documentId: string, overrides: Record<string, unknown> = {}) => ({
+  requestId: "req-1",
+  documentId,
+  practitionerEmail: "practitioner@example.test",
+  subject: "Synthetic document",
+  authorization: { authorized: true },
+  ...overrides,
+});
+
+const entries = async (runtime: Awaited<ReturnType<typeof setup>>["runtime"], status?: string) =>
+  (await runtime.actionLog.read({ subject: { kind: "email", id: "req-1" } })).filter(
+    (e) => e.action === "document-sent" && (status === undefined || e.outcome.status === status),
+  );
+
+describe("sendStoredDocument", () => {
+  it("sends the stored document once and logs one success", async () => {
+    const { runtime, gateway, doc } = await setup();
+    const result = await runtime.sendStoredDocument(request(doc.id));
+    expect(result).toEqual({
+      status: "sent",
+      requestId: "req-1",
+      documentId: doc.id,
+      providerMessageId: "gateway-message-1",
+      sentAt: "2026-11-27T11:00:00.000Z",
+      deduplicated: false,
+      logged: true,
+    });
+    const history = gateway.getHistory();
+    expect(history).toHaveLength(1);
+    expect(history[0]?.attachments[0]).toMatchObject({ id: doc.id, fileName: "note.txt", mimeType: "text/plain" });
+    expect(history[0]?.attachments[0]?.bytes).toEqual(content);
+    const logged = await entries(runtime);
+    expect(logged).toHaveLength(1);
+    expect(logged[0]).toMatchObject({
+      actor: { kind: "user" },
+      outcome: { status: "success", detail: "sent" },
+      subject: { kind: "email", id: "req-1" },
+      at: "2026-11-27T10:00:00.000Z",
+    });
+  });
+
+  it("deduplicates a retry without a second send or log", async () => {
+    const { runtime, gateway, doc } = await setup();
+    await runtime.sendStoredDocument(request(doc.id));
+    const retry = await runtime.sendStoredDocument(request(doc.id));
+    expect(retry).toMatchObject({ status: "sent", deduplicated: true, logged: true });
+    expect(gateway.getHistory()).toHaveLength(1);
+    expect(await entries(runtime, "success")).toHaveLength(1);
+  });
+
+  it.each([
+    ["absent", undefined],
+    ["false", { authorized: false }],
+    ["string true", { authorized: "true" }],
+    ["extra key", { authorized: true, extra: 1 }],
+  ])("refuses without authorization (%s)", async (_name, authorization) => {
+    const { runtime, gateway, get, doc } = await setup();
+    const result = await runtime.sendStoredDocument(request(doc.id, { authorization }));
+    expect(result).toEqual({ status: "error", reason: "not-authorized" });
+    expect(gateway.getHistory()).toHaveLength(0);
+    expect(get).not.toHaveBeenCalled();
+    const logged = await entries(runtime);
+    expect(logged).toHaveLength(1);
+    expect(logged[0]).toMatchObject({ actor: { kind: "user" }, outcome: { status: "failure", detail: "not-authorized" } });
+  });
+
+  it("fails on an unknown document", async () => {
+    const { runtime, gateway } = await setup();
+    const result = await runtime.sendStoredDocument(request("missing-doc"));
+    expect(result).toEqual({ status: "error", reason: "document-not-found" });
+    expect(gateway.getHistory()).toHaveLength(0);
+    const logged = await entries(runtime, "failure");
+    expect(logged).toHaveLength(1);
+    expect(logged[0]).toMatchObject({ actor: { kind: "steve" }, outcome: { detail: "document-not-found" } });
+  });
+
+  it("maps a vault throw to vault-unavailable", async () => {
+    const { runtime, gateway, get, doc } = await setup();
+    get.mockRejectedValueOnce(new Error("boom"));
+    expect(await runtime.sendStoredDocument(request(doc.id))).toEqual({ status: "error", reason: "vault-unavailable" });
+    expect(gateway.getHistory()).toHaveLength(0);
+    expect(await entries(runtime, "failure")).toHaveLength(1);
+  });
+
+  it("maps a gateway not-sent to gateway-rejected", async () => {
+    const { runtime, doc } = await setup([{ type: "not-sent" }]);
+    expect(await runtime.sendStoredDocument(request(doc.id))).toEqual({ status: "error", reason: "gateway-rejected" });
+    const logged = await entries(runtime, "failure");
+    expect(logged).toHaveLength(1);
+    expect(logged[0]?.outcome.detail).toBe("gateway-rejected");
+    expect(await entries(runtime, "success")).toHaveLength(0);
+  });
+
+  it("does not resend after a gateway failure", async () => {
+    const { runtime, gateway, doc } = await setup([{ type: "failure" }, sentStep]);
+    expect(await runtime.sendStoredDocument(request(doc.id))).toEqual({ status: "error", reason: "delivery-failure" });
+    expect(await runtime.sendStoredDocument(request(doc.id))).toEqual({ status: "error", reason: "request-in-progress" });
+    expect(gateway.getHistory()).toHaveLength(1);
+  });
+
+  it("serializes concurrent calls with the same requestId", async () => {
+    const { runtime, gateway, doc } = await setup();
+    const [a, b] = await Promise.all([
+      runtime.sendStoredDocument(request(doc.id)),
+      runtime.sendStoredDocument(request(doc.id)),
+    ]);
+    expect([a, b].map((r) => (r.status === "sent" ? r.deduplicated : null)).sort()).toEqual([false, true]);
+    expect(gateway.getHistory()).toHaveLength(1);
+    expect(await entries(runtime, "success")).toHaveLength(1);
+  });
+
+  it("returns sent with logged false when the success log fails, then repairs it once", async () => {
+    const { runtime, gateway, doc } = await setup();
+    const original = runtime.actionLog.append.bind(runtime.actionLog);
+    vi.spyOn(runtime.actionLog, "append").mockImplementation(async (entry) =>
+      entry.outcome.status === "success" ? { ok: false, error: { kind: "full" } } : original(entry),
+    );
+    const first = await runtime.sendStoredDocument(request(doc.id));
+    expect(first).toMatchObject({ status: "sent", deduplicated: false, logged: false });
+    expect(await entries(runtime, "success")).toHaveLength(0);
+    vi.mocked(runtime.actionLog.append).mockImplementation(original);
+    expect(await runtime.sendStoredDocument(request(doc.id))).toMatchObject({ deduplicated: true, logged: true });
+    expect(await entries(runtime, "success")).toHaveLength(1);
+    expect(await runtime.sendStoredDocument(request(doc.id))).toMatchObject({ deduplicated: true, logged: true });
+    expect(await entries(runtime, "success")).toHaveLength(1);
+    expect(gateway.getHistory()).toHaveLength(1);
+  });
+
+  it("keeps the error when the failure log fails", async () => {
+    const { runtime } = await setup();
+    vi.spyOn(runtime.actionLog, "append").mockRejectedValue(new Error("down"));
+    expect(await runtime.sendStoredDocument(request("missing-doc"))).toEqual({ status: "error", reason: "document-not-found" });
+  });
+
+  it("throws on a bad clock, with no send and no log", async () => {
+    const { vault, gateway, doc } = await setup();
+    const inbox = createInbox({ classifier, storage: new InMemoryInboxStorage(), mailGateway: gateway });
+    const runtime = createJourneyRuntime({ dataDir: dir, now: () => new Date("nope"), vault, inbox });
+    await expect(runtime.sendStoredDocument(request(doc.id))).rejects.toThrow("journey: invalid clock");
+    expect(gateway.getHistory()).toHaveLength(0);
+    expect(await runtime.actionLog.read()).toEqual([]);
+  });
+
+  it("reports dependency-unavailable without vault or inbox", async () => {
+    const runtime = createJourneyRuntime({ dataDir: dir, now: () => new Date("2026-11-27T10:00:00.000Z") });
+    expect(await runtime.sendStoredDocument(request("doc"))).toEqual({ status: "error", reason: "dependency-unavailable" });
+    expect(await entries(runtime, "failure")).toHaveLength(1);
+  });
+
+  it("rejects invalid injected dependencies", () => {
+    const now = () => new Date();
+    const make = (extra: object) => createJourneyRuntime(Object.assign({ dataDir: dir, now }, extra));
+    expect(() => make({ vault: {} })).toThrow("journey: invalid options");
+    expect(() => make({ inbox: { sendDocument: 1 } })).toThrow("journey: invalid options");
+  });
+
+  it.each([
+    ["unknown key", (id: string) => request(id, { extra: 1 })],
+    ["blank requestId", (id: string) => request(id, { requestId: " " })],
+    ["non-string documentId", () => request("x", { documentId: 5 })],
+    ["null", () => null],
+    ["string", () => "text"],
+    ["array", () => []],
+  ])("rejects an invalid request (%s)", async (_name, build) => {
+    const { runtime, gateway, get, doc } = await setup();
+    expect(await runtime.sendStoredDocument(build(doc.id))).toEqual({ status: "error", reason: "invalid-request" });
+    expect(gateway.getHistory()).toHaveLength(0);
+    expect(get).not.toHaveBeenCalled();
+  });
+
+  it("sends a stored PDF with its mime type", async () => {
+    const { vault, gateway, runtime } = await setup();
+    const pdf = syntheticPdf("Synthetic report text");
+    const stored = await vault.store({
+      fileName: "report.pdf",
+      mimeType: "application/pdf",
+      content: pdf,
+      provenance: { kind: "synthetic-upload", sourceId: "fixture_upload" },
+    });
+    if (!stored.ok) throw new Error(stored.error.message);
+    const result = await runtime.sendStoredDocument(request(stored.value.id));
+    expect(result).toMatchObject({ status: "sent", deduplicated: false });
+    const attachment = gateway.getHistory()[0]?.attachments[0];
+    expect(attachment).toMatchObject({ fileName: "report.pdf", mimeType: "application/pdf" });
+    expect(attachment?.bytes).toEqual(pdf);
+  });
+});

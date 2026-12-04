@@ -25,6 +25,7 @@ export default async function nextConfig(): Promise<NextConfig> {
       "@steve/reminders",
       "@steve/shared",
       "@steve/triage",
+      "@steve/vault",
       "@steve/voice",
     ],
     outputFileTracingRoot: root,
