@@ -7,10 +7,12 @@ import { createAgenda } from "@steve/agenda";
 import type { Agenda, AppointmentLocation } from "@steve/agenda";
 import { bookAppointment } from "@steve/booking";
 import type { AppointmentRequest, BookingResult, PracticeCaller, PractitionerCandidate } from "@steve/booking";
+import type { Inbox } from "@steve/inbox";
 import { createNotificationService } from "@steve/reminders";
 import type { NotificationService } from "@steve/reminders";
 import { parseObservation } from "@steve/shared";
 import type { ActionActor, ActionLogWriter } from "@steve/shared";
+import type { Vault } from "@steve/vault";
 import { createFileActionLogStorage } from "../server/persistence/action-log-file.ts";
 import { createFileAppointmentStorage } from "../server/persistence/appointment-file.ts";
 import { writeJsonAtomic } from "../server/persistence/atomic-json.ts";
@@ -19,6 +21,9 @@ import { createEmailConfirmation } from "./email-confirmation.ts";
 import type { ReceiveEmailConfirmationResult, ValidateEmailConfirmationResult } from "./email-confirmation.ts";
 import { createFilePendingConfirmationStore } from "./pending-confirmations.ts";
 import { createAgendaNotificationSource, planFollowUp } from "./follow-up.ts";
+import { createFileReceivedDocumentStore } from "./received-document-store.ts";
+import { createReceivedDocuments } from "./received-documents.ts";
+import type { ReceiveInboundMessageResult } from "./received-documents.ts";
 import { registerConfirmedBooking } from "./register-booking.ts";
 import type { RegisterBookingResult } from "./register-booking.ts";
 
@@ -69,7 +74,18 @@ export type JourneyRuntime = {
   acceptProposal(input: AcceptInput): Promise<AcceptResult>;
   receiveEmailConfirmation(event: unknown): Promise<ReceiveEmailConfirmationResult>;
   validateEmailConfirmation(id: string): Promise<ValidateEmailConfirmationResult>;
+  receiveInboundMessage(message: unknown): Promise<ReceiveInboundMessageResult>;
 };
+
+export type JourneyRuntimeOptions = {
+  readonly dataDir: string;
+  readonly now: () => Date;
+  readonly vault?: Pick<Vault, "store" | "get" | "summarize">;
+  readonly inbox?: Pick<Inbox, "ingestMessage">;
+};
+
+const hasFunctions = (value: unknown, keys: readonly string[]): boolean =>
+  typeof value === "object" && value !== null && keys.every((key) => typeof Reflect.get(value, key) === "function");
 
 const CLOCK_MESSAGE = "journey: invalid clock";
 const isInvalidClock = (error: unknown): boolean => error instanceof TypeError && error.message === CLOCK_MESSAGE;
@@ -77,9 +93,16 @@ const isInvalidClock = (error: unknown): boolean => error instanceof TypeError &
 const fail = (step: JourneyStep, reason: string): JourneyError => ({ kind: "error", step, reason });
 
 /** Server only: uses node:crypto, node:path and the file adapters. */
-export function createJourneyRuntime(options: { readonly dataDir: string; readonly now: () => Date }): JourneyRuntime {
-  const { dataDir, now } = options;
-  if (typeof dataDir !== "string" || dataDir.trim() === "" || dataDir.includes("\0") || typeof now !== "function") {
+export function createJourneyRuntime(options: JourneyRuntimeOptions): JourneyRuntime {
+  const { dataDir, now, vault, inbox } = options;
+  if (
+    typeof dataDir !== "string" ||
+    dataDir.trim() === "" ||
+    dataDir.includes("\0") ||
+    typeof now !== "function" ||
+    (vault !== undefined && !hasFunctions(vault, ["store", "get", "summarize"])) ||
+    (inbox !== undefined && !hasFunctions(inbox, ["ingestMessage"]))
+  ) {
     throw new TypeError("journey: invalid options");
   }
   const readClock = (): Date => {
@@ -135,6 +158,15 @@ export function createJourneyRuntime(options: { readonly dataDir: string; readon
     now: checkedNow,
   });
 
+  const receivedDocuments = createReceivedDocuments({
+    inbox,
+    vault,
+    actionLog,
+    store: createFileReceivedDocumentStore({ path: join(dataDir, "received-documents.json") }),
+    runExclusive,
+    now: checkedNow,
+  });
+
   async function log(
     writer: ActionLogWriter,
     actor: ActionActor,
@@ -162,6 +194,7 @@ export function createJourneyRuntime(options: { readonly dataDir: string; readon
     agenda,
     receiveEmailConfirmation: emailConfirmation.receiveEmailConfirmation,
     validateEmailConfirmation: emailConfirmation.validateEmailConfirmation,
+    receiveInboundMessage: receivedDocuments.receiveInboundMessage,
 
     async propose(input) {
       const parsed = parseObservation(input);
