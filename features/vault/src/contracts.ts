@@ -112,6 +112,21 @@ export interface FactualSummaryProvider {
   summarize(request: FactualSummaryRequest): Promise<unknown>;
 }
 
+export type FactualAssertion = {
+  readonly text: string;
+  readonly evidence: readonly string[];
+};
+
+export type FactualSummaryCandidate = {
+  readonly assertions: readonly FactualAssertion[];
+};
+
+export type DocumentSummary = {
+  readonly documentId: string;
+  readonly assertions: readonly FactualAssertion[];
+  readonly generatedAt: string;
+};
+
 export type VaultErrorCode =
   | "INVALID_DOCUMENT"
   | "UNSUPPORTED_CONTENT_TYPE"
@@ -122,6 +137,7 @@ export type VaultErrorCode =
   | "DOCUMENT_NOT_FOUND"
   | "STORAGE_FAILURE"
   | "SUMMARIZATION_FAILURE"
+  | "SUMMARIZER_UNAVAILABLE"
   | "INVALID_SUMMARY"
   | "DEPENDENCY_FAILURE";
 
@@ -147,4 +163,5 @@ export interface Vault {
   get(id: string): Promise<VaultResult<StoredDocument>>;
   list(): Promise<VaultResult<readonly VaultDocumentListItem[]>>;
   delete(id: string): Promise<VaultResult<{ readonly id: string }>>;
+  summarize(id: string): Promise<VaultResult<DocumentSummary>>;
 }

@@ -1,6 +1,10 @@
+import { findDiagnosticPhrase } from "@steve/shared";
 import {
+  factualSummaryRules,
   vaultLimits,
   type DocumentStorageCreateResult,
+  type DocumentSummary,
+  type FactualSummaryProvider,
   type StoredDocument,
   type Vault,
   type VaultDependencies,
@@ -9,13 +13,14 @@ import {
   type VaultResult,
 } from "./contracts.ts";
 import { digestContent } from "./content-digest.ts";
-import { copyDocument, copyListItem } from "./document-copy.ts";
+import { copyDocument, copyListItem, copySummary } from "./document-copy.ts";
 import { extractPdfText } from "./document-text.ts";
 import {
   validateDocumentInput,
   validateDocumentList,
   validateLookupId,
   validateStoredDocument,
+  validateSummaryOutput,
 } from "./validation.ts";
 
 function failure<T>(
@@ -38,9 +43,37 @@ function timestamp(now: () => Date): string | null {
 
 export function createVault(dependencies: VaultDependencies): Vault {
   const storage = dependencies.storage;
+  const summarizer = dependencies.summarizer;
   const generateId =
     dependencies.generateId ?? (() => `doc_${globalThis.crypto.randomUUID()}`);
   const now = dependencies.now ?? (() => new Date());
+  const summaryCache = new Map<
+    string,
+    { readonly contentDigest: string; readonly summary: DocumentSummary }
+  >();
+  const inFlightSummaries = new Map<
+    string,
+    {
+      readonly contentDigest: string;
+      readonly promise: Promise<VaultResult<DocumentSummary>>;
+    }
+  >();
+  const documentVersions = new Map<string, number>();
+
+  function documentVersion(id: string): number {
+    return documentVersions.get(id) ?? 0;
+  }
+
+  function advanceDocumentVersion(id: string): void {
+    documentVersions.set(id, documentVersion(id) + 1);
+    summaryCache.delete(id);
+  }
+
+  function forgetDocumentVersion(id: string): void {
+    documentVersions.delete(id);
+    summaryCache.delete(id);
+  }
+
   async function load(id: string): Promise<VaultResult<{
     readonly document: StoredDocument;
   }>> {
@@ -78,6 +111,76 @@ export function createVault(dependencies: VaultDependencies): Vault {
       ok: true,
       value: { document: validated.value.document },
     };
+  }
+
+  async function generateSummary(
+    provider: FactualSummaryProvider,
+    document: StoredDocument,
+    text: string,
+    version: number,
+  ): Promise<VaultResult<DocumentSummary>> {
+    let output: unknown;
+    try {
+      output = await provider.summarize({
+        document: {
+          id: document.id,
+          fileName: document.fileName,
+          mimeType: document.mimeType,
+          text,
+        },
+        rules: factualSummaryRules,
+      });
+    } catch {
+      return failure("SUMMARIZATION_FAILURE", "Document summarization failed.");
+    }
+    let validated: ReturnType<typeof validateSummaryOutput>;
+    try {
+      validated = validateSummaryOutput(output, text);
+    } catch {
+      return failure(
+        "INVALID_SUMMARY",
+        "Summary provider returned an invalid result.",
+      );
+    }
+    if (!validated.ok) {
+      return validated;
+    }
+    try {
+      if (
+        validated.value.assertions.some(
+          (assertion) => findDiagnosticPhrase(assertion.text) !== undefined,
+        )
+      ) {
+        return failure(
+          "INVALID_SUMMARY",
+          "Summary provider returned an invalid result.",
+        );
+      }
+    } catch {
+      return failure(
+        "INVALID_SUMMARY",
+        "Summary provider returned an invalid result.",
+      );
+    }
+    const generatedAt = timestamp(now);
+    if (generatedAt === null) {
+      return failure("DEPENDENCY_FAILURE", "Document clock failed.");
+    }
+    const summary: DocumentSummary = {
+      documentId: document.id,
+      assertions: validated.value.assertions.map((assertion) => ({
+        text: assertion.text,
+        evidence: [...assertion.evidence],
+      })),
+      generatedAt,
+    };
+    if (documentVersion(document.id) === version) {
+      summaryCache.set(document.id, {
+        contentDigest: document.contentDigest,
+        summary: copySummary(summary),
+      });
+    }
+    return { ok: true, value: copySummary(summary) };
   }
 
   return {
@@ -140,6 +243,7 @@ export function createVault(dependencies: VaultDependencies): Vault {
       if (outcome !== "created") {
         return failure("STORAGE_FAILURE", "Document storage returned invalid data.");
       }
+      advanceDocumentVersion(document.id);
       return { ok: true, value: copyDocument(document) };
     },
 
@@ -195,7 +299,52 @@ export function createVault(dependencies: VaultDependencies): Vault {
       if (outcome !== "deleted") {
         return failure("STORAGE_FAILURE", "Document storage returned invalid data.");
       }
+      forgetDocumentVersion(validId.value);
       return { ok: true, value: { id: validId.value } };
+    },
+
+    async summarize(id: string): Promise<VaultResult<DocumentSummary>> {
+      const result = await load(id);
+      if (!result.ok) {
+        return result;
+      }
+      const provider = summarizer;
+      if (provider === undefined) {
+        return failure("SUMMARIZER_UNAVAILABLE", "No summarizer is configured.");
+      }
+      const cached = summaryCache.get(result.value.document.id);
+      if (cached?.contentDigest === result.value.document.contentDigest) {
+        return { ok: true, value: copySummary(cached.summary) };
+      }
+      const inFlight = inFlightSummaries.get(result.value.document.id);
+      if (inFlight?.contentDigest === result.value.document.contentDigest) {
+        const sharedResult = await inFlight.promise;
+        return sharedResult.ok
+          ? { ok: true, value: copySummary(sharedResult.value) }
+          : sharedResult;
+      }
+      const generation = generateSummary(
+        provider,
+        result.value.document,
+        result.value.document.extractedText,
+        documentVersion(result.value.document.id),
+      );
+      inFlightSummaries.set(result.value.document.id, {
+        contentDigest: result.value.document.contentDigest,
+        promise: generation,
+      });
+      try {
+        const generated = await generation;
+        return generated.ok
+          ? { ok: true, value: copySummary(generated.value) }
+          : generated;
+      } finally {
+        if (
+          inFlightSummaries.get(result.value.document.id)?.promise === generation
+        ) {
+          inFlightSummaries.delete(result.value.document.id);
+        }
+      }
     },
   };
 }
