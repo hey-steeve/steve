@@ -25,6 +25,7 @@ export {
   parseActionLogEntry,
   parseNewActionLogEntry,
 } from "./action-log.ts";
+export { findDiagnosticPhrase } from "./diagnostic-phrase.ts";
 export type {
   ActionActor,
   ActionKind,

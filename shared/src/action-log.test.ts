@@ -254,6 +254,42 @@ describe("parseActionLogEntry", () => {
   });
 });
 
+describe("new action and subject kinds", () => {
+  it.each([
+    "document-stored",
+    "document-summarized",
+    "email-received",
+    "document-sent",
+    "email-confirmation-received",
+    "email-confirmation-validated",
+  ])("accepts action kind %s", (action) => {
+    expect(parseNewActionLogEntry({ ...newEntry, action }).ok).toBe(true);
+  });
+
+  it.each(["document", "email"])("accepts subject kind %s", (kind) => {
+    const result = parseNewActionLogEntry({
+      ...newEntry,
+      subject: { kind, id: "s-1" },
+    });
+    expect(result.ok).toBe(true);
+  });
+
+  it("still rejects unknown kinds", () => {
+    const action = parseNewActionLogEntry({
+      ...newEntry,
+      action: "document-deleted",
+    });
+    expect(paths(action.ok ? { ok: true } : action)).toEqual(["action"]);
+    const subject = parseNewActionLogEntry({
+      ...newEntry,
+      subject: { kind: "vault", id: "s-1" },
+    });
+    expect(paths(subject.ok ? { ok: true } : subject)).toEqual([
+      "subject.kind",
+    ]);
+  });
+});
+
 describe("types", () => {
   it("lists the closed value sets", () => {
     expect(actionActorKinds).toEqual(["steve", "partner", "user"]);
@@ -264,6 +300,12 @@ describe("types", () => {
       "notification-sent",
       "answer",
       "synthesis",
+      "document-stored",
+      "document-summarized",
+      "email-received",
+      "document-sent",
+      "email-confirmation-received",
+      "email-confirmation-validated",
     ]);
     expect(actionOutcomes).toEqual(["success", "failure"]);
     expect(actionSubjectKinds).toEqual([
@@ -275,6 +317,8 @@ describe("types", () => {
       "answer",
       "observation",
       "synthesis",
+      "document",
+      "email",
     ]);
   });
 

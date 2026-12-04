@@ -24,6 +24,12 @@ export const actionKinds = [
   "notification-sent",
   "answer",
   "synthesis",
+  "document-stored",
+  "document-summarized",
+  "email-received",
+  "document-sent",
+  "email-confirmation-received",
+  "email-confirmation-validated",
 ] as const;
 
 export type ActionKind = (typeof actionKinds)[number];
@@ -44,6 +50,8 @@ export const actionSubjectKinds = [
   "answer",
   "observation",
   "synthesis",
+  "document",
+  "email",
 ] as const;
 
 export type ActionSubject = {
