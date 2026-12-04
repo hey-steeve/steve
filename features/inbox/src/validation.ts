@@ -8,6 +8,7 @@ import {
   type MailGatewayResponse,
   type NormalizedInboundMessage,
   type ReportClassification,
+  type ScriptedInboundClassificationStep,
   type SendDocumentRequest,
 } from "./contracts.ts";
 
@@ -417,6 +418,28 @@ function parseReportStep(
     attachmentIds.push(rawId);
   }
   return { type: "report", attachmentIds };
+}
+
+export function parseScriptedClassificationStep(
+  value: unknown,
+): ScriptedInboundClassificationStep | undefined {
+  if (!isRecord(value)) {
+    return undefined;
+  }
+  const type = value["type"];
+  if (type === "appointment-confirmation") {
+    return parseAppointmentClassification(value);
+  }
+  if (type === "report") {
+    return parseReportStep(value);
+  }
+  if (type === "unsupported" && hasOnlyKeys(value, ["type"])) {
+    return { type: "unsupported" };
+  }
+  if (type === "failure" && hasOnlyKeys(value, ["type"])) {
+    return { type: "failure" };
+  }
+  return undefined;
 }
 
 export function parseClassification(
