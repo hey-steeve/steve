@@ -6,6 +6,7 @@ import {
   type InboxProvenance,
   type NormalizedInboundMessage,
   type ReportClassification,
+  type ScriptedInboundClassificationStep,
 } from "./contracts.ts";
 
 const timestampPattern = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,3})?(Z|[+-](?:0\d|1\d|2[0-3]):[0-5]\d)$/;
@@ -295,6 +296,28 @@ function parseReportStep(
     attachmentIds.push(rawId);
   }
   return { type: "report", attachmentIds };
+}
+
+export function parseScriptedClassificationStep(
+  value: unknown,
+): ScriptedInboundClassificationStep | undefined {
+  if (!isRecord(value)) {
+    return undefined;
+  }
+  const type = value["type"];
+  if (type === "appointment-confirmation") {
+    return parseAppointmentClassification(value);
+  }
+  if (type === "report") {
+    return parseReportStep(value);
+  }
+  if (type === "unsupported" && hasOnlyKeys(value, ["type"])) {
+    return { type: "unsupported" };
+  }
+  if (type === "failure" && hasOnlyKeys(value, ["type"])) {
+    return { type: "failure" };
+  }
+  return undefined;
 }
 
 export function parseClassification(

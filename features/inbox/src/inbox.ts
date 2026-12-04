@@ -12,6 +12,7 @@ import {
 } from "./contracts.ts";
 import {
   copyMessage,
+  isTimestampWithTimezone,
   parseClassification,
   parseNormalizedMessage,
   provenanceOf,
@@ -144,7 +145,7 @@ export function createInbox(options: CreateInboxOptions): Inbox {
       let processedAt: string;
       try {
         processedAt = clock.now();
-        if (!Number.isFinite(Date.parse(processedAt))) {
+        if (!isTimestampWithTimezone(processedAt)) {
           return failed("STORAGE_FAILURE");
         }
         const outcome = await options.storage.createInbound({

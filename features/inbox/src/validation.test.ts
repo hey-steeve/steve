@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { inboxLimits } from "./contracts.ts";
-import { parseNormalizedMessage } from "./validation.ts";
+import { parseNormalizedMessage, parseScriptedClassificationStep } from "./validation.ts";
 
 function validMessage(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {
@@ -191,5 +191,42 @@ describe("parseNormalizedMessage", () => {
         inboxLimits.attachmentCount,
       );
     });
+  });
+});
+
+describe("parseScriptedClassificationStep", () => {
+  const confirmation = {
+    type: "appointment-confirmation",
+    reference: "synthetic-ref",
+    startsAt: "2026-12-01T09:00:00+01:00",
+    endsAt: "2026-12-01T09:30:00+01:00",
+  };
+
+  it.each([
+    ["confirmation without practitionerName", confirmation],
+    ["confirmation with practitionerName", { ...confirmation, practitionerName: "Dr Synthetic" }],
+    ["report", { type: "report", attachmentIds: ["attachment-1", "attachment-2"] }],
+    ["report naming ids on no message", { type: "report", attachmentIds: ["not-on-any-message"] }],
+    ["unsupported", { type: "unsupported" }],
+    ["failure", { type: "failure" }],
+  ])("accepts %s", (_label, step) => {
+    expect(parseScriptedClassificationStep(step)).toEqual(step);
+  });
+
+  it.each([
+    ["a non-object", "failure"],
+    ["null", null],
+    ["an array", [{ type: "failure" }]],
+    ["an unknown type", { type: "other" }],
+    ["failure with extra keys", { type: "failure", reason: "x" }],
+    ["unsupported with extra keys", { type: "unsupported", reason: "x" }],
+    ["a report with empty attachmentIds", { type: "report", attachmentIds: [] }],
+    [
+      "a report with duplicate attachmentIds",
+      { type: "report", attachmentIds: ["attachment-1", "attachment-1"] },
+    ],
+    ["a confirmation with equal dates", { ...confirmation, endsAt: confirmation.startsAt }],
+  ])("rejects %s", (_label, step) => {
+    expect(parseScriptedClassificationStep(step)).toBeUndefined();
   });
 });
