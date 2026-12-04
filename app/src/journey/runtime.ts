@@ -69,7 +69,6 @@ export type JourneyRuntime = {
   readonly actionLog: ActionLog;
   readonly notifications: NotificationService;
   readonly agenda: Agenda;
-  readonly runExclusive: <T>(id: string, task: () => Promise<T>) => Promise<T>;
   sendStoredDocument(input: unknown): Promise<SendStoredDocumentResult>;
   propose(observation: unknown): Promise<ProposeResult>;
   acceptProposal(input: AcceptInput): Promise<AcceptResult>;
@@ -182,7 +181,6 @@ export function createJourneyRuntime(options: {
     actionLog,
     notifications,
     agenda,
-    runExclusive,
     sendStoredDocument: sendDocument,
     receiveEmailConfirmation: emailConfirmation.receiveEmailConfirmation,
     validateEmailConfirmation: emailConfirmation.validateEmailConfirmation,

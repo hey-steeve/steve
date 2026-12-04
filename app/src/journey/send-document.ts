@@ -1,4 +1,5 @@
 import type { ActionLog } from "@steve/action-log";
+import { inboxLimits } from "@steve/inbox";
 import type { Inbox, SendDocumentError } from "@steve/inbox";
 import type { ActionActor } from "@steve/shared";
 import type { Vault } from "@steve/vault";
@@ -50,34 +51,37 @@ const inboxReasons: Record<SendDocumentError["code"], SendStoredDocumentErrorRea
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
+const requestIdPattern = /^[A-Za-z0-9][A-Za-z0-9._:@+-]*$/;
+const isRequestId = (value: unknown): value is string =>
+  typeof value === "string" && value.length <= inboxLimits.outboundRequestIdCharacters && requestIdPattern.test(value);
 const isNonBlank = (value: unknown): value is string => typeof value === "string" && value.trim() !== "";
 
 export function createSendDocument(deps: SendDocumentDeps) {
   const { vault, inbox, actionLog, runExclusive, now } = deps;
 
   return async function sendStoredDocument(input: unknown): Promise<SendStoredDocumentResult> {
-    let requestId: unknown;
-    let documentId: unknown;
-    let practitionerEmail: unknown;
-    let subject: unknown;
-    let textBody: unknown;
-    let authorization: unknown;
-    let shapeOk = isRecord(input) && Object.keys(input).every((key) => inputKeys.includes(key));
-    if (isRecord(input)) {
-      ({ requestId, documentId, practitionerEmail, subject, textBody, authorization } = input);
-      shapeOk = shapeOk && isNonBlank(requestId) && isNonBlank(documentId);
-    }
+    const record = isRecord(input) ? input : undefined;
+    const own = (key: string): unknown => (record !== undefined && Object.hasOwn(record, key) ? record[key] : undefined);
+    const requestId = own("requestId");
+    const documentId = own("documentId");
+    const practitionerEmail = own("practitionerEmail");
+    const subject = own("subject");
+    const textBody = own("textBody");
+    const authorization = own("authorization");
+    const shapeOk =
+      record !== undefined &&
+      Object.keys(record).every((key) => inputKeys.includes(key)) &&
+      isRequestId(requestId) &&
+      isNonBlank(documentId);
 
     let at: string;
     try {
-      const clock = now();
-      if (!(clock instanceof Date) || !Number.isFinite(clock.getTime())) throw new Error("clock");
-      at = clock.toISOString();
+      at = now().toISOString();
     } catch {
       throw new TypeError("journey: invalid clock");
     }
 
-    const logId = isNonBlank(requestId) ? requestId : "invalid-request";
+    const logId = isRequestId(requestId) ? requestId : "invalid-request";
     const append = async (actor: ActionActor, status: "success" | "failure", detail: string): Promise<boolean> => {
       try {
         const result = await actionLog.append({
@@ -100,10 +104,14 @@ export function createSendDocument(deps: SendDocumentDeps) {
       return { status: "error", reason };
     };
 
-    if (!shapeOk || !isNonBlank(requestId) || !isNonBlank(documentId)) return fail("invalid-request");
+    if (!shapeOk || !isRequestId(requestId) || !isNonBlank(documentId)) return fail("invalid-request");
 
     return runExclusive(`send-document:${requestId}`, async () => {
-      const authorized = isRecord(authorization) && Object.keys(authorization).length === 1 && authorization["authorized"] === true;
+      const authorized =
+        isRecord(authorization) &&
+        Object.keys(authorization).length === 1 &&
+        Object.hasOwn(authorization, "authorized") &&
+        authorization["authorized"] === true;
       if (!authorized) return fail("not-authorized", { kind: "user" });
       if (vault === undefined || inbox === undefined) return fail("dependency-unavailable");
 
@@ -113,7 +121,10 @@ export function createSendDocument(deps: SendDocumentDeps) {
       } catch {
         return fail("vault-unavailable");
       }
-      if (!got.ok) return fail(got.error.code === "DOCUMENT_NOT_FOUND" ? "document-not-found" : "vault-unavailable");
+      if (!got.ok) {
+        if (got.error.code === "DOCUMENT_NOT_FOUND") return fail("document-not-found");
+        return fail(got.error.code === "INVALID_DOCUMENT" ? "invalid-request" : "vault-unavailable");
+      }
       const document = got.value;
 
       const request = {

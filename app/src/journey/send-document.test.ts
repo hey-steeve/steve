@@ -2,8 +2,8 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { InMemoryInboxStorage, ScriptedMailGateway, createInbox } from "@steve/inbox";
-import type { ScriptedMailGatewayStep } from "@steve/inbox";
+import { InMemoryInboxStorage, ScriptedMailGateway, createInbox, inboxLimits } from "@steve/inbox";
+import type { MailGateway, ScriptedMailGatewayStep } from "@steve/inbox";
 import { InMemoryDocumentStorage, createVault } from "@steve/vault";
 import { createJourneyRuntime } from "./runtime.ts";
 
@@ -157,14 +157,37 @@ describe("sendStoredDocument", () => {
   });
 
   it("serializes concurrent calls with the same requestId", async () => {
-    const { runtime, gateway, doc } = await setup();
-    const [a, b] = await Promise.all([
-      runtime.sendStoredDocument(request(doc.id)),
-      runtime.sendStoredDocument(request(doc.id)),
-    ]);
-    expect([a, b].map((r) => (r.status === "sent" ? r.deduplicated : null)).sort()).toEqual([false, true]);
-    expect(gateway.getHistory()).toHaveLength(1);
+    const vault = createVault({ storage: new InMemoryDocumentStorage() });
+    const stored = await vault.store({
+      fileName: "note.txt",
+      mimeType: "text/plain",
+      content,
+      provenance: { kind: "synthetic-upload", sourceId: "fixture_upload" },
+    });
+    if (!stored.ok) throw new Error("fixture");
+    const scripted = new ScriptedMailGateway([{ requestId: "req-1", steps: [sentStep] }]);
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const gateway: MailGateway = {
+      send: async (mail) => {
+        await held;
+        return scripted.send(mail);
+      },
+    };
+    const inbox = createInbox({ classifier, storage: new InMemoryInboxStorage(), mailGateway: gateway });
+    const runtime = createJourneyRuntime({ dataDir: dir, now: () => new Date("2026-11-27T10:00:00.000Z"), vault, inbox });
+    const first = runtime.sendStoredDocument(request(stored.value.id));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const second = runtime.sendStoredDocument(request(stored.value.id));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    release();
+    expect(await first).toMatchObject({ status: "sent", deduplicated: false });
+    expect(await second).toMatchObject({ status: "sent", deduplicated: true });
+    expect(await entries(runtime, "failure")).toHaveLength(0);
     expect(await entries(runtime, "success")).toHaveLength(1);
+    expect(scripted.getHistory()).toHaveLength(1);
   });
 
   it("returns sent with logged false when the success log fails, then repairs it once", async () => {
@@ -224,6 +247,42 @@ describe("sendStoredDocument", () => {
     expect(await runtime.sendStoredDocument(build(doc.id))).toEqual({ status: "error", reason: "invalid-request" });
     expect(gateway.getHistory()).toHaveLength(0);
     expect(get).not.toHaveBeenCalled();
+  });
+
+  it("maps an invalid document id to invalid-request", async () => {
+    const { runtime, gateway } = await setup();
+    expect(await runtime.sendStoredDocument(request("bad id"))).toEqual({ status: "error", reason: "invalid-request" });
+    expect(gateway.getHistory()).toHaveLength(0);
+    const logged = await entries(runtime, "failure");
+    expect(logged).toHaveLength(1);
+    expect(logged[0]?.outcome.detail).toBe("invalid-request");
+  });
+
+  it.each([
+    ["too long", "r".repeat(inboxLimits.outboundRequestIdCharacters + 1)],
+    ["bad characters", "bad id"],
+  ])("never logs an invalid requestId (%s)", async (_name, requestId) => {
+    const { runtime, gateway, doc } = await setup();
+    expect(await runtime.sendStoredDocument(request(doc.id, { requestId }))).toEqual({
+      status: "error",
+      reason: "invalid-request",
+    });
+    expect(gateway.getHistory()).toHaveLength(0);
+    const logged = await runtime.actionLog.read({ subject: { kind: "email", id: "invalid-request" } });
+    expect(logged).toHaveLength(1);
+    expect(logged[0]?.outcome.detail).toBe("invalid-request");
+    expect(JSON.stringify(await runtime.actionLog.read())).not.toContain(requestId);
+  });
+
+  it.each([
+    ["inherited authorized", Object.assign(Object.create({ authorized: true }), { note: "x" })],
+    ["inherited authorization", undefined],
+  ])("ignores inherited properties (%s)", async (name, authorization) => {
+    const { runtime, gateway, doc } = await setup();
+    const { authorization: _drop, ...rest } = request(doc.id);
+    const input = name === "inherited authorization" ? Object.assign(Object.create({ authorization: { authorized: true } }), rest) : request(doc.id, { authorization });
+    expect(await runtime.sendStoredDocument(input)).toEqual({ status: "error", reason: "not-authorized" });
+    expect(gateway.getHistory()).toHaveLength(0);
   });
 
   it("sends a stored PDF with its mime type", async () => {
