@@ -1,4 +1,4 @@
-> The `vault` feature code is not in the repo. Only this README remains. The text below is historical. See `tooling/removed-features.test.ts`.
+> The `vault` back-end package is rebuilt in lot 2. The front stays without the `/vault` page. See `app/src/removed-routes.test.ts` for the front guard.
 
 # vault
 

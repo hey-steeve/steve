@@ -1,4 +1,4 @@
-> The `inbox` feature code is not in the repo. Only this README remains. The text below is historical. See `tooling/removed-features.test.ts`.
+> The `inbox` back-end package is rebuilt in lot 2. The front stays without the `/inbox` page. See `app/src/removed-routes.test.ts` for the front guard.
 
 # inbox
 

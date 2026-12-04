@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join, relative } from "node:path";
+import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 import { featureNavItems } from "./app/feature-shell";
@@ -8,13 +8,21 @@ import { premiumFeatures } from "./community/plan";
 import { baseSearchEntries, searchApp } from "./search/search";
 
 const removedPages = ["va" + "ult", "in" + "box"];
-const removedRoutePatterns = removedPages.map((page) => new RegExp(`/${page}\\b`));
+const removedRoutePatterns = removedPages.map((page) => new RegExp(`(?<!@steve)/${page}\\b`));
 const removedPackages = removedPages.map((page) => `@steve/${page}`);
 const srcDir = fileURLToPath(new URL(".", import.meta.url));
 const testFile = fileURLToPath(import.meta.url);
 
 export function findRemovedRoutes(source: string): string[] {
   return removedRoutePatterns.flatMap((pattern) => source.match(pattern)?.[0] ?? []);
+}
+
+const packageGuardedDirectory = "app/";
+
+export function findRemovedViolations(relativePath: string, source: string): string[] {
+  const guardsPackages = relativePath.split(sep).join("/").startsWith(packageGuardedDirectory);
+  const packages = guardsPackages ? removedPackages.filter((value) => source.includes(value)) : [];
+  return [...packages, ...findRemovedRoutes(source)];
 }
 
 function sourceFiles(directory: string): string[] {
@@ -47,12 +55,34 @@ it.each([
   expect(findRemovedRoutes(source)).toEqual(expected);
 });
 
-it("has no removed route literals or feature imports in app source", () => {
+it.each([
+  ["app/page.tsx", 'import "@steve/vault";', ["@steve/vault"]],
+  ["app/api/chat/route.ts", 'import "@steve/inbox";', ["@steve/inbox"]],
+])("flags a removed package import in %s", (path, source, expected) => {
+  expect(findRemovedViolations(path, source)).toEqual(expected);
+});
+
+it.each([
+  ["journey/zz.ts", 'export * from "@steve/vault";'],
+  ["server/zz.ts", 'import "@steve/inbox";'],
+])("allows a back-end package import in %s", (path, source) => {
+  expect(findRemovedViolations(path, source)).toEqual([]);
+});
+
+it.each([
+  ["app/page.tsx", '"/vault"', ["/vault"]],
+  ["journey/zz.ts", '"/vault"', ["/vault"]],
+  ["server/zz.ts", '"/inbox"', ["/inbox"]],
+  ["journey/zz.ts", 'import "@steve/vault"; "/inbox"', ["/inbox"]],
+])("flags a removed route literal in %s", (path, source, expected) => {
+  expect(findRemovedViolations(path, source)).toEqual(expected);
+});
+
+it("has no removed route literals or front package imports in app source", () => {
   const matches = sourceFiles(srcDir).flatMap((path) => {
-    const source = readFileSync(path, "utf8");
-    const packages = removedPackages.filter((value) => source.includes(value));
-    return [...packages, ...findRemovedRoutes(source)].map(
-      (value) => `${relative(srcDir, path)}: ${value}`,
+    const relativePath = relative(srcDir, path);
+    return findRemovedViolations(relativePath, readFileSync(path, "utf8")).map(
+      (value) => `${relativePath}: ${value}`,
     );
   });
   expect(matches).toEqual([]);
