@@ -36,6 +36,7 @@ export type VaultDocumentInput = {
   readonly mimeType: SupportedDocumentMimeType;
   readonly content: Uint8Array;
   readonly metadata?: VaultDocumentMetadataInput;
+  readonly provenance: DocumentProvenance;
 };
 
 export type VaultDocumentMetadata = {
@@ -78,7 +79,8 @@ export type VaultDocumentListItem = Omit<
 export type DocumentStorageCreateResult =
   | "created"
   | "duplicate"
-  | "duplicate-content";
+  | "duplicate-content"
+  | "capacity-exceeded";
 
 export type DocumentStorageDeleteResult = "deleted" | "not-found";
 
@@ -139,3 +141,10 @@ export type VaultDependencies = {
   readonly generateId?: () => string;
   readonly now?: () => Date;
 };
+
+export interface Vault {
+  store(input: VaultDocumentInput): Promise<VaultResult<StoredDocument>>;
+  get(id: string): Promise<VaultResult<StoredDocument>>;
+  list(): Promise<VaultResult<readonly VaultDocumentListItem[]>>;
+  delete(id: string): Promise<VaultResult<{ readonly id: string }>>;
+}

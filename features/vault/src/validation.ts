@@ -20,7 +20,7 @@ export const contentDigestPattern = /^[a-f0-9]{64}$/;
 
 type UnhashedDocument = Omit<
   StoredDocument,
-  "contentDigest" | "extractedText" | "provenance"
+  "contentDigest" | "extractedText"
 >;
 
 type ValidatedDocumentInput = {
@@ -335,7 +335,14 @@ export function validateDocumentInput(
 ): VaultResult<ValidatedDocumentInput> {
   if (
     !isRecord(input) ||
-    !hasOnlyKeys(input, ["id", "fileName", "mimeType", "content", "metadata"])
+    !hasOnlyKeys(input, [
+      "id",
+      "fileName",
+      "mimeType",
+      "content",
+      "metadata",
+      "provenance",
+    ])
   ) {
     return failure("INVALID_DOCUMENT", "Document input is invalid.");
   }
@@ -345,6 +352,7 @@ export function validateDocumentInput(
   const mimeType: unknown = Reflect.get(input, "mimeType");
   const contentSnapshot = snapshotBytes(Reflect.get(input, "content"));
   const metadataInput: unknown = Reflect.get(input, "metadata");
+  const provenanceInput: unknown = Reflect.get(input, "provenance");
   let id = inputId;
   if (id === undefined) {
     try {
@@ -408,6 +416,14 @@ export function validateDocumentInput(
   if (!metadata.ok) {
     return metadata;
   }
+  const provenance = validateProvenance(provenanceInput);
+  if (provenance === null) {
+    return failure(
+      "INVALID_DOCUMENT",
+      "Document provenance is invalid.",
+      "provenance",
+    );
+  }
 
   return {
     ok: true,
@@ -419,6 +435,7 @@ export function validateDocumentInput(
         sizeBytes: content.byteLength,
         content,
         metadata: metadata.value,
+        provenance,
         storedAt,
       },
       text: text.value,
@@ -433,7 +450,10 @@ function validateProvenance(value: unknown): DocumentProvenance | null {
   const kind: unknown = Reflect.get(value, "kind");
   const sourceId: unknown = Reflect.get(value, "sourceId");
   const allowedKind = documentProvenanceKinds.find((allowed) => allowed === kind);
-  if (allowedKind === undefined || typeof sourceId !== "string") {
+  if (
+    allowedKind === undefined ||
+    !validBoundedText(sourceId, vaultLimits.metadataSourceCharacters)
+  ) {
     return null;
   }
   return { kind: allowedKind, sourceId };
