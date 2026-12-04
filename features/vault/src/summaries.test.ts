@@ -611,6 +611,50 @@ describe("summary cache", () => {
     expect(summarizer.summarize).toHaveBeenCalledTimes(2);
   });
 
+  test("does not join an old in-flight summary after delete and re-store", async () => {
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const oldText = "The old pending summary.";
+    const newText = "The new document summary.";
+    const reply = (summary: string) => ({
+      assertions: [{ text: summary, evidence: ["Synthetic document alpha"] }],
+    });
+    const summarizer: FactualSummaryProvider = {
+      summarize: vi.fn()
+        .mockImplementationOnce(async () => {
+          await gate;
+          return reply(oldText);
+        })
+        .mockImplementation(async () => reply(newText)),
+    };
+    const vault = service(new InMemoryDocumentStorage(), summarizer);
+    await vault.store(libraryInput("doc_alpha"));
+    const pending = vault.summarize("doc_alpha");
+    await vi.waitFor(() => {
+      expect(summarizer.summarize).toHaveBeenCalledTimes(1);
+    });
+
+    await vault.delete("doc_alpha");
+    await vault.store(libraryInput("doc_alpha"));
+    const fresh = await vault.summarize("doc_alpha");
+    release();
+    await pending;
+
+    expect(summarizer.summarize).toHaveBeenCalledTimes(2);
+    expect(fresh).toMatchObject({
+      ok: true,
+      value: { assertions: [{ text: newText }] },
+    });
+    const again = await vault.summarize("doc_alpha");
+    expect(again).toMatchObject({
+      ok: true,
+      value: { assertions: [{ text: newText }] },
+    });
+    expect(summarizer.summarize).toHaveBeenCalledTimes(2);
+  });
+
   test("does not cache invalid summary output", async () => {
     const summarizer: FactualSummaryProvider = {
       summarize: vi.fn(async () => ({ assertions: [] })),

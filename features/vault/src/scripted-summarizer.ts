@@ -10,9 +10,19 @@ export type ScriptedSummaryScenario = {
 };
 
 const maximumScenarios = 100;
+const maximumOutputDepth = 32;
+const invalidConfiguration = "Invalid scripted summarizer configuration";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return false;
+  }
+  const prototype: unknown = Object.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null;
+}
+
+function isObjectLike(value: unknown): value is object {
+  return typeof value === "object" && value !== null;
 }
 
 function isFailureStep(value: unknown): boolean {
@@ -23,16 +33,30 @@ function isFailureStep(value: unknown): boolean {
   );
 }
 
-function copyOutput(value: unknown): unknown {
-  if (Array.isArray(value)) {
-    return value.map((item) => copyOutput(item));
+function copyOutput(
+  value: unknown,
+  depth = 0,
+  ancestors: ReadonlySet<object> = new Set(),
+): unknown {
+  if (!isObjectLike(value)) {
+    return value;
   }
-  if (isRecord(value)) {
-    return Object.fromEntries(
-      Object.entries(value).map(([key, item]) => [key, copyOutput(item)]),
-    );
+  const isArray = Array.isArray(value);
+  if (!isArray && !isRecord(value)) {
+    throw new TypeError(invalidConfiguration);
   }
-  return value;
+  if (depth >= maximumOutputDepth || ancestors.has(value)) {
+    throw new TypeError(invalidConfiguration);
+  }
+  const path = new Set(ancestors).add(value);
+  if (isArray) {
+    return value.map((item) => copyOutput(item, depth + 1, path));
+  }
+  return Object.fromEntries(
+    Object.entries(value).map(
+      ([key, item]) => [key, copyOutput(item, depth + 1, path)],
+    ),
+  );
 }
 
 export class ScriptedSummarizer implements FactualSummaryProvider {
@@ -41,11 +65,11 @@ export class ScriptedSummarizer implements FactualSummaryProvider {
   constructor(scenarios: readonly ScriptedSummaryScenario[]) {
     const items: unknown = scenarios;
     if (!Array.isArray(items) || items.length > maximumScenarios) {
-      throw new TypeError("Invalid scripted summarizer configuration");
+      throw new TypeError(invalidConfiguration);
     }
     for (const scenario of items) {
       if (!isRecord(scenario)) {
-        throw new TypeError("Invalid scripted summarizer configuration");
+        throw new TypeError(invalidConfiguration);
       }
       const keys = Object.keys(scenario);
       const documentId: unknown = Reflect.get(scenario, "documentId");
@@ -57,7 +81,7 @@ export class ScriptedSummarizer implements FactualSummaryProvider {
         !validateLookupId(documentId).ok ||
         this.#outputs.has(documentId)
       ) {
-        throw new TypeError("Invalid scripted summarizer configuration");
+        throw new TypeError(invalidConfiguration);
       }
       this.#outputs.set(documentId, copyOutput(Reflect.get(scenario, "output")));
     }

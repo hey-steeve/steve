@@ -10,6 +10,7 @@ import { digestContent } from "./content-digest.ts";
 import {
   syntheticCompressedOperatorPdf,
   syntheticEncryptedPdf,
+  syntheticOwnerPasswordPdf,
   syntheticPdf,
 } from "./test-pdf-fixture.ts";
 
@@ -234,6 +235,37 @@ describe("PDF document ingestion", () => {
       fileName: "encrypted.pdf",
       mimeType: "application/pdf",
       content: syntheticEncryptedPdf("Synthetic encrypted text."),
+    });
+
+    expect(result).toMatchObject({
+      ok: false,
+      error: { code: "INVALID_DOCUMENT", field: "content" },
+    });
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  test("accepts an unencrypted PDF whose XMP metadata stream is malformed", async () => {
+    const result = await service(new InMemoryDocumentStorage()).store({
+      provenance,
+      fileName: "bad-xmp.pdf",
+      mimeType: "application/pdf",
+      content: syntheticPdf(["Synthetic metadata text."], {
+        malformedMetadata: true,
+      }),
+    });
+
+    expect(result).toMatchObject({ ok: true });
+  });
+
+  test("rejects an owner-password PDF that opens without a password", async () => {
+    const storage = new InMemoryDocumentStorage();
+    const create = vi.spyOn(storage, "create");
+
+    const result = await service(storage).store({
+      provenance,
+      fileName: "owner-only.pdf",
+      mimeType: "application/pdf",
+      content: syntheticOwnerPasswordPdf("Synthetic owner-only text."),
     });
 
     expect(result).toMatchObject({
