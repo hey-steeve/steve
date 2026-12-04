@@ -127,14 +127,35 @@ describe("validateDocumentInput", () => {
     },
   );
 
-  it.each([
-    encoder.encode("%PDF-1.7\nSynthetic body."),
-    encoder.encode("Not a PDF body."),
-  ])("rejects PDF input until PDF extraction exists", (content) => {
+  it("accepts a PDF with a header and leaves text extraction to the vault", () => {
+    const content = encoder.encode("%PDF-1.7\nSynthetic body.");
+    const result = validate(textInput({ mimeType: "application/pdf", content }));
+    expect(result.ok).toBe(true);
+    if (!result.ok) {
+      return;
+    }
+    expect(result.value.text).toBeNull();
+    expect(result.value.document.mimeType).toBe("application/pdf");
+  });
+
+  it("rejects a PDF MIME type without a PDF header", () => {
+    const result = validate(textInput({
+      mimeType: "application/pdf",
+      content: encoder.encode("Not a PDF body."),
+    }));
+    expectFailure(result, "INVALID_DOCUMENT", "content");
+    expect(!result.ok && result.error.message).toBe(
+      "Document content is not a valid PDF.",
+    );
+  });
+
+  it("rejects a PDF above the size limit before the header check", () => {
+    const content = new Uint8Array(vaultLimits.contentBytes + 1);
+    content.set(encoder.encode("%PDF-1.7\n"));
     expectFailure(
       validate(textInput({ mimeType: "application/pdf", content })),
-      "UNSUPPORTED_CONTENT_TYPE",
-      "mimeType",
+      "CONTENT_TOO_LARGE",
+      "content",
     );
   });
 
