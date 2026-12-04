@@ -132,6 +132,9 @@ describe("reference journey", () => {
     expect(result.seqs).toEqual([1, 2, 3, 4, 5, 6, 7]);
     expect(result.entries[1]?.outcome.detail).toBe("accepted");
     expect(result.entries[1]?.action).toBe("proposal");
+    expect(result.entries[4]?.subject.id).toBe(REMINDER_ID);
+    expect(result.entries[5]?.subject.id).toBe(DONE_ID);
+    expect(result.entries[6]?.outcome.detail).toBe("answer=done");
     const ats = result.entries.map((e) => e.at);
     expect(ats).toEqual(stamps);
     expect(ats).toEqual([...ats].sort());
@@ -174,8 +177,11 @@ describe("reference journey", () => {
     expect(caller.getHistory().map((h) => h.practitioner.practitionerId)).toEqual(["p1", "p2"]);
     expect(calendarIds()).toEqual([]);
     expect(await notificationStates(runtime)).toEqual([]);
+    at("2026-12-01T09:31:00.000Z");
     const dispatched = await runtime.notifications.dispatchDue();
     expect(dispatched.ok && dispatched.value.outcomes).toEqual([]);
+    expect(calendarIds()).toEqual([]);
+    expect(await notificationStates(runtime)).toEqual([]);
     const entries = await log(runtime);
     expect(entries.shape).toEqual(["proposal:steve", "proposal:user", "call:partner", "call:partner"]);
     expect(entries.seqs).toEqual([1, 2, 3, 4]);

@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createActionLog } from "@steve/action-log";
 import type { ActionLog } from "@steve/action-log";
@@ -12,6 +13,7 @@ import { parseObservation } from "@steve/shared";
 import type { ActionActor, ActionLogWriter } from "@steve/shared";
 import { createFileActionLogStorage } from "../server/persistence/action-log-file.ts";
 import { createFileAppointmentStorage } from "../server/persistence/appointment-file.ts";
+import { writeJsonAtomic } from "../server/persistence/atomic-json.ts";
 import { createFileNotificationStorage } from "../server/persistence/notification-file.ts";
 import { createAgendaNotificationSource, planFollowUp } from "./follow-up.ts";
 import { registerConfirmedBooking } from "./register-booking.ts";
@@ -101,6 +103,7 @@ export function createJourneyRuntime(options: { readonly dataDir: string; readon
     now: checkedNow,
   });
 
+  const confirmedPath = join(dataDir, "confirmed-bookings.json");
   const chains = new Map<string, Promise<void>>();
 
   /** Per-id exclusive queue. One runtime instance only. */
@@ -164,6 +167,43 @@ export function createJourneyRuntime(options: { readonly dataDir: string; readon
     },
   };
 
+  /** proposalId to appointment id. Missing file is empty. Corrupt or unreadable file throws (fail closed). */
+  function readConfirmed(): Record<string, string> {
+    let raw: string;
+    try {
+      raw = readFileSync(confirmedPath, "utf8");
+    } catch (error) {
+      if (typeof error === "object" && error !== null && "code" in error && error.code === "ENOENT") return {};
+      throw error;
+    }
+    const parsed: unknown = JSON.parse(raw);
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) throw new TypeError("journey: corrupt confirmed bookings");
+    const map: Record<string, string> = {};
+    for (const [key, value] of Object.entries(parsed)) {
+      if (typeof value !== "string") throw new TypeError("journey: corrupt confirmed bookings");
+      map[key] = value;
+    }
+    return map;
+  }
+
+  function recordConfirmed(proposalId: string, appointmentId: string): void {
+    writeJsonAtomic(confirmedPath, { ...readConfirmed(), [proposalId]: appointmentId });
+  }
+
+  /**
+   * Confirmed means: this proposal has a recorded booking, or a calendar entry or a successful booking log entry
+   * exists for this request. A clean calendar miss is retryable. Any other calendar error fails closed (throws).
+   */
+  async function hasConfirmedBooking(proposalId: string, requestId: string): Promise<boolean> {
+    if (Object.hasOwn(readConfirmed(), proposalId)) return true;
+    const id = `booking-${requestId}`;
+    const found = agenda.get(id);
+    if (found.status === "success") return true;
+    if (found.error.kind !== "not-found") throw new Error("journey: calendar unreadable");
+    const entries = await actionLog.read({ subject: { kind: "booking", id } });
+    return entries.some((e) => e.action === "booking" && e.outcome.status === "success");
+  }
+
   async function acceptLocked(input: AcceptInput): Promise<AcceptResult> {
     const proposalId = input.proposalId;
     const request = input.request;
@@ -179,8 +219,18 @@ export function createJourneyRuntime(options: { readonly dataDir: string; readon
       return fail("acceptance", "action log failed");
     }
     if (!history.some((e) => e.actor.kind === "steve")) return fail("acceptance", "unknown proposal");
-    if (history.some((e) => e.actor.kind === "user")) return fail("acceptance", "already accepted");
-    if (!(await log(actionLog, { kind: "user" }, proposalId, "accepted"))) {
+    const accepted = history.some((e) => e.actor.kind === "user");
+    if (accepted) {
+      let confirmed: boolean;
+      try {
+        confirmed = await hasConfirmedBooking(proposalId, request.requestId);
+      } catch (error) {
+        if (isInvalidClock(error)) throw error;
+        return fail("acceptance", "confirmation check failed");
+      }
+      if (confirmed) return fail("acceptance", "already accepted");
+    }
+    if (!accepted && !(await log(actionLog, { kind: "user" }, proposalId, "accepted"))) {
       return fail("acceptance", "action log failed");
     }
 
@@ -200,6 +250,13 @@ export function createJourneyRuntime(options: { readonly dataDir: string; readon
       return fail("calendar", "calendar failed");
     }
     if (registered.status === "error") return fail("calendar", registered.error.kind);
+    if (registered.status === "registered") {
+      try {
+        recordConfirmed(proposalId, registered.appointment.id);
+      } catch {
+        return fail("calendar", "confirmation not saved");
+      }
+    }
     if (registered.status === "skipped") {
       return { kind: "accepted", proposalId, booking, calendar: "skipped", notifications: [] };
     }

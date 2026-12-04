@@ -1,7 +1,8 @@
-import { appendFileSync, mkdtempSync, rmSync } from "node:fs";
+import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { createAgenda } from "@steve/agenda";
 import type { AppointmentLocation } from "@steve/agenda";
 import { ScriptedPracticeCaller } from "@steve/booking";
 import type { ScriptedPracticeStep } from "@steve/booking";
@@ -55,6 +56,11 @@ afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 const calendarIds = () => createFileAppointmentStorage({ path: join(dir, "appointments.json") }).list().map((a) => a.id);
 
+async function notificationIds() {
+  const listed = await build().notifications.list();
+  return listed.ok ? listed.value.map((n) => n.id) : [];
+}
+
 async function actions(runtime: ReturnType<typeof build>) {
   const entries = await runtime.actionLog.read();
   return entries.map((e) => `${e.action}:${e.actor.kind}`);
@@ -85,9 +91,17 @@ describe("propose", () => {
     expect(await runtime.actionLog.read()).toEqual([]);
   });
 
-  it("flag H gives a proposal even when the value is in range", async () => {
-    const result = await build().propose(observation("H", 3));
-    expect(result.kind).toBe("proposal");
+  // The flag is copied from the observation. It is never computed from value and range.
+  it("copies the flag and never computes it from value and range", async () => {
+    expect((await build().propose(observation("H", 3))).kind).toBe("proposal");
+    rmSync(dir, { recursive: true, force: true });
+    dir = mkdtempSync(join(tmpdir(), "journey-"));
+    expect((await build().propose(observation("L", 3))).kind).toBe("proposal");
+    rmSync(dir, { recursive: true, force: true });
+    dir = mkdtempSync(join(tmpdir(), "journey-"));
+    const runtime = build();
+    expect(await runtime.propose(observation("N", 9))).toEqual({ kind: "none" });
+    expect(await runtime.actionLog.read()).toEqual([]);
   });
 
   it("rejects an invalid observation and logs nothing", async () => {
@@ -155,8 +169,13 @@ describe("acceptProposal", () => {
     expect(listed.ok && listed.value).toEqual([]);
     expect(calendarIds()).toEqual([]);
     expect(await actions(runtime)).toEqual(["proposal:steve", "proposal:user", "call:partner", "call:partner"]);
-    const second = await build().acceptProposal(accept([[confirm]]).input);
-    expect(second).toMatchObject({ kind: "error", step: "acceptance" });
+    const retry = accept([[confirm]]);
+    const second = await build().acceptProposal(retry.input);
+    expect(second.kind === "accepted" && second.calendar).toBe("registered");
+    expect(retry.caller.getHistory()).toHaveLength(1);
+    expect(calendarIds()).toEqual(["booking-req-1"]);
+    expect(await notificationIds()).toEqual(["booking-req-1:reminder-before", "booking-req-1:done-question"]);
+    expect((await actions(runtime)).filter((a) => a === "proposal:user")).toHaveLength(1);
   });
 
   it("refuses an unknown proposal and logs nothing", async () => {
@@ -170,8 +189,93 @@ describe("acceptProposal", () => {
     const runtime = build();
     await runtime.propose(observation("H"));
     await runtime.acceptProposal(accept([[confirm]]).input);
-    const again = await runtime.acceptProposal(accept([[confirm]]).input);
+    const retry = accept([[confirm]]);
+    const again = await runtime.acceptProposal(retry.input);
     expect(again).toEqual({ kind: "error", step: "acceptance", reason: "already accepted" });
+    expect(retry.caller.getHistory()).toHaveLength(0);
+    expect(calendarIds()).toEqual(["booking-req-1"]);
+    expect(await notificationIds()).toEqual(["booking-req-1:reminder-before", "booking-req-1:done-question"]);
+  });
+
+  it("retries after booking threw: one calendar entry, one acceptance, notifications planned", async () => {
+    const runtime = build();
+    await runtime.propose(observation("H"));
+    const failed = await runtime.acceptProposal({ ...accept([[confirm]]).input, request: { ...request, requestId: "" } });
+    expect(failed).toMatchObject({ kind: "error", step: "booking" });
+    const retry = accept([[confirm]]);
+    const result = await runtime.acceptProposal(retry.input);
+    expect(result.kind === "accepted" && result.calendar).toBe("registered");
+    expect(calendarIds()).toEqual(["booking-req-1"]);
+    expect(await notificationIds()).toEqual(["booking-req-1:reminder-before", "booking-req-1:done-question"]);
+    expect(await actions(runtime)).toEqual(["proposal:steve", "proposal:user", "call:partner", "booking:steve"]);
+  });
+
+  it("treats a leftover calendar entry as already accepted", async () => {
+    const runtime = build();
+    await runtime.propose(observation("H"));
+    await runtime.acceptProposal({ ...accept([[confirm]]).input, request: { ...request, requestId: "" } });
+    const agenda = createAgenda({
+      storage: createFileAppointmentStorage({ path: join(dir, "appointments.json") }),
+      clock: { now },
+    });
+    const left = agenda.register({
+      id: "booking-req-1",
+      confirmation: { status: "confirmed", reference: "conf-1" },
+      practitioner: { name: "Dr Synthetic One" },
+      ...slot,
+      location,
+    });
+    expect(left.status).toBe("success");
+    const retry = accept([[confirm]]);
+    expect(await runtime.acceptProposal(retry.input)).toEqual({ kind: "error", step: "acceptance", reason: "already accepted" });
+    expect(retry.caller.getHistory()).toHaveLength(0);
+    expect(calendarIds()).toEqual(["booking-req-1"]);
+    expect(await notificationIds()).toEqual([]);
+  });
+
+  it("refuses a second acceptance of a confirmed proposal with a new requestId, also after restart", async () => {
+    const runtime = build();
+    await runtime.propose(observation("H"));
+    await runtime.acceptProposal(accept([[confirm]]).input);
+    const other = { ...request, requestId: "req-2" };
+    for (const rt of [runtime, build()]) {
+      const retry = accept([[confirm]]);
+      expect(await rt.acceptProposal({ ...retry.input, request: other })).toEqual({
+        kind: "error",
+        step: "acceptance",
+        reason: "already accepted",
+      });
+      expect(retry.caller.getHistory()).toHaveLength(0);
+    }
+    expect(calendarIds()).toEqual(["booking-req-1"]);
+    expect(await notificationIds()).toEqual(["booking-req-1:reminder-before", "booking-req-1:done-question"]);
+  });
+
+  it("keeps two proposals in one data dir apart", async () => {
+    const runtime = build();
+    await runtime.propose(observation("H"));
+    await runtime.propose({ ...observation("H"), id: "obs-2" });
+    await runtime.acceptProposal(accept([[confirm]]).input);
+    const second = accept([[confirm]]);
+    const result = await build().acceptProposal({
+      ...second.input,
+      proposalId: "proposal-obs-2",
+      request: { ...request, requestId: "req-2" },
+    });
+    expect(result.kind).toBe("accepted");
+    const again = accept([[confirm]]);
+    expect(await build().acceptProposal(again.input)).toMatchObject({ reason: "already accepted" });
+  });
+
+  it("fails closed when the calendar is unreadable on retry", async () => {
+    const runtime = build();
+    await runtime.propose(observation("H"));
+    await runtime.acceptProposal({ ...accept([[confirm]]).input, request: { ...request, requestId: "" } });
+    writeFileSync(join(dir, "appointments.json"), "{not json");
+    const retry = accept([[confirm]]);
+    const result = await runtime.acceptProposal(retry.input);
+    expect(result.kind).toBe("error");
+    expect(retry.caller.getHistory()).toHaveLength(0);
   });
 
   it("names the booking step when booking throws", async () => {
@@ -195,6 +299,21 @@ describe("concurrency", () => {
     expect(results[1]).toEqual({ kind: "error", step: "acceptance", reason: "already accepted" });
     expect(first.caller.getHistory()).toHaveLength(1);
     expect(second.caller.getHistory()).toHaveLength(0);
+    expect((await actions(runtime)).filter((a) => a === "proposal:user")).toHaveLength(1);
+  });
+
+  it("lets only one of two concurrent retries book after a failed booking", async () => {
+    const runtime = build();
+    await runtime.propose(observation("H"));
+    await runtime.acceptProposal({ ...accept([[confirm]]).input, request: { ...request, requestId: "" } });
+    const first = accept([[confirm]]);
+    const second = accept([[confirm]]);
+    const results = await Promise.all([runtime.acceptProposal(first.input), runtime.acceptProposal(second.input)]);
+    expect(results.map((r) => r.kind)).toEqual(["accepted", "error"]);
+    expect(results[1]).toEqual({ kind: "error", step: "acceptance", reason: "already accepted" });
+    expect(second.caller.getHistory()).toHaveLength(0);
+    expect(calendarIds()).toEqual(["booking-req-1"]);
+    expect(await notificationIds()).toEqual(["booking-req-1:reminder-before", "booking-req-1:done-question"]);
     expect((await actions(runtime)).filter((a) => a === "proposal:user")).toHaveLength(1);
   });
 });
