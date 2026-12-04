@@ -1,8 +1,11 @@
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
 import type { ActionLog } from "@steve/action-log";
 import { inboxLimits } from "@steve/inbox";
 import type { Inbox, SendDocumentError } from "@steve/inbox";
 import type { ActionActor } from "@steve/shared";
 import type { Vault } from "@steve/vault";
+import { writeJsonAtomic } from "../server/persistence/atomic-json.ts";
 
 export type SendStoredDocumentErrorReason =
   | "invalid-request"
@@ -12,6 +15,7 @@ export type SendStoredDocumentErrorReason =
   | "vault-unavailable"
   | "gateway-rejected"
   | "request-in-progress"
+  | "request-mismatch"
   | "delivery-failure"
   | "storage-failure"
   | "gateway-unavailable";
@@ -34,6 +38,7 @@ export type SendDocumentDeps = {
   readonly actionLog: ActionLog;
   readonly runExclusive: <T>(id: string, task: () => Promise<T>) => Promise<T>;
   readonly now: () => Date;
+  readonly requestsPath: string;
 };
 
 const inputKeys = ["requestId", "documentId", "practitionerEmail", "subject", "textBody", "authorization"];
@@ -56,8 +61,15 @@ const isRequestId = (value: unknown): value is string =>
   typeof value === "string" && value.length <= inboxLimits.outboundRequestIdCharacters && requestIdPattern.test(value);
 const isNonBlank = (value: unknown): value is string => typeof value === "string" && value.trim() !== "";
 
+const readRequests = (path: string): Record<string, string> => {
+  if (!existsSync(path)) return {};
+  const parsed: unknown = JSON.parse(readFileSync(path, "utf8"));
+  if (!isRecord(parsed) || !Object.values(parsed).every((v) => typeof v === "string")) throw new TypeError("corrupt");
+  return Object.fromEntries(Object.entries(parsed).map(([k, v]) => [k, String(v)]));
+};
+
 export function createSendDocument(deps: SendDocumentDeps) {
-  const { vault, inbox, actionLog, runExclusive, now } = deps;
+  const { vault, inbox, actionLog, runExclusive, now, requestsPath } = deps;
 
   return async function sendStoredDocument(input: unknown): Promise<SendStoredDocumentResult> {
     const record = isRecord(input) ? input : undefined;
@@ -114,6 +126,21 @@ export function createSendDocument(deps: SendDocumentDeps) {
         authorization["authorized"] === true;
       if (!authorized) return fail("not-authorized", { kind: "user" });
       if (vault === undefined || inbox === undefined) return fail("dependency-unavailable");
+
+      const fingerprint = createHash("sha256")
+        .update(JSON.stringify([documentId, practitionerEmail, subject, textBody ?? null]))
+        .digest("hex");
+      try {
+        const requests = readRequests(requestsPath);
+        const known = requests[requestId];
+        if (known !== undefined && known !== fingerprint) return fail("request-mismatch");
+        if (known === undefined) {
+          if (Object.keys(requests).length >= inboxLimits.trackedOutboundRequests) return fail("storage-failure");
+          writeJsonAtomic(requestsPath, { ...requests, [requestId]: fingerprint });
+        }
+      } catch {
+        return fail("storage-failure");
+      }
 
       let got: Awaited<ReturnType<Vault["get"]>>;
       try {

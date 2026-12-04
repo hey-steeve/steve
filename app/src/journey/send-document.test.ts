@@ -213,6 +213,26 @@ describe("sendStoredDocument", () => {
     expect(await runtime.sendStoredDocument(request("missing-doc"))).toEqual({ status: "error", reason: "document-not-found" });
   });
 
+  it("dedupes the same requestId with the same input", async () => {
+    const { runtime, gateway, doc } = await setup();
+    await runtime.sendStoredDocument(request(doc.id));
+    expect(await runtime.sendStoredDocument(request(doc.id))).toMatchObject({ status: "sent", deduplicated: true });
+    expect(gateway.getHistory()).toHaveLength(1);
+  });
+
+  it.each([
+    ["documentId", (id: string) => request(`${id}-other`)],
+    ["practitionerEmail", (id: string) => request(id, { practitionerEmail: "other@example.test" })],
+  ])("rejects a reused requestId with a different %s", async (_name, change) => {
+    const { runtime, gateway, doc, get } = await setup();
+    await runtime.sendStoredDocument(request(doc.id));
+    get.mockClear();
+    expect(await runtime.sendStoredDocument(change(doc.id))).toEqual({ status: "error", reason: "request-mismatch" });
+    expect(get).not.toHaveBeenCalled();
+    expect(gateway.getHistory()).toHaveLength(1);
+    expect(await entries(runtime, "failure")).toHaveLength(1);
+  });
+
   it("throws on a bad clock, with no send and no log", async () => {
     const { vault, gateway, doc } = await setup();
     const inbox = createInbox({ classifier, storage: new InMemoryInboxStorage(), mailGateway: gateway });

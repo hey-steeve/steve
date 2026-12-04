@@ -28,6 +28,8 @@ export default async function nextConfig(): Promise<NextConfig> {
       "@steve/vault",
       "@steve/voice",
     ],
+    serverExternalPackages: ["pdfjs-dist"],
+    outputFileTracingIncludes: { "/**": ["../features/vault/node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs"] },
     outputFileTracingRoot: root,
     allowedDevOrigins: devOrigins,
     agentRules: false,

@@ -21,6 +21,9 @@ import { createEmailConfirmation } from "./email-confirmation.ts";
 import type { ReceiveEmailConfirmationResult, ValidateEmailConfirmationResult } from "./email-confirmation.ts";
 import { createFilePendingConfirmationStore } from "./pending-confirmations.ts";
 import { createAgendaNotificationSource, planFollowUp } from "./follow-up.ts";
+import { createFileReceivedDocumentStore } from "./received-document-store.ts";
+import { createReceivedDocuments } from "./received-documents.ts";
+import type { ReceiveInboundMessageResult } from "./received-documents.ts";
 import { createSendDocument } from "./send-document.ts";
 import type { SendStoredDocumentResult } from "./send-document.ts";
 import { registerConfirmedBooking } from "./register-booking.ts";
@@ -74,7 +77,18 @@ export type JourneyRuntime = {
   acceptProposal(input: AcceptInput): Promise<AcceptResult>;
   receiveEmailConfirmation(event: unknown): Promise<ReceiveEmailConfirmationResult>;
   validateEmailConfirmation(id: string): Promise<ValidateEmailConfirmationResult>;
+  receiveInboundMessage(message: unknown): Promise<ReceiveInboundMessageResult>;
 };
+
+export type JourneyRuntimeOptions = {
+  readonly dataDir: string;
+  readonly now: () => Date;
+  readonly vault?: Pick<Vault, "get" | "store" | "summarize">;
+  readonly inbox?: Pick<Inbox, "ingestMessage" | "sendDocument">;
+};
+
+const hasFunctions = (value: unknown, keys: readonly string[]): boolean =>
+  typeof value === "object" && value !== null && keys.every((key) => typeof Reflect.get(value, key) === "function");
 
 const CLOCK_MESSAGE = "journey: invalid clock";
 const isInvalidClock = (error: unknown): boolean => error instanceof TypeError && error.message === CLOCK_MESSAGE;
@@ -82,22 +96,15 @@ const isInvalidClock = (error: unknown): boolean => error instanceof TypeError &
 const fail = (step: JourneyStep, reason: string): JourneyError => ({ kind: "error", step, reason });
 
 /** Server only: uses node:crypto, node:path and the file adapters. */
-export function createJourneyRuntime(options: {
-  readonly dataDir: string;
-  readonly now: () => Date;
-  readonly vault?: Pick<Vault, "get">;
-  readonly inbox?: Pick<Inbox, "sendDocument">;
-}): JourneyRuntime {
+export function createJourneyRuntime(options: JourneyRuntimeOptions): JourneyRuntime {
   const { dataDir, now, vault, inbox } = options;
-  const hasMethod = (value: unknown, name: string): boolean =>
-    typeof value === "object" && value !== null && typeof Reflect.get(value, name) === "function";
   if (
     typeof dataDir !== "string" ||
     dataDir.trim() === "" ||
     dataDir.includes("\0") ||
     typeof now !== "function" ||
-    (vault !== undefined && !hasMethod(vault, "get")) ||
-    (inbox !== undefined && !hasMethod(inbox, "sendDocument"))
+    (vault !== undefined && !hasFunctions(vault, ["get", "store", "summarize"])) ||
+    (inbox !== undefined && !hasFunctions(inbox, ["ingestMessage", "sendDocument"]))
   ) {
     throw new TypeError("journey: invalid options");
   }
@@ -154,7 +161,10 @@ export function createJourneyRuntime(options: {
     now: checkedNow,
   });
 
-  const sendDocument = createSendDocument({ vault, inbox, actionLog, runExclusive, now: checkedNow });
+  const store = createFileReceivedDocumentStore({ path: join(dataDir, "received-documents.json") });
+  const receivedDocuments = createReceivedDocuments({ inbox, vault, actionLog, store, runExclusive, now: checkedNow });
+  const requestsPath = join(dataDir, "sent-requests.json");
+  const sendDocument = createSendDocument({ vault, inbox, actionLog, runExclusive, now: checkedNow, requestsPath });
 
   async function log(
     writer: ActionLogWriter,
@@ -184,6 +194,7 @@ export function createJourneyRuntime(options: {
     sendStoredDocument: sendDocument,
     receiveEmailConfirmation: emailConfirmation.receiveEmailConfirmation,
     validateEmailConfirmation: emailConfirmation.validateEmailConfirmation,
+    receiveInboundMessage: receivedDocuments.receiveInboundMessage,
 
     async propose(input) {
       const parsed = parseObservation(input);
