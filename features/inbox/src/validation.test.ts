@@ -1,0 +1,126 @@
+import { describe, expect, it } from "vitest";
+import { inboxLimits } from "./contracts.ts";
+import { parseNormalizedMessage } from "./validation.ts";
+
+function validMessage(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    providerMessageId: "provider-message-1",
+    from: "practice@example.test",
+    to: "user@steve.example.test",
+    subject: "Synthetic appointment confirmation",
+    textBody: "This is synthetic test content.",
+    attachments: [],
+    receivedAt: "2026-11-27T09:00:00+01:00",
+    ...overrides,
+  };
+}
+
+function attachment(id = "attachment-1", bytes = new Uint8Array([1, 2, 3])) {
+  return { id, fileName: `${id}.pdf`, mimeType: "application/pdf", bytes };
+}
+
+function withAttachment(overrides: Record<string, unknown>) {
+  return { attachments: [{ ...attachment(), ...overrides }] };
+}
+
+describe("parseNormalizedMessage", () => {
+  it("returns a snapshot of a valid message with a body", () => {
+    const input = validMessage({ attachments: [attachment()] });
+    expect(parseNormalizedMessage(input)).toEqual(input);
+  });
+
+  it("keeps an absent textBody absent", () => {
+    const { textBody: _omitted, ...input } = validMessage();
+    const parsed = parseNormalizedMessage(input);
+    expect(parsed).toEqual(input);
+    expect(parsed).not.toHaveProperty("textBody");
+  });
+
+  it("copies attachment bytes", () => {
+    const bytes = new Uint8Array([1, 2, 3]);
+    const parsed = parseNormalizedMessage(validMessage({ attachments: [attachment("a", bytes)] }));
+    bytes[0] = 99;
+    expect(Array.from(parsed?.attachments[0]?.bytes ?? [])).toEqual([1, 2, 3]);
+  });
+
+  it.each([
+    ["unknown message key", { extra: true }],
+    ["unknown attachment key", withAttachment({ extra: true })],
+    ["empty provider id", { providerMessageId: "" }],
+    ["malformed provider id", { providerMessageId: "bad id" }],
+    ["invalid sender", { from: "not-an-email" }],
+    ["sender header injection", { from: "safe@example.test\r\nBcc:x@example.test" }],
+    ["recipient header injection", { to: "safe@example.test\r\nBcc:x@example.test" }],
+    ["subject header injection", { subject: "hello\r\nBcc: x@example.test" }],
+    ["subject control character", { subject: "hello\u0007world" }],
+    ["oversized subject", { subject: "s".repeat(inboxLimits.subjectCharacters + 1) }],
+    ["oversized body", { textBody: "b".repeat(inboxLimits.textBodyCharacters + 1) }],
+    ["body not a string", { textBody: 42 }],
+    ["receivedAt without timezone", { receivedAt: "2026-11-27T09:00:00" }],
+    ["receivedAt impossible date", { receivedAt: "2026-02-30T09:00:00Z" }],
+    ["receivedAt hour 24", { receivedAt: "2026-11-27T24:00:00Z" }],
+    ["receivedAt century non-leap day", { receivedAt: "2100-02-29T09:00:00Z" }],
+    ["receivedAt 1900 non-leap day", { receivedAt: "1900-02-29T09:00:00Z" }],
+    ["receivedAt 2025 non-leap day", { receivedAt: "2025-02-29T09:00:00Z" }],
+    ["receivedAt April 31", { receivedAt: "2026-04-31T09:00:00Z" }],
+    [
+      "too many attachments",
+      {
+        attachments: Array.from({ length: inboxLimits.attachmentCount + 1 }, (_, index) =>
+          attachment(`attachment-${index}`),
+        ),
+      },
+    ],
+    ["empty attachment bytes", { attachments: [attachment("empty", new Uint8Array())] }],
+    [
+      "oversized attachment",
+      { attachments: [attachment("large", new Uint8Array(inboxLimits.attachmentBytes + 1))] },
+    ],
+    [
+      "oversized attachment total",
+      {
+        attachments: Array.from({ length: 6 }, (_, index) =>
+          attachment(`large-${index}`, new Uint8Array(inboxLimits.attachmentBytes)),
+        ),
+      },
+    ],
+    ["duplicate attachment ids", { attachments: [attachment("same"), attachment("same")] }],
+    ["file name with ..", withAttachment({ fileName: "../x.pdf" })],
+    ["file name with /", withAttachment({ fileName: "a/b.pdf" })],
+    ["file name with backslash", withAttachment({ fileName: "a\\b.pdf" })],
+    ["file name .", withAttachment({ fileName: "." })],
+    ["file name ..", withAttachment({ fileName: ".." })],
+    ["MIME type without slash", withAttachment({ mimeType: "pdf" })],
+    ["MIME type with two slashes", withAttachment({ mimeType: "a/b/c" })],
+    ["attachments not an array", { attachments: "none" }],
+    ["bytes not a Uint8Array", withAttachment({ bytes: [1, 2, 3] })],
+  ])("rejects %s", (_label, overrides) => {
+    expect(parseNormalizedMessage(validMessage(overrides))).toBeUndefined();
+  });
+
+  it.each([
+    ["subject at the limit", { subject: "s".repeat(inboxLimits.subjectCharacters) }],
+    [
+      "attachment count at the limit",
+      {
+        attachments: Array.from({ length: inboxLimits.attachmentCount }, (_, index) =>
+          attachment(`attachment-${index}`),
+        ),
+      },
+    ],
+    [
+      "attachment bytes at the limit",
+      { attachments: [attachment("max", new Uint8Array(inboxLimits.attachmentBytes))] },
+    ],
+    ["receivedAt leap day in 2000", { receivedAt: "2000-02-29T09:00:00Z" }],
+    ["receivedAt leap day in 2028", { receivedAt: "2028-02-29T09:00:00Z" }],
+    ["receivedAt leap day in 2024", { receivedAt: "2024-02-29T09:00:00Z" }],
+    ["receivedAt April 30", { receivedAt: "2026-04-30T09:00:00Z" }],
+  ])("accepts %s", (_label, overrides) => {
+    expect(parseNormalizedMessage(validMessage(overrides))).toBeDefined();
+  });
+
+  it("rejects a non-object message", () => {
+    expect(parseNormalizedMessage(null)).toBeUndefined();
+  });
+});
