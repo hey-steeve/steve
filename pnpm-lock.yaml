@@ -140,7 +140,11 @@ importers:
         specifier: workspace:*
         version: link:../../shared
 
-  features/vault: {}
+  features/vault:
+    dependencies:
+      '@steve/shared':
+        specifier: workspace:*
+        version: link:../../shared
 
   features/voice: {}
 

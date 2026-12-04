@@ -1,4 +1,8 @@
-import type { StoredDocument, VaultDocumentListItem } from "./contracts.ts";
+import type {
+  DocumentSummary,
+  StoredDocument,
+  VaultDocumentListItem,
+} from "./contracts.ts";
 
 export function copyDocument(document: StoredDocument): StoredDocument {
   return {
@@ -27,5 +31,16 @@ export function copyListItem(
     metadata: { ...document.metadata },
     provenance: { ...document.provenance },
     storedAt: document.storedAt,
+  };
+}
+
+export function copySummary(summary: DocumentSummary): DocumentSummary {
+  return {
+    documentId: summary.documentId,
+    assertions: summary.assertions.map((assertion) => ({
+      text: assertion.text,
+      evidence: [...assertion.evidence],
+    })),
+    generatedAt: summary.generatedAt,
   };
 }

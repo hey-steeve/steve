@@ -3,6 +3,7 @@ import {
   supportedDocumentMimeTypes,
   vaultLimits,
   type DocumentProvenance,
+  type FactualAssertion,
   type StoredDocument,
   type SupportedDocumentMimeType,
   type VaultDocumentMetadata,
@@ -30,6 +31,10 @@ type ValidatedDocumentInput = {
 
 export type ValidatedStoredDocument = {
   readonly document: StoredDocument;
+};
+
+type ValidatedSummary = {
+  readonly assertions: readonly FactualAssertion[];
 };
 
 
@@ -638,3 +643,82 @@ export function validateLookupId(id: string): VaultResult<string> {
   return { ok: true, value: id };
 }
 
+
+export function validateSummaryOutput(
+  output: unknown,
+  sourceText: string,
+): VaultResult<ValidatedSummary> {
+  if (
+    !isRecord(output) ||
+    !hasOnlyKeys(output, ["assertions"])
+  ) {
+    return failure(
+      "INVALID_SUMMARY",
+      "Summary provider returned an invalid result.",
+    );
+  }
+
+  const assertionItems = snapshotArray(
+    Reflect.get(output, "assertions"),
+    vaultLimits.summaryAssertions,
+  );
+  if (assertionItems === null || assertionItems.length === 0) {
+    return failure(
+      "INVALID_SUMMARY",
+      "Summary provider returned an invalid result.",
+    );
+  }
+
+  const assertions: FactualAssertion[] = [];
+  const assertionTexts = new Set<string>();
+  const allEvidence = new Set<string>();
+  for (const item of assertionItems) {
+    if (
+      !isRecord(item) ||
+      !hasOnlyKeys(item, ["text", "evidence"])
+    ) {
+      return failure(
+        "INVALID_SUMMARY",
+        "Summary provider returned an invalid result.",
+      );
+    }
+    const text: unknown = Reflect.get(item, "text");
+    const evidenceItems = snapshotArray(
+      Reflect.get(item, "evidence"),
+      vaultLimits.evidencePerAssertion,
+    );
+    if (
+      !validBoundedText(text, vaultLimits.assertionCharacters) ||
+      assertionTexts.has(text) ||
+      evidenceItems === null ||
+      evidenceItems.length === 0
+    ) {
+      return failure(
+        "INVALID_SUMMARY",
+        "Summary provider returned an invalid result.",
+      );
+    }
+    const evidence: string[] = [];
+    for (const item of evidenceItems) {
+      const excerpt = snapshotEvidence(item);
+      if (
+        excerpt === null ||
+        !sourceText.includes(excerpt) ||
+        allEvidence.has(excerpt)
+      ) {
+        return failure(
+          "INVALID_SUMMARY",
+          "Summary provider returned an invalid result.",
+        );
+      }
+      evidence.push(excerpt);
+      allEvidence.add(excerpt);
+    }
+    assertionTexts.add(text);
+    assertions.push({ text, evidence });
+  }
+  return {
+    ok: true,
+    value: { assertions },
+  };
+}
