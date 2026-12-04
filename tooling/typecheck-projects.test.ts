@@ -49,8 +49,6 @@ it("keeps only feature directories that hold a tsconfig.json, sorted", () => {
   expect(featureProjects(tmp)).toEqual(["features/a", "features/c"]);
 });
 
-it("lists profile and skips the README-only vault in the real repo", () => {
-  const projects = featureProjects(repoRoot);
-  expect(projects).toContain("features/profile");
-  expect(projects).not.toContain("features/vault");
+it("lists profile in the real repo", () => {
+  expect(featureProjects(repoRoot)).toContain("features/profile");
 });

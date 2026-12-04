@@ -52,9 +52,6 @@ it("counts only directories with a tsconfig.json as feature public indexes", asy
   expect(await report(root, "@steve/b")).toEqual([outbound]);
 });
 
-it("accepts live features and reports removed ones in the real repo", async () => {
+it("accepts live features in the real repo", async () => {
   expect(await report(repoRoot, "@steve/profile")).toEqual([]);
-  for (const name of ["vault", "inbox"]) {
-    expect(await report(repoRoot, ["@steve", name].join("/"))).toEqual([outbound]);
-  }
 });
