@@ -1,9 +1,10 @@
-import type {
-  DocumentStorage,
-  DocumentStorageCreateResult,
-  DocumentStorageDeleteResult,
-  StoredDocument,
-  VaultDocumentListItem,
+import {
+  vaultLimits,
+  type DocumentStorage,
+  type DocumentStorageCreateResult,
+  type DocumentStorageDeleteResult,
+  type StoredDocument,
+  type VaultDocumentListItem,
 } from "./contracts.ts";
 import { copyDocument, copyListItem } from "./document-copy.ts";
 
@@ -14,14 +15,18 @@ export class InMemoryDocumentStorage implements DocumentStorage {
   async create(
     document: StoredDocument,
   ): Promise<DocumentStorageCreateResult> {
-    if (this.#documents.has(document.id)) {
+    const snapshot = copyDocument(document);
+    if (this.#documents.has(snapshot.id)) {
       return "duplicate";
     }
-    if (this.#documentIdsByDigest.has(document.contentDigest)) {
+    if (this.#documentIdsByDigest.has(snapshot.contentDigest)) {
       return "duplicate-content";
     }
-    this.#documents.set(document.id, copyDocument(document));
-    this.#documentIdsByDigest.set(document.contentDigest, document.id);
+    if (this.#documents.size >= vaultLimits.listedDocuments) {
+      return "capacity-exceeded";
+    }
+    this.#documents.set(snapshot.id, snapshot);
+    this.#documentIdsByDigest.set(snapshot.contentDigest, snapshot.id);
     return "created";
   }
 
@@ -45,8 +50,9 @@ export class InMemoryDocumentStorage implements DocumentStorage {
     if (document === undefined) {
       return "not-found";
     }
+    const contentDigest = document.contentDigest;
     this.#documents.delete(id);
-    this.#documentIdsByDigest.delete(document.contentDigest);
+    this.#documentIdsByDigest.delete(contentDigest);
     return "deleted";
   }
 }

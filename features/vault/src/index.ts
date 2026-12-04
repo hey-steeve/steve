@@ -4,6 +4,8 @@ export {
   supportedDocumentMimeTypes,
   vaultLimits,
 } from "./contracts.ts";
+export { createVault } from "./vault.ts";
+export { InMemoryDocumentStorage } from "./in-memory-storage.ts";
 export type {
   DocumentProvenance,
   DocumentProvenanceKind,
@@ -14,6 +16,7 @@ export type {
   FactualSummaryRequest,
   StoredDocument,
   SupportedDocumentMimeType,
+  Vault,
   VaultDependencies,
   VaultDocumentInput,
   VaultDocumentListItem,
