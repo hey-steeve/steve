@@ -110,6 +110,16 @@ importers:
 
   features/health: {}
 
+  features/insights:
+    dependencies:
+      '@steve/shared':
+        specifier: workspace:*
+        version: link:../../shared
+    devDependencies:
+      '@steve/action-log':
+        specifier: workspace:*
+        version: link:../action-log
+
   features/profile:
     dependencies:
       '@steve/shared':
