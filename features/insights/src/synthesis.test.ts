@@ -178,9 +178,33 @@ describe("trend", () => {
 });
 
 describe("cited sources for an unknown code", () => {
-  it("falls back to the lab report only", () => {
+  it("falls back to the lab report only, with no possible readings", () => {
     const s = one("0000-0", [["2026-03-10T08:30:00+01:00", 1]]);
-    expect(s.possibleReadings[0]?.sources).toEqual(["lab-report"]);
+    expect(s.possibleReadings).toEqual([]);
+    expect(s.value.sources).toEqual(["lab-report"]);
+    expect(s.referenceRange.sources).toEqual(["lab-report"]);
+    expect(s.trend.sources).toEqual(["lab-report"]);
+  });
+});
+
+describe("calendar date as written in effectiveAt", () => {
+  it.each([
+    ["2026-03-10T23:30:00-05:00", "2026-03-10"],
+    ["2026-03-10T23:30:00+01:00", "2026-03-10"],
+    ["2026-03-10T23:30:00Z", "2026-03-10"],
+  ])("keeps the written date for %s", (at, date) => {
+    const s = one("x", [[at, 5]]);
+    expect(s.value.text).toBe(`Latest value: 5 g/dL on ${date}.`);
+  });
+
+  it("keeps the written date in the trend", () => {
+    const s = one("x", [
+      ["2026-03-09T23:30:00-05:00", 5],
+      ["2026-03-10T23:30:00-05:00", 6],
+    ]);
+    expect(s.trend.text).toBe(
+      "Trend: rising, from 5 g/dL on 2026-03-09 to 6 g/dL on 2026-03-10.",
+    );
   });
 });
 
@@ -243,10 +267,11 @@ describe("synthesizeBiomarkers action log", () => {
 
 describe("buildBiomarkerSynthesis, inherited object keys", () => {
   it.each(["constructor", "toString"])(
-    "cites the lab report only for code %s",
+    "treats code %s as unmapped",
     (code) => {
       const s = one(code, [["2026-01-01T00:00:00Z", 5]]);
-      expect(s.possibleReadings[0]?.sources).toEqual(["lab-report"]);
+      expect(s.possibleReadings).toEqual([]);
+      expect(s.value.sources).toEqual(["lab-report"]);
     },
   );
 });

@@ -17,7 +17,7 @@
 
 - The claim shape and the allowed sources.
 - The trend: first value against last value of one code, ordered by `effectiveAt`, plain number comparison.
-- The possible-readings texts.
+- The possible-readings texts. A code with no explainer page has no possible-readings claims.
 
 ## Does not own
 
