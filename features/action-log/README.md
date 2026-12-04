@@ -22,7 +22,7 @@
 
 - Has no update and no delete.
 - Has no UI.
-- Does not write entries for calls, booking, or notifications (#150, #151, #152, #159).
+- Does not itself write entries for calls, booking, or notifications. Other packages write through the `ActionLogWriter` port.
 - Does not import `node:fs`.
 
 ## Depends on

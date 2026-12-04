@@ -10,7 +10,7 @@
 - `buildBiomarkerSynthesis(observations)` is the same without the log.
 - `allowedSources`: typed `as const` list of the sources a claim may cite. `SourceId` is derived from it. The lab report has no URL. The six MedlinePlus pages have an https URL.
 - Types `BiomarkerSynthesis`, `Claim`, `Provenance`. `Provenance` is a non-empty tuple: a claim without a source does not compile.
-- `possibleReadingTexts`: the draft wording, per lab flag (H, L, N). Spidey reviews it before merge. `possibleReadingDrafts` is the same five lines as one flat list.
+- `possibleReadingTexts`: the approved wording, per lab flag (H, L, N). `possibleReadingDrafts` is the same five lines as one flat list.
 - `trendDirection`.
 
 ## Owns

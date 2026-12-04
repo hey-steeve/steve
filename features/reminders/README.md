@@ -141,8 +141,8 @@ must be a strictly positive integer within that public limit.
 Planning is only a proposal. It does not call `ReminderSender`, write to
 `ReminderStorage`, generate reminder identifiers, or schedule background work.
 The orchestrator decides which planned proposals to pass to `schedule()`. No
-timer, worker, retry policy, Twilio adapter, real delivery, or App integration
-is included.
+timer, worker, retry policy, Twilio adapter, or real delivery is included. The
+app glue is in `app/src/journey/follow-up.ts`.
 
 ## Notifications
 
@@ -363,5 +363,4 @@ pnpm --filter @steve/reminders typecheck
   single process and single writer).
 - Push delivery of notifications.
 - An application-level scheduler or worker that calls `dispatchDue`.
-- Integration with `app/` or a concrete Agenda adapter.
 - Patient-facing UI.

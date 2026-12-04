@@ -10,7 +10,7 @@
 - Understands the request.
 - Hands off.
 - Voice goes through `voice`.
-- Text is the app chat. SMS and email come later, through `inbox`.
+- Text is the app chat. SMS and email come later.
 
 ## Does not
 

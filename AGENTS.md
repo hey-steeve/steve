@@ -1,40 +1,44 @@
 # Steve
 
-Steve is a health agent that people phone. The agent handles orientation and care management. It never gives a diagnosis. The patient-facing 15 and 3114 wording stays in `app/src/app/api/chat/emergency-templates.ts`, and the system prompt imports those sentences. Triage carries the numbers as call data. Steve does not route to 112 or SOS Médecins. Doubt does not default to 15: when in doubt, ask one short question or recommend a consultation, never 15 by default.
+Steve is a health agent that people phone. The agent handles orientation and care management. It never gives a diagnosis. The patient-facing 15 and 3114 wording lives in `app/src/app/api/chat/prompt-base.ts`, and `system-prompt.ts` imports those sentences. Triage carries the numbers as call data. Steve does not route to 112 or SOS Médecins. Doubt does not default to 15: when in doubt, ask one short question or recommend a consultation, never 15 by default.
 
 The project is Alan AI Health Hack #2 on 28 Nov 2026.
 
-Feature scopes live in `features/README.md` and in each feature README. The repo holds only the skeleton. Domain types and feature behavior are not here yet.
+Feature scopes live in `features/README.md` and in each feature README. Each feature package holds its code. Vault and inbox keep only their `README.md` files.
 
 ## Layout
 
-`shared/` is the workspace package `@steve/shared`. A feature may import this package and no other workspace package. `shared/` holds typed contracts, the `VoiceProvider` interface, the logger, the LLM client, design tokens, and the marmot avatar definition. It holds no business logic. The `@steve/shared` entry imports its modules with a `.ts` extension so `app/` can bundle that source.
+`shared/` is the workspace package `@steve/shared`. A feature may import this package and no other workspace package. `shared/` holds typed contracts, the logger, design tokens, and the marmot avatar definition. It holds no business logic. The `@steve/shared` entry exports the conversation, directory, action-log, notification, and observation contracts, including `ActionLogWriter` and `parseObservation`. The logger is the subpath export `@steve/shared/logger` (`log`, `createLogger`). The `@steve/shared` entry imports its modules with a `.ts` extension so `app/` can bundle that source.
 
 Mascot images live in `shared/assets/mascot/`.
 
 The demo core is `@steve/shared`, `@steve/voice`, `@steve/conversation`, `@steve/triage`, and `@steve/booking`.
 
-Each directory under `features/` is one package. The packages, in order, are `@steve/voice`, `@steve/conversation`, `@steve/triage`, `@steve/directory`, `@steve/booking`, `@steve/agenda`, `@steve/profile`, `@steve/vault`, `@steve/reminders`, and `@steve/inbox`.
+Each directory under `features/` with a `package.json` is one package. The packages are `@steve/voice`, `@steve/conversation`, `@steve/triage`, `@steve/directory`, `@steve/booking`, `@steve/agenda`, `@steve/profile`, `@steve/reminders`, `@steve/action-log`, `@steve/health`, and `@steve/insights`. The directories `features/vault/` and `features/inbox/` hold a `README.md` only. They are not workspace packages. `tooling/removed-features.test.ts` enforces this.
 
-`@steve/voice` holds the in-app live-call primitives over xAI Realtime (`grok-voice-3.0`): session config, event parsing, the call-state reducer, and PCM16 helpers. Planned: the live call in the app, with audio going both ways in a browser session, is later. The app hook is not built yet. Voice decides nothing. Twilio phone calls come later.
+`@steve/voice` holds the in-app live-call primitives over xAI Realtime (`grok-voice-3.0`): session config, event parsing, the call-state reducer, and PCM16 helpers. The app hook `useLiveCall` is in `app/src/voice/use-live-call.ts`, with the live-call controller in `app/src/voice/live-call.ts`. Voice decides nothing. Twilio phone calls come later.
 
-`@steve/conversation` runs one conversation, by voice or by text. Text means the app chat. SMS and email come later, through inbox. The flow stays the same. Conversation greets, understands, and hands off. It does not triage. It does not book.
+`@steve/conversation` runs one conversation, by voice or by text. Text means the app chat. SMS and email come later. The flow stays the same. Conversation greets, understands, and hands off. It does not triage. It does not book.
 
 `@steve/triage` classifies one turn as emergency, consult, self-care, or need-info. It carries 15 and 3114 as call data. A timeout is need-info. It never diagnoses or prescribes.
 
 `@steve/directory` finds practitioners by specialty, distance, and conventionnement in the public Annuaire Santé. It does not book.
 
-`@steve/booking` receives a chosen practitioner, places the outbound voice call to the practice, and returns a confirmed or refused slot. It tries at most 2 practitioners.
+`@steve/booking` receives a chosen practitioner, asks an injected `PracticeCaller` to contact the practice, and returns a confirmed or not-confirmed result. It tries at most 2 practitioners. Calls are simulated. The package has `ScriptedPracticeCaller` and makes no real phone call.
 
-`@steve/agenda` is the patient calendar. It records a confirmed appointment only. It syncs Google Calendar and `.ics`. Reminders read the agenda.
+`@steve/agenda` is the patient calendar. It records a confirmed appointment only. It exports `.ics` and has a `CalendarGateway` port with `ScriptedCalendarGateway`. It has no Google Calendar adapter. Storage is in memory in the package. The server-only file adapter is `app/src/server/persistence/appointment-file.ts`. Reminders read the agenda.
 
-`@steve/profile` stores patient memory: identity, declared history, preferences, and call history. It does not interpret that memory.
+`@steve/profile` stores patient memory: identity, declared history, preferences, and call history. It also holds lab Observations, DiagnosticReports, and synthetic documents. It does not interpret that memory.
 
-`@steve/vault` stores, retrieves, and summarizes documents. It does not interpret them medically.
+`@steve/reminders` plans and dispatches appointment reminders and medication reminders, by simulated call or SMS, and only for appointments in the agenda. It is also the notifications package: planning, dispatch, storage, "done?" answers, and follow-up state.
 
-`@steve/reminders` sends appointment reminders and medication reminders, by call or by SMS, and only for appointments in the agenda.
+`@steve/action-log` is the append-only log of what Steve, a simulated partner, and the user did. It implements the `ActionLogWriter` port from `@steve/shared`.
 
-`@steve/inbox` handles email in and email out. Each user gets a Steve email address. Inbox ingests appointment confirmations and lab or practice reports into reminders and the vault. Documents to practitioners go out from inbox.
+`@steve/health` makes and reads a mock Apple Health `export.xml` and computes the evolution of a measure.
+
+`@steve/insights` turns shared `Observation` values into a sourced biomarker synthesis. It does not diagnose.
+
+`app/src/journey/` is the server-only journey glue. `createJourneyRuntime` composes action-log, booking, agenda, and reminders through their public indexes and the file adapters in `app/src/server/persistence/`. `propose` turns an abnormal observation into a proposal. `acceptProposal` logs the user acceptance first, then books, registers the appointment, and plans the follow-up. A later `acceptProposal` on the same `proposalId` returns `already accepted`, including after a booking failure. There is no retry.
 
 `app/` is the workspace package `@steve/app`. It is the user app, the front. `/` redirects to `/chat`, the home. `app/` may import `@steve/shared`. It may import a feature only as `@steve/<feature>`, the package public index. It must not import a path into `features/*/src`. A feature must not import `app/`. `shared/` must not import `app/`.
 
@@ -62,7 +66,7 @@ Do not import a feature from `shared/` by package name or by a relative path. `r
 
 Do not import `app/` from a feature or from `shared/`. From `app/`, import `@steve/shared` or a feature public index `@steve/<feature>`. Do not import a deep path into `features/*/src`. `require()` follows the same limits.
 
-Do not call `console` in `shared/`, in a feature, or in `app/`. Call `log()` from `@steve/shared/logger`. The logger is not in the repo yet. It lands with the shared contracts.
+Do not call `console` in `shared/`, in a feature, or in `app/`. Call `log()` from `@steve/shared/logger`.
 
 Validate feature inputs with Zod at a feature boundary only when that package already has Zod installed. Do not require that check at every boundary. A missing Zod check does not block a contributor pull request. Use only the parsed value. Reading the raw input again after validation is the validate-then-reread bug.
 
@@ -104,7 +108,7 @@ These rules apply to every automated review of a pull request: Codex code review
 
 - Review the diff of the pull request on its head commit.
 - Do not run tests or builds for the review. CI is the proof: the `verify` and `app-shared-boundary` checks on the head commit.
-- Go deep on `shared/`, triage, the system prompt, emergency wording, vault, inbox, `.github/`, and this file. Stay light on UI, CSS, assets, and docs when CI is green.
+- Go deep on `shared/`, triage, the system prompt, emergency wording, `.github/`, and this file. Stay light on UI, CSS, assets, and docs when CI is green.
 
 ### What is Blocking (P0 or P1)
 

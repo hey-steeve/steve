@@ -21,7 +21,7 @@ exports them as iCalendar content.
 - Does not update or reschedule appointments.
 - Does not send reminders.
 - Does not include Google Calendar, OAuth, secrets, or network code.
-- Does not persist data across process restarts.
+- The in-memory adapter does not persist data across process restarts. The server-only file adapter does.
 
 ## Inputs and outputs
 
@@ -126,8 +126,7 @@ directly.
 
 ## Demo and production
 
-Real Google Calendar synchronization, OAuth, network transport, durable
-persistence, app integration, and reminders integration remain future work.
+The journey in `app/src/journey/` uses the agenda with the server-only file adapter. Reminders read the agenda through `createAgendaNotificationSource` in `app/src/journey/follow-up.ts`. Real Google Calendar synchronization, OAuth, and network transport do not exist.
 
 ## Check
 
@@ -137,5 +136,4 @@ persistence, app integration, and reminders integration remain future work.
 
 ## Status
 
-Confirmed appointment core and calendar boundary implemented. A real provider,
-persistence, and app integration remain to do.
+Confirmed appointment core, calendar boundary, and the file adapter outside this package are implemented. The journey uses them. A real calendar provider does not exist.
