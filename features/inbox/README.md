@@ -106,8 +106,9 @@ included in public errors.
 
 A second `ingestMessage` with the same `providerMessageId` returns
 `{ status: "duplicate" }` and no events, so the journey must save the events
-from the first receipt. `CreateInboxOptions.mailGateway` is optional until #209
-(outbound send), and `sendDocument` is not part of this slice.
+from the first receipt. `CreateInboxOptions.mailGateway` is optional. When no
+gateway is configured, `sendDocument` returns `not-sent` with
+`GATEWAY_UNAVAILABLE`.
 
 ## Scripted inbound classification
 
