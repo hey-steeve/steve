@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { createActionLog } from "@steve/action-log";
 import type { ActionLog } from "@steve/action-log";
 import { createAgenda } from "@steve/agenda";
-import type { AppointmentLocation } from "@steve/agenda";
+import type { Agenda, AppointmentLocation } from "@steve/agenda";
 import { bookAppointment } from "@steve/booking";
 import type { AppointmentRequest, BookingResult, PracticeCaller, PractitionerCandidate } from "@steve/booking";
 import { createNotificationService } from "@steve/reminders";
@@ -15,6 +15,9 @@ import { createFileActionLogStorage } from "../server/persistence/action-log-fil
 import { createFileAppointmentStorage } from "../server/persistence/appointment-file.ts";
 import { writeJsonAtomic } from "../server/persistence/atomic-json.ts";
 import { createFileNotificationStorage } from "../server/persistence/notification-file.ts";
+import { createEmailConfirmation } from "./email-confirmation.ts";
+import type { ReceiveEmailConfirmationResult, ValidateEmailConfirmationResult } from "./email-confirmation.ts";
+import { createFilePendingConfirmationStore } from "./pending-confirmations.ts";
 import { createAgendaNotificationSource, planFollowUp } from "./follow-up.ts";
 import { registerConfirmedBooking } from "./register-booking.ts";
 import type { RegisterBookingResult } from "./register-booking.ts";
@@ -61,8 +64,11 @@ export type AcceptResult =
 export type JourneyRuntime = {
   readonly actionLog: ActionLog;
   readonly notifications: NotificationService;
+  readonly agenda: Agenda;
   propose(observation: unknown): Promise<ProposeResult>;
   acceptProposal(input: AcceptInput): Promise<AcceptResult>;
+  receiveEmailConfirmation(event: unknown): Promise<ReceiveEmailConfirmationResult>;
+  validateEmailConfirmation(id: string): Promise<ValidateEmailConfirmationResult>;
 };
 
 const CLOCK_MESSAGE = "journey: invalid clock";
@@ -120,6 +126,15 @@ export function createJourneyRuntime(options: { readonly dataDir: string; readon
     return run;
   }
 
+  const emailConfirmation = createEmailConfirmation({
+    agenda,
+    actionLog,
+    notifications,
+    store: createFilePendingConfirmationStore({ path: join(dataDir, "pending-confirmations.json") }),
+    runExclusive,
+    now: checkedNow,
+  });
+
   async function log(
     writer: ActionLogWriter,
     actor: ActionActor,
@@ -144,6 +159,9 @@ export function createJourneyRuntime(options: { readonly dataDir: string; readon
   return {
     actionLog,
     notifications,
+    agenda,
+    receiveEmailConfirmation: emailConfirmation.receiveEmailConfirmation,
+    validateEmailConfirmation: emailConfirmation.validateEmailConfirmation,
 
     async propose(input) {
       const parsed = parseObservation(input);
