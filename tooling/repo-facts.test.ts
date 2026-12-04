@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -21,8 +21,8 @@ export function enginesMajor(range: string): number | undefined {
 
 /** Relative `from "./x"` specifiers in a module that do not end with `.ts`. */
 export function relativeImportsWithoutTsExtension(source: string): string[] {
-  const specifiers = [...source.matchAll(/from\s+"(\.{1,2}\/[^"]*)"/g)].map(
-    (match) => match[1] ?? "",
+  const specifiers = [...source.matchAll(/from\s+(["'])(\.{1,2}\/[^"']*)\1/g)].map(
+    (match) => match[2] ?? "",
   );
   return specifiers.filter((specifier) => !specifier.endsWith(".ts"));
 }
@@ -39,7 +39,7 @@ export function missingVerifySteps(script: string, required: readonly string[]):
 
 /** True when source imports `@steve/shared` (entry or subpath) as a module specifier. */
 export function importsSharedPackage(source: string): boolean {
-  return /from\s+"@steve\/shared(\/[^"]*)?"/.test(source);
+  return /(?:from\s+|import\s*\(\s*|require\s*\(\s*)(["'])@steve\/shared(?:\/[^"']*)?\1/.test(source);
 }
 
 function sourceFiles(dir: string): string[] {
@@ -75,7 +75,7 @@ describe("CI Node version", () => {
 });
 
 describe("pnpm verify", () => {
-  const required = ["pnpm lint", "pnpm typecheck", "pnpm test", "build"];
+  const required = ["pnpm lint", "pnpm typecheck", "pnpm test", "pnpm --filter @steve/app build"];
 
   it("runs lint, typecheck, test and build", () => {
     const pkg: { scripts: { verify: string } } = JSON.parse(read("package.json"));
@@ -85,8 +85,11 @@ describe("pnpm verify", () => {
   it("reports a dropped step (mutation proof)", () => {
     expect(missingVerifySteps("pnpm lint && pnpm test", required)).toEqual([
       "pnpm typecheck",
-      "build",
+      "pnpm --filter @steve/app build",
     ]);
+    expect(
+      missingVerifySteps("pnpm lint && pnpm typecheck && pnpm test && pnpm build:docs", required),
+    ).toEqual(["pnpm --filter @steve/app build"]);
   });
 });
 
@@ -96,12 +99,8 @@ describe("workspace dependency on @steve/shared", () => {
     for (const feature of readdirSync(path.join(root, "features"), { withFileTypes: true })) {
       if (!feature.isDirectory()) continue;
       const pkgPath = `features/${feature.name}/package.json`;
-      let pkg: { dependencies?: Record<string, string> };
-      try {
-        pkg = JSON.parse(read(pkgPath));
-      } catch {
-        continue;
-      }
+      if (!existsSync(path.join(root, pkgPath))) continue;
+      const pkg: { dependencies?: Record<string, string> } = JSON.parse(read(pkgPath));
       const imports = sourceFiles(`features/${feature.name}`).some((file) =>
         importsSharedPackage(readFileSync(file, "utf8")),
       );
@@ -115,6 +114,9 @@ describe("workspace dependency on @steve/shared", () => {
   it("detects an import of the entry or the logger subpath (mutation proof)", () => {
     expect(importsSharedPackage('import { log } from "@steve/shared/logger";')).toBe(true);
     expect(importsSharedPackage('import type { Turn } from "@steve/shared";')).toBe(true);
+    expect(importsSharedPackage("import { log } from '@steve/shared/logger';")).toBe(true);
+    expect(importsSharedPackage('const m = await import("@steve/shared");')).toBe(true);
+    expect(importsSharedPackage('const m = require("@steve/shared/logger");')).toBe(true);
     expect(importsSharedPackage('import { x } from "@steve/shared-other";')).toBe(false);
   });
 });
@@ -127,6 +129,7 @@ describe("@steve/shared entry", () => {
   it("flags a specifier with .js or no extension (mutation proof)", () => {
     const bad = 'export { a } from "./a.js";\nexport { b } from "./b";\nexport { c } from "./c.ts";';
     expect(relativeImportsWithoutTsExtension(bad)).toEqual(["./a.js", "./b"]);
+    expect(relativeImportsWithoutTsExtension("export { d } from './d.js';")).toEqual(["./d.js"]);
   });
 });
 
