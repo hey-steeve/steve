@@ -60,11 +60,14 @@ function synthesizeSeries(series: readonly Observation[]): BiomarkerSynthesis {
   if (latest === undefined) throw new Error("insights: empty series");
   const lab: Provenance = ["lab-report"];
   const explainer = explainerByCode.get(latest.code);
-  const readingSources: Provenance =
-    explainer === undefined ? lab : [explainer, "lab-report"];
-  const possibleReadings: Claim[] = possibleReadingTexts[latest.flag].map(
-    (text) => ({ text, sources: readingSources }),
-  );
+  // No explainer: the lab report does not state the general readings, so omit them.
+  const possibleReadings: Claim[] =
+    explainer === undefined
+      ? []
+      : possibleReadingTexts[latest.flag].map((text) => ({
+          text,
+          sources: [explainer, "lab-report"],
+        }));
   return {
     code: latest.code,
     unit: latest.unit,
