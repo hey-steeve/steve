@@ -7,9 +7,7 @@
 ## Does
 
 - Typed contracts.
-- `VoiceProvider` interface.
-- Logger.
-- LLM client.
+- Logger, as the subpath export `@steve/shared/logger` (`log`, `createLogger`).
 - Design tokens.
 - Mascot images, in `shared/assets/mascot/`.
 
@@ -29,7 +27,7 @@ Conversation uses a `Handoff<Data>` to pass a request to a feature. `sessionId` 
 
 A `FeatureResult<Data>` is what the feature returns. `ok: true` includes `reply`. `data` is optional on success. `ok: false` includes `reply` and has no `data`. `reply` is what the patient hears. A feature with no payload returns `{ ok: true, reply }`.
 
-The `VoiceProvider` interface, the logger, and the LLM client are still to be defined. The value exports are the design tokens, the marmot avatar, `turnChannels`, `conventionnements`, and `directorySources`.
+The package has no `VoiceProvider` and no LLM client. The value exports of `shared/src/index.ts` are the design tokens, the marmot avatar, `turnChannels`, `conventionnements`, `directorySources`, the action-log values (`actionActorKinds`, `actionKinds`, `actionOutcomes`, `actionSubjectKinds`, `parseActionLogEntry`, `parseNewActionLogEntry`), the notification values (`notificationAnswerValues`, `notificationKinds`, `parseNotification`, `parseNotificationAnswer`), and the observation values (`observationFlags`, `parseObservation`). The `ActionLogWriter` port type is an action-log contract.
 
 `Conventionnement`, `DirectorySource`, `GeoPoint`, `PractitionerAddress`, `Practitioner`, `DirectoryQuery`, and `DirectorySearchResult` are the directory contracts. They live in `shared/src/directory.ts`.
 
@@ -56,7 +54,7 @@ No workspace package.
 
 ## Demo and production
 
-To be defined.
+No demo or production split. The package has no adapter and no network code.
 
 ## Check
 
@@ -68,4 +66,4 @@ To be defined.
 
 ## Status
 
-To do. Owner:
+Contracts, logger, design tokens, and marmot implemented.
