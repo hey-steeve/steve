@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import type { StoredDocument } from "./contracts.ts";
+import { vaultLimits, type StoredDocument } from "./contracts.ts";
 import { InMemoryDocumentStorage } from "./in-memory-storage.ts";
 
 const document: StoredDocument = {
@@ -132,4 +132,91 @@ test("copies provenance on write and read", async () => {
   const expected = { kind: "synthetic-upload", sourceId: "upload-1" };
   expect((await storage.get(document.id))?.provenance).toEqual(expected);
   expect((await storage.list(500))[0]?.provenance).toEqual(expected);
+});
+
+const digestA = "a".repeat(64);
+const digestB = "b".repeat(64);
+const digestFor = (index: number) => index.toString(16).padStart(64, "0");
+
+function withChangingGetter(
+  base: StoredDocument,
+  key: "id" | "contentDigest",
+  first: string,
+  later: string,
+): StoredDocument {
+  const record = { ...base };
+  let reads = 0;
+  Object.defineProperty(record, key, {
+    enumerable: true,
+    get() {
+      reads += 1;
+      return reads === 1 ? first : later;
+    },
+  });
+  return record;
+}
+
+test("indexes a changing contentDigest getter by its first read", async () => {
+  const storage = new InMemoryDocumentStorage();
+
+  const outcome = await storage.create(
+    withChangingGetter(document, "contentDigest", digestA, digestB),
+  );
+
+  expect(outcome).toBe("created");
+  expect((await storage.get(document.id))?.contentDigest).toBe(digestA);
+  await expect(
+    storage.create({ ...document, id: "doc_other", contentDigest: digestA }),
+  ).resolves.toBe("duplicate-content");
+  await expect(storage.delete(document.id)).resolves.toBe("deleted");
+  await expect(
+    storage.create({ ...document, id: "doc_other", contentDigest: digestA }),
+  ).resolves.toBe("created");
+});
+
+test("stores a changing id getter under its first read", async () => {
+  const storage = new InMemoryDocumentStorage();
+
+  const outcome = await storage.create(
+    withChangingGetter(document, "id", "doc_first", "doc_later"),
+  );
+
+  expect(outcome).toBe("created");
+  expect((await storage.get("doc_first"))?.id).toBe("doc_first");
+  expect(await storage.get("doc_later")).toBeNull();
+  await expect(
+    storage.create({ ...document, id: "doc_first", contentDigest: digestB }),
+  ).resolves.toBe("duplicate");
+  await expect(storage.delete("doc_first")).resolves.toBe("deleted");
+  await expect(storage.create(document)).resolves.toBe("created");
+});
+
+test("caps stored documents without evicting", async () => {
+  const storage = new InMemoryDocumentStorage();
+  for (let index = 0; index < vaultLimits.listedDocuments; index += 1) {
+    await expect(
+      storage.create({
+        ...document,
+        id: `doc_${index}`,
+        contentDigest: digestFor(index),
+      }),
+    ).resolves.toBe("created");
+  }
+
+  const extra = { ...document, id: "doc_extra", contentDigest: digestFor(9999) };
+  await expect(storage.create(extra)).resolves.toBe("capacity-exceeded");
+  expect(await storage.get("doc_extra")).toBeNull();
+  expect(await storage.get("doc_0")).not.toBeNull();
+  await expect(
+    storage.create({ ...extra, id: "doc_0" }),
+  ).resolves.toBe("duplicate");
+  await expect(
+    storage.create({ ...extra, contentDigest: digestFor(0) }),
+  ).resolves.toBe("duplicate-content");
+
+  await expect(storage.delete("doc_0")).resolves.toBe("deleted");
+  await expect(storage.create(extra)).resolves.toBe("created");
+  await expect(
+    storage.create({ ...extra, id: "doc_more", contentDigest: digestFor(10000) }),
+  ).resolves.toBe("capacity-exceeded");
 });
