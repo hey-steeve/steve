@@ -4,9 +4,12 @@ import {
   type InboundMessageClassification,
   type InboxAttachment,
   type InboxProvenance,
+  type MailGatewayRequest,
+  type MailGatewayResponse,
   type NormalizedInboundMessage,
   type ReportClassification,
   type ScriptedInboundClassificationStep,
+  type SendDocumentRequest,
 } from "./contracts.ts";
 
 const timestampPattern = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,3})?(Z|[+-](?:0\d|1\d|2[0-3]):[0-5]\d)$/;
@@ -222,6 +225,125 @@ export function parseNormalizedMessage(value: unknown): NormalizedInboundMessage
     receivedAt,
   };
   return textBody === undefined ? snapshot : { ...snapshot, textBody };
+}
+
+export type SendRequestValidation =
+  | { readonly ok: true; readonly request: SendDocumentRequest }
+  | { readonly ok: false; readonly reason: "invalid" | "not-authorized" };
+
+export function parseSendDocumentRequest(value: unknown): SendRequestValidation {
+  if (
+    !isRecord(value) ||
+    !hasOnlyKeys(value, [
+      "requestId",
+      "practitionerEmail",
+      "subject",
+      "textBody",
+      "attachments",
+      "authorization",
+    ])
+  ) {
+    return { ok: false, reason: "invalid" };
+  }
+  const authorization = value["authorization"];
+  if (
+    !isRecord(authorization) ||
+    !hasOnlyKeys(authorization, ["authorized"]) ||
+    authorization["authorized"] !== true
+  ) {
+    return { ok: false, reason: "not-authorized" };
+  }
+  const requestId = value["requestId"];
+  const practitionerEmail = value["practitionerEmail"];
+  const subject = value["subject"];
+  const textBody = value["textBody"];
+  const attachments = parseAttachments(value["attachments"]);
+  if (
+    !isOutboundRequestId(requestId) ||
+    !isEmailAddress(practitionerEmail) ||
+    !isHeaderText(subject, inboxLimits.subjectCharacters) ||
+    (textBody !== undefined &&
+      (typeof textBody !== "string" || textBody.length > inboxLimits.textBodyCharacters)) ||
+    attachments === undefined ||
+    attachments.length === 0
+  ) {
+    return { ok: false, reason: "invalid" };
+  }
+  const snapshot = {
+    requestId,
+    practitionerEmail,
+    subject,
+    attachments,
+    authorization: { authorized: true as const },
+  };
+  return {
+    ok: true,
+    request: textBody === undefined ? snapshot : { ...snapshot, textBody },
+  };
+}
+
+export function gatewayRequestOf(request: SendDocumentRequest): MailGatewayRequest {
+  const snapshot = {
+    requestId: request.requestId,
+    to: request.practitionerEmail,
+    subject: request.subject,
+    attachments: request.attachments.map((item) => ({
+      ...item,
+      bytes: new Uint8Array(item.bytes),
+    })),
+  };
+  return request.textBody === undefined ? snapshot : { ...snapshot, textBody: request.textBody };
+}
+
+export function parseMailGatewayRequest(value: unknown): MailGatewayRequest | undefined {
+  if (
+    !isRecord(value) ||
+    !hasOnlyKeys(value, ["requestId", "to", "subject", "textBody", "attachments"])
+  ) {
+    return undefined;
+  }
+  const requestId = value["requestId"];
+  const to = value["to"];
+  const subject = value["subject"];
+  const textBody = value["textBody"];
+  const attachments = parseAttachments(value["attachments"]);
+  if (
+    !isOutboundRequestId(requestId) ||
+    !isEmailAddress(to) ||
+    !isHeaderText(subject, inboxLimits.subjectCharacters) ||
+    (textBody !== undefined &&
+      (typeof textBody !== "string" || textBody.length > inboxLimits.textBodyCharacters)) ||
+    attachments === undefined ||
+    attachments.length === 0
+  ) {
+    return undefined;
+  }
+  const snapshot = { requestId, to, subject, attachments };
+  return textBody === undefined ? snapshot : { ...snapshot, textBody };
+}
+
+export function parseMailGatewayResponse(value: unknown): MailGatewayResponse | undefined {
+  if (!isRecord(value)) {
+    return undefined;
+  }
+  if (value["status"] === "not-sent" && hasOnlyKeys(value, ["status"])) {
+    return { status: "not-sent" };
+  }
+  if (
+    value["status"] !== "sent" ||
+    !hasOnlyKeys(value, ["status", "providerMessageId", "sentAt"])
+  ) {
+    return undefined;
+  }
+  const providerMessageId = value["providerMessageId"];
+  const sentAt = value["sentAt"];
+  if (
+    !isProviderMessageId(providerMessageId) ||
+    !isTimestampWithTimezone(sentAt)
+  ) {
+    return undefined;
+  }
+  return { status: "sent", providerMessageId, sentAt };
 }
 
 function parseAppointmentClassification(
