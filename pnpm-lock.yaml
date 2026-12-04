@@ -110,6 +110,8 @@ importers:
 
   features/health: {}
 
+  features/inbox: {}
+
   features/insights:
     dependencies:
       '@steve/shared':
