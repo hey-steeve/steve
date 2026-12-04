@@ -253,11 +253,6 @@ export function createInbox(options: CreateInboxOptions): Inbox {
       try {
         rawResponse = await mailGateway.send(gatewayRequestOf(request));
       } catch {
-        try {
-          await options.storage.releaseOutbound(request.requestId);
-        } catch {
-          return notSent("STORAGE_FAILURE");
-        }
         return notSent("DELIVERY_FAILURE");
       }
 
@@ -267,15 +262,16 @@ export function createInbox(options: CreateInboxOptions): Inbox {
       } catch {
         response = undefined;
       }
-      if (response === undefined || response.status === "not-sent") {
+      if (response === undefined) {
+        return notSent("INVALID_GATEWAY_RESPONSE");
+      }
+      if (response.status === "not-sent") {
         try {
           await options.storage.releaseOutbound(request.requestId);
         } catch {
           return notSent("STORAGE_FAILURE");
         }
-        return notSent(
-          response === undefined ? "INVALID_GATEWAY_RESPONSE" : "GATEWAY_REJECTED",
-        );
+        return notSent("GATEWAY_REJECTED");
       }
 
       try {
