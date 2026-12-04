@@ -1135,6 +1135,10 @@ describe("dispatch and answer serialization", () => {
       sentAt: END,
       answer: { value: "done", answeredAt: later },
     });
+    expect(hold.entries.map((entry) => `${entry.action}:${entry.subject.id}`).slice(-2)).toEqual([
+      `notification-sent:${QID}`,
+      `answer:${QID}`,
+    ]);
   });
 
   it("does not block different ids on each other", async () => {
