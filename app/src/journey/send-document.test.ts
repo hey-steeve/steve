@@ -233,6 +233,37 @@ describe("sendStoredDocument", () => {
     expect(await entries(runtime, "failure")).toHaveLength(1);
   });
 
+  it.each([
+    ["document not found", () => request("missing-doc"), (id: string) => request(id)],
+    [
+      "invalid recipient",
+      (id: string) => request(id, { practitionerEmail: "not-an-email" }),
+      (id: string) => request(id),
+    ],
+  ])("accepts a corrected retry after %s with the same requestId", async (_name, bad, good) => {
+    const { runtime, gateway, doc } = await setup();
+    const first = await runtime.sendStoredDocument(bad(doc.id));
+    expect(first).toMatchObject({ status: "error" });
+    expect(first).not.toEqual({ status: "error", reason: "request-mismatch" });
+    expect(await runtime.sendStoredDocument(good(doc.id))).toMatchObject({ status: "sent", deduplicated: false });
+    expect(gateway.getHistory()).toHaveLength(1);
+  });
+
+  it("keeps the fingerprint after an ambiguous delivery failure", async () => {
+    const { runtime, doc } = await setup([{ type: "failure" }]);
+    expect(await runtime.sendStoredDocument(request(doc.id))).toEqual({ status: "error", reason: "delivery-failure" });
+    expect(await runtime.sendStoredDocument(request(doc.id, { subject: "Other subject" }))).toEqual({
+      status: "error",
+      reason: "request-mismatch",
+    });
+  });
+
+  it("frees the fingerprint after a clear gateway rejection", async () => {
+    const { runtime, doc } = await setup([{ type: "not-sent" }, sentStep]);
+    expect(await runtime.sendStoredDocument(request(doc.id))).toEqual({ status: "error", reason: "gateway-rejected" });
+    expect(await runtime.sendStoredDocument(request(doc.id, { subject: "Other subject" }))).toMatchObject({ status: "sent" });
+  });
+
   it("throws on a bad clock, with no send and no log", async () => {
     const { vault, gateway, doc } = await setup();
     const inbox = createInbox({ classifier, storage: new InMemoryInboxStorage(), mailGateway: gateway });

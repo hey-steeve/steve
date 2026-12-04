@@ -1,6 +1,7 @@
+import type { ActionLog } from "@steve/action-log";
 import type { Agenda, ConfirmedAppointment } from "@steve/agenda";
-import type { NotificationService } from "@steve/reminders";
-import type { ActionLogWriter, NewActionLogEntry } from "@steve/shared";
+import type { NotificationService, ReminderError } from "@steve/reminders";
+import type { NewActionLogEntry } from "@steve/shared";
 import { planFollowUp } from "./follow-up.ts";
 import type { PendingConfirmation, PendingConfirmationStore, PendingReason } from "./pending-confirmations.ts";
 import { parsePendingConfirmation, PendingConfirmationsFullError } from "./pending-confirmations.ts";
@@ -22,7 +23,7 @@ export type ValidateEmailConfirmationResult =
 
 export type EmailConfirmationDeps = {
   readonly agenda: Agenda;
-  readonly actionLog: ActionLogWriter;
+  readonly actionLog: Pick<ActionLog, "read" | "append">;
   readonly notifications: NotificationService;
   readonly store: PendingConfirmationStore;
   readonly runExclusive: <T>(id: string, task: () => Promise<T>) => Promise<T>;
@@ -117,6 +118,18 @@ export function createEmailConfirmation(deps: EmailConfirmationDeps) {
     }
   };
 
+  async function existingReminders(
+    appointmentId: string,
+  ): Promise<{ readonly ok: true; readonly value: Planned } | { readonly ok: false; readonly code: ReminderError["code"] }> {
+    try {
+      const listed = await notifications.list();
+      if (!listed.ok) return { ok: false, code: listed.error.code };
+      return { ok: true, value: listed.value.filter((n) => n.appointmentId === appointmentId) };
+    } catch {
+      return { ok: false, code: "STORAGE_FAILURE" };
+    }
+  }
+
   async function receiveLocked(event: unknown): Promise<ReceiveEmailConfirmationResult> {
     const record = recordFromEvent(event);
     if (record === undefined) return { status: "rejected", reason: "invalid-event" };
@@ -166,24 +179,58 @@ export function createEmailConfirmation(deps: EmailConfirmationDeps) {
     }
     const appointmentId = decision.match.id;
     const at = clock();
-    const planned = await planFollowUp({ appointmentId, minutesBefore: 60 }, notifications);
-    if (!planned.ok && planned.error.code === "CLOCK_FAILURE") throw new TypeError(CLOCK_MESSAGE);
-    if (!planned.ok && planned.error.code !== "DUPLICATE_REMINDER") {
-      return { status: "error", reason: planned.error.code };
+    // Past the cutoff the planner cannot plan: accept only reminders already planned, and log nothing otherwise.
+    let preExisting: Planned | undefined;
+    if (Date.parse(decision.match.startsAt) - 60 * 60_000 <= Date.parse(at)) {
+      const found = await existingReminders(appointmentId);
+      if (!found.ok) return { status: "error", reason: found.code };
+      if (found.value.length === 0) return { status: "error", reason: "INVALID_REMINDER_TIME" };
+      preExisting = found.value;
+    }
+    const pendingLogFailed = (): ValidateEmailConfirmationResult =>
+      update({ ...record, status: "pending", pendingReason: "log-failed" })
+        ? { status: "error", reason: "log-failed" }
+        : { status: "error", reason: "store-failed" };
+    let alreadyLogged: boolean;
+    try {
+      const entries = await actionLog.read({ subject: { kind: "email", id } });
+      alreadyLogged = entries.some((e) => e.action === "email-confirmation-validated" && e.outcome.status === "success");
+    } catch {
+      return pendingLogFailed();
+    }
+    if (
+      !alreadyLogged &&
+      !(await log({
+        actor: { kind: "user" },
+        action: "email-confirmation-validated",
+        outcome: { status: "success", detail: "validated, linked to existing calendar entry" },
+        subject: { kind: "email", id },
+      }, at))
+    ) {
+      return pendingLogFailed();
+    }
+    let reminders: Planned = [];
+    if (preExisting !== undefined) {
+      reminders = preExisting;
+    } else {
+      const planned = await planFollowUp({ appointmentId, minutesBefore: 60 }, notifications);
+      if (planned.ok) {
+        reminders = planned.value;
+      } else if (planned.error.code === "CLOCK_FAILURE") {
+        throw new TypeError(CLOCK_MESSAGE);
+      } else if (planned.error.code === "INVALID_REMINDER_TIME") {
+        // Clock moved past the cutoff during planning: accept only reminders already planned.
+        const found = await existingReminders(appointmentId);
+        if (!found.ok) return { status: "error", reason: found.code };
+        if (found.value.length === 0) return { status: "error", reason: planned.error.code };
+        reminders = found.value;
+      } else if (planned.error.code !== "DUPLICATE_REMINDER") {
+        return { status: "error", reason: planned.error.code };
+      }
     }
     const { pendingReason: _cleared, ...rest } = record;
     if (!update({ ...rest, status: "validated", appointmentId })) return { status: "error", reason: "store-failed" };
-    const logged = await log({
-      actor: { kind: "user" },
-      action: "email-confirmation-validated",
-      outcome: { status: "success", detail: "validated, linked to existing calendar entry" },
-      subject: { kind: "email", id },
-    }, at);
-    if (!logged) {
-      if (!update({ ...record, status: "pending", pendingReason: "log-failed" })) return { status: "error", reason: "store-failed" };
-      return { status: "error", reason: "log-failed" };
-    }
-    return { status: "validated", appointmentId, calendar: "existing", notifications: planned.ok ? planned.value : [] };
+    return { status: "validated", appointmentId, calendar: "existing", notifications: reminders };
   }
 
   return {

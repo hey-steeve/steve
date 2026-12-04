@@ -49,6 +49,8 @@ export function createReceivedDocuments(deps: ReceivedDocumentsDeps): {
   receiveInboundMessage(message: unknown): Promise<ReceiveInboundMessageResult>;
 } {
   const { inbox, vault, actionLog, store, runExclusive, now } = deps;
+  // Ingested but not staged. A process restart loses these.
+  const unstaged = new Map<string, readonly ReceivedDocument[]>();
   type Stored = { readonly kind: "stored" } | { readonly kind: "rejected" | "error"; readonly code: string };
   async function storeInVault(v: NonNullable<typeof vault>, id: string, sourceId: string, doc: ReceivedDocument): Promise<Stored> {
     const mimeType = supportedDocumentMimeTypes.find((m) => m === doc.mimeType);
@@ -137,12 +139,32 @@ export function createReceivedDocuments(deps: ReceivedDocumentsDeps): {
   ): Promise<ReceiveInboundMessageResult> {
     let documents: readonly ReceivedDocument[] = [];
     let confirmations: readonly AppointmentConfirmationReceivedEvent[] = [];
+    let existing: ReturnType<typeof store.get>;
+    let readable = true;
     try {
-      const existing = store.get(providerMessageId);
-      if (existing !== undefined) documents = existing.documents;
-      else if (store.count() >= maxReceivedMessages) return { status: "error", reason: "store-full" };
+      existing = store.get(providerMessageId);
     } catch {
-      return { status: "error", reason: "store-failure" };
+      readable = false;
+    }
+    const held = unstaged.get(providerMessageId);
+    if (existing !== undefined) {
+      documents = existing.documents;
+      unstaged.delete(providerMessageId);
+    } else if (held !== undefined) {
+      documents = held;
+      try {
+        store.add({ providerMessageId, documents });
+        unstaged.delete(providerMessageId);
+      } catch {
+        // Best effort: the memory copy stays.
+      }
+    } else {
+      if (!readable) return { status: "error", reason: "store-failure" };
+      try {
+        if (store.count() + unstaged.size >= maxReceivedMessages) return { status: "error", reason: "store-full" };
+      } catch {
+        return { status: "error", reason: "store-failure" };
+      }
     }
     if (documents.length === 0) {
       let ingested: Awaited<ReturnType<typeof i.ingestMessage>>;
@@ -172,7 +194,7 @@ export function createReceivedDocuments(deps: ReceivedDocumentsDeps): {
         try {
           store.add({ providerMessageId, documents });
         } catch {
-          return { status: "error", reason: "store-failure" };
+          if (unstaged.size < maxReceivedMessages) unstaged.set(providerMessageId, documents);
         }
       }
     }
@@ -180,6 +202,7 @@ export function createReceivedDocuments(deps: ReceivedDocumentsDeps): {
     for (const doc of documents) outcomes.push(await processDocument(v, at, providerMessageId, doc));
     const complete = outcomes.every((o) => o.complete);
     if (complete && documents.length > 0) {
+      unstaged.delete(providerMessageId);
       try {
         store.remove(providerMessageId);
       } catch {

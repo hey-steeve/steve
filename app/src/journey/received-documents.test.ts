@@ -9,6 +9,7 @@ import type { ActionSubject } from "@steve/shared";
 import { InMemoryDocumentStorage, ScriptedSummarizer, createVault } from "@steve/vault";
 import type { StoredDocument } from "@steve/vault";
 import { createFileReceivedDocumentStore, maxReceivedMessages } from "./received-document-store.ts";
+import type { ReceivedDocumentStore } from "./received-document-store.ts";
 import { createReceivedDocuments } from "./received-documents.ts";
 import { createJourneyRuntime } from "./runtime.ts";
 
@@ -420,6 +421,119 @@ describe("received documents journey", () => {
     expect(await runtime.receiveInboundMessage(two)).toMatchObject({ status: "processed" });
     expect(await entries(idA)).toEqual(["document-stored:success:inbox-attachment", "document-summarized:success:summary-made"]);
     expect(summarize.mock.calls.filter(([id]) => id === idA)).toHaveLength(1);
+  });
+
+  describe("staging write failure", () => {
+    function flow(options: { storage: InMemoryDocumentStorage; documentIds: string[] }) {
+      const { runtime, vault, ingest, entries } = setup(options);
+      const inner = createFileReceivedDocumentStore({ path: receivedFile() });
+      let addFailures = 1;
+      const store: ReceivedDocumentStore = {
+        ...inner,
+        add: (record) => {
+          if (addFailures > 0) {
+            addFailures -= 1;
+            throw new Error("synthetic staging failure");
+          }
+          return inner.add(record);
+        },
+      };
+      const received = createReceivedDocuments({
+        inbox: { ingestMessage: ingest },
+        vault,
+        actionLog: runtime.actionLog,
+        store,
+        runExclusive: (_id, task) => task(),
+        now,
+      });
+      return { received, vault, ingest, entries };
+    }
+
+    it("keeps the attachments in memory when the vault also fails, and retries without ingesting", async () => {
+      const storage = new ScriptedStorage();
+      storage.outcomes = ["throw"];
+      const id = stableId("msg-1", "att-1");
+      const { received, vault, ingest, entries } = flow({ storage, documentIds: [id] });
+      expect(await received.receiveInboundMessage(message())).toMatchObject({ status: "retry-needed" });
+      expect(ingest).toHaveBeenCalledTimes(1);
+      expect(await received.receiveInboundMessage(message())).toMatchObject({ status: "processed" });
+      expect(ingest).toHaveBeenCalledTimes(1);
+      const doc = await vault.get(id);
+      expect(doc.ok).toBe(true);
+      expect(await entries(id)).toEqual(["document-stored:failure:STORAGE_FAILURE", "document-stored:success:inbox-attachment", "document-summarized:success:summary-made"]);
+      expect(recordsOnDisk()).toEqual([]);
+    });
+
+    it("processes in the same call when the vault is fine, then reports a duplicate", async () => {
+      const id = stableId("msg-1", "att-1");
+      const { received, vault, ingest, entries } = flow({ storage: new InMemoryDocumentStorage(), documentIds: [id] });
+      expect(await received.receiveInboundMessage(message())).toMatchObject({ status: "processed" });
+      const listed = await vault.list();
+      expect(listed.ok && listed.value).toHaveLength(1);
+      expect(await received.receiveInboundMessage(message())).toEqual({ status: "duplicate" });
+      expect(ingest).toHaveBeenCalledTimes(2);
+      expect(await entries(id)).toHaveLength(2);
+    });
+  });
+
+  describe("memory-held messages", () => {
+    function held(options: { storage: InMemoryDocumentStorage; documentIds?: string[]; getFails?: () => boolean }) {
+      const { runtime, vault, ingest } = setup({ storage: options.storage, documentIds: options.documentIds ?? [] });
+      const inner = createFileReceivedDocumentStore({ path: receivedFile() });
+      const store: ReceivedDocumentStore = {
+        ...inner,
+        add: () => {
+          throw new Error("synthetic staging failure");
+        },
+        get: (id) => {
+          if (options.getFails?.() === true) throw new Error("synthetic read failure");
+          return inner.get(id);
+        },
+      };
+      const received = createReceivedDocuments({
+        inbox: { ingestMessage: ingest },
+        vault,
+        actionLog: runtime.actionLog,
+        store,
+        runExclusive: (_id, task) => task(),
+        now,
+      });
+      return { received, ingest };
+    }
+
+    it("returns store-full without ingesting when memory-held messages fill the cap", async () => {
+      const storage = new ScriptedStorage();
+      storage.outcomes = Array.from({ length: maxReceivedMessages }, () => "throw");
+      const { received, ingest } = held({ storage });
+      for (let i = 0; i < maxReceivedMessages; i += 1) {
+        const result = await received.receiveInboundMessage(message(`msg-${i}`, [attachment("att-1", `${bodyText} ${i}`)]));
+        expect(result).toMatchObject({ status: "retry-needed" });
+      }
+      expect(ingest).toHaveBeenCalledTimes(maxReceivedMessages);
+      expect(await received.receiveInboundMessage(message("msg-over", [attachment("att-1", `${bodyText} over`)]))).toEqual({
+        status: "error",
+        reason: "store-full",
+      });
+      expect(ingest).toHaveBeenCalledTimes(maxReceivedMessages);
+    });
+
+    it("uses the memory copy when the store read throws", async () => {
+      const storage = new ScriptedStorage();
+      storage.outcomes = ["throw"];
+      const id = stableId("msg-1", "att-1");
+      let failing = false;
+      const { received, ingest } = held({ storage, documentIds: [id], getFails: () => failing });
+      expect(await received.receiveInboundMessage(message())).toMatchObject({ status: "retry-needed" });
+      failing = true;
+      expect(await received.receiveInboundMessage(message())).toMatchObject({ status: "processed" });
+      expect(ingest).toHaveBeenCalledTimes(1);
+    });
+
+    it("returns store-failure when the read throws and memory has no copy", async () => {
+      const { received, ingest } = held({ storage: new InMemoryDocumentStorage(), getFails: () => true });
+      expect(await received.receiveInboundMessage(message())).toEqual({ status: "error", reason: "store-failure" });
+      expect(ingest).not.toHaveBeenCalled();
+    });
   });
 
   it("rejects a clock that is not a Date, with no ingest", async () => {

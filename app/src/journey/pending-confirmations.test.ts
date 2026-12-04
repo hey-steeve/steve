@@ -24,6 +24,19 @@ afterEach(() => rmSync(dir, { recursive: true, force: true }));
 const open = () => createFilePendingConfirmationStore({ path });
 
 describe("pending confirmation store", () => {
+  it.each([
+    [".1", true],
+    [".12", true],
+    [".123", true],
+    [".1234", false],
+    [".", false],
+  ])("timestamp fraction %s accepted: %s", (fraction, accepted) => {
+    const startsAt = `2026-12-02T10:00:00${fraction}+01:00`;
+    writeFileSync(path, JSON.stringify([record("m1", { confirmation: { ...record("m1").confirmation, startsAt } })]));
+    if (accepted) expect(open().get("m1")?.confirmation.startsAt).toBe(startsAt);
+    else expect(() => open().list()).toThrow();
+  });
+
   it("missing file is empty", () => {
     expect(open().list()).toEqual([]);
     expect(open().get("m1")).toBeUndefined();
