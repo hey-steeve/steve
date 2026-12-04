@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createFileReceivedDocumentStore, maxReceivedMessages, ReceivedDocumentsFullError } from "./received-document-store.ts";
+import { createFileReceivedDocumentStore, maxReceivedMessages } from "./received-document-store.ts";
 import type { ReceivedMessageRecord } from "./received-document-store.ts";
 
 let dir: string;
@@ -71,7 +71,7 @@ describe("received document store", () => {
   it("throws at the cap", () => {
     const store = createFileReceivedDocumentStore({ path });
     for (let i = 0; i < maxReceivedMessages; i += 1) store.add(record(`m${i}`));
-    expect(() => store.add(record("one-more"))).toThrow(ReceivedDocumentsFullError);
+    expect(() => store.add(record("one-more"))).toThrow("received documents: store is full");
     expect(store.add(record("m0"))).toBe("exists");
     expect(store.count()).toBe(maxReceivedMessages);
   });

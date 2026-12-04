@@ -16,13 +16,6 @@ export type ReceivedMessageRecord = {
 
 export const maxReceivedMessages = 50;
 
-export class ReceivedDocumentsFullError extends Error {
-  constructor() {
-    super("received documents: store is full");
-    this.name = "ReceivedDocumentsFullError";
-  }
-}
-
 export type ReceivedDocumentStore = {
   get(providerMessageId: string): ReceivedMessageRecord | undefined;
   count(): number;
@@ -44,8 +37,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function asObject(value: unknown, required: readonly string[]): Record<string, unknown> {
   if (!isRecord(value)) return corrupt();
   const keys = Object.keys(value);
-  if (keys.some((key) => forbiddenKeys.has(key) || !required.includes(key))) return corrupt();
-  if (!required.every((key) => keys.includes(key))) return corrupt();
+  if (keys.some((key) => forbiddenKeys.has(key) || !required.includes(key)) || !required.every((key) => keys.includes(key))) return corrupt();
   return value;
 }
 
@@ -62,7 +54,6 @@ function decodeBytes(value: unknown): Uint8Array {
   return new Uint8Array(bytes);
 }
 
-/** Parses the on-disk shape (base64 bytes). Each field is read once into a local. */
 function parseStored(input: unknown): ReceivedMessageRecord {
   const root = asObject(input, ["providerMessageId", "documents"]);
   const idValue = root["providerMessageId"];
@@ -119,7 +110,6 @@ function readAll(path: string): ReceivedMessageRecord[] {
   return records;
 }
 
-/** File store. Single process; the journey serializes writes with `runExclusive`. A corrupt file throws. */
 export function createFileReceivedDocumentStore(options: { readonly path: string }): ReceivedDocumentStore {
   const { path } = options;
   return {
@@ -129,7 +119,7 @@ export function createFileReceivedDocumentStore(options: { readonly path: string
       const record = parseStored(toStored(input));
       const records = readAll(path);
       if (records.some((r) => r.providerMessageId === record.providerMessageId)) return "exists";
-      if (records.length >= maxReceivedMessages) throw new ReceivedDocumentsFullError();
+      if (records.length >= maxReceivedMessages) throw new TypeError("received documents: store is full");
       writeJsonAtomic(path, [...records, record].map(toStored));
       return "added";
     },

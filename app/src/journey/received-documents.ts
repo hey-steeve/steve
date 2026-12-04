@@ -41,7 +41,7 @@ export type ReceivedDocumentsDeps = {
 };
 
 const CLOCK_MESSAGE = "journey: invalid clock";
-const TERMINAL = new Set(["INVALID_DOCUMENT", "UNSUPPORTED_CONTENT_TYPE", "CONTENT_TOO_LARGE", "DUPLICATE_CONTENT"]);
+const TERMINAL = new Set(["INVALID_DOCUMENT", "UNSUPPORTED_CONTENT_TYPE", "DUPLICATE_CONTENT"]);
 
 const sha256 = (value: string): string => createHash("sha256").update(value).digest("hex");
 
@@ -49,32 +49,24 @@ export function createReceivedDocuments(deps: ReceivedDocumentsDeps): {
   receiveInboundMessage(message: unknown): Promise<ReceiveInboundMessageResult>;
 } {
   const { inbox, vault, actionLog, store, runExclusive, now } = deps;
-
   type Stored = { readonly kind: "stored" } | { readonly kind: "rejected" | "error"; readonly code: string };
-
   async function storeInVault(v: NonNullable<typeof vault>, id: string, sourceId: string, doc: ReceivedDocument): Promise<Stored> {
     const mimeType = supportedDocumentMimeTypes.find((m) => m === doc.mimeType);
     if (mimeType === undefined) return { kind: "rejected", code: "UNSUPPORTED_CONTENT_TYPE" };
     try {
-      const stored = await v.store({
-        id,
-        fileName: doc.fileName,
-        mimeType,
-        content: doc.bytes,
-        provenance: { kind: "inbox-attachment", sourceId },
-      });
+      const stored = await v.store({ id, fileName: doc.fileName, mimeType, content: doc.bytes, provenance: { kind: "inbox-attachment", sourceId } });
       if (stored.ok) return { kind: "stored" };
       const code = stored.error.code;
       if (code === "DUPLICATE_DOCUMENT") {
         const found = await v.get(id);
         return found.ok ? { kind: "stored" } : { kind: "error", code: found.error.code };
       }
-      return { kind: TERMINAL.has(code) ? "rejected" : "error", code };
+      const terminal = TERMINAL.has(code) || (code === "CONTENT_TOO_LARGE" && stored.error.field === "content");
+      return { kind: terminal ? "rejected" : "error", code };
     } catch {
       return { kind: "error", code: "STORAGE_FAILURE" };
     }
   }
-
   async function processDocument(
     v: NonNullable<typeof vault>,
     at: string,
@@ -86,13 +78,11 @@ export function createReceivedDocuments(deps: ReceivedDocumentsDeps): {
       providerMessageId.length <= vaultLimits.metadataSourceCharacters ? providerMessageId : `sha256-${sha256(providerMessageId)}`;
     const subject = { kind: "document", id: documentId } as const;
     const base = { attachmentId: doc.attachmentId, documentId };
-
     const result = await storeInVault(v, documentId, sourceId, doc);
     const status = result.kind;
     const reason = result.kind === "stored" ? undefined : result.code;
     const outcome = (summary: ReceivedDocumentOutcome["summary"], complete: boolean): ReceivedDocumentOutcome =>
       reason === undefined ? { ...base, status, summary, complete } : { ...base, status, reason, summary, complete };
-
     let history: readonly ActionLogEntry[];
     try {
       history = await actionLog.read({ subject });
@@ -114,7 +104,6 @@ export function createReceivedDocuments(deps: ReceivedDocumentsDeps): {
         return false;
       }
     };
-
     if (result.kind === "error") {
       await append("document-stored", "failure", result.code);
       return outcome("not-attempted", false);
@@ -128,7 +117,6 @@ export function createReceivedDocuments(deps: ReceivedDocumentsDeps): {
     }
     const existing = find("document-summarized");
     if (existing !== undefined) return outcome(existing.outcome.status === "success" ? "made" : "failed", true);
-
     let summarized: Awaited<ReturnType<typeof v.summarize>>;
     try {
       summarized = await v.summarize(documentId);
@@ -140,7 +128,6 @@ export function createReceivedDocuments(deps: ReceivedDocumentsDeps): {
       : await append("document-summarized", "failure", summarized.error.code);
     return outcome(summarized.ok ? "made" : "failed", logged);
   }
-
   async function locked(
     i: NonNullable<typeof inbox>,
     v: NonNullable<typeof vault>,
@@ -164,7 +151,9 @@ export function createReceivedDocuments(deps: ReceivedDocumentsDeps): {
       } catch {
         return { status: "error", reason: "inbox-failure" };
       }
-      if (ingested.status === "failed") return { status: "error", reason: "inbox-failure" };
+      if (ingested.status === "failed") {
+        return { status: "error", reason: ingested.error.code === "INVALID_MESSAGE" ? "invalid-message" : "inbox-failure" };
+      }
       if (ingested.status === "unsupported") return { status: "unsupported" };
       if (ingested.status === "duplicate") return { status: "duplicate" };
       const received: ReceivedDocument[] = [];
@@ -187,7 +176,6 @@ export function createReceivedDocuments(deps: ReceivedDocumentsDeps): {
         }
       }
     }
-
     const outcomes: ReceivedDocumentOutcome[] = [];
     for (const doc of documents) outcomes.push(await processDocument(v, at, providerMessageId, doc));
     const complete = outcomes.every((o) => o.complete);
@@ -200,7 +188,6 @@ export function createReceivedDocuments(deps: ReceivedDocumentsDeps): {
     }
     return { status: complete ? "processed" : "retry-needed", providerMessageId, documents: outcomes, confirmations };
   }
-
   return {
     async receiveInboundMessage(message) {
       let at: string;
@@ -218,7 +205,7 @@ export function createReceivedDocuments(deps: ReceivedDocumentsDeps): {
       }
       const providerMessageId = idValue;
       if (inbox === undefined || vault === undefined) return { status: "error", reason: "dependency-unavailable" };
-      return runExclusive(`inbound:${providerMessageId}`, () => locked(inbox, vault, at, message, providerMessageId));
+      return runExclusive("received-documents", () => locked(inbox, vault, at, message, providerMessageId));
     },
   };
 }

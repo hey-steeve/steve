@@ -66,8 +66,21 @@ class FlakyStorage extends InMemoryDocumentStorage {
   }
 }
 
+class ScriptedStorage extends InMemoryDocumentStorage {
+  outcomes: ("ok" | "capacity-exceeded" | "throw")[] = [];
+  override async create(document: StoredDocument) {
+    const next = this.outcomes.shift();
+    if (next === "throw") throw new Error("synthetic storage failure");
+    if (next === "capacity-exceeded") return next;
+    return super.create(document);
+  }
+}
+
 let dir: string;
 const now = () => new Date("2026-12-01T07:10:00.000Z");
+const noSend: Inbox["sendDocument"] = async () => {
+  throw new Error("unused");
+};
 const receivedFile = () => join(dir, "received-documents.json");
 const recordsOnDisk = (): unknown[] => {
   const parsed: unknown = JSON.parse(readFileSync(receivedFile(), "utf8"));
@@ -100,7 +113,7 @@ function setup(options: { storage?: InMemoryDocumentStorage; summarize?: boolean
     clock: { now: () => "2026-12-01T07:00:00.000Z" },
   });
   const ingest = vi.fn((m: unknown) => realInbox.ingestMessage(m));
-  const runtime = createJourneyRuntime({ dataDir: dir, now, vault, inbox: { ingestMessage: ingest } });
+  const runtime = createJourneyRuntime({ dataDir: dir, now, vault, inbox: { ingestMessage: ingest, sendDocument: noSend } });
   const entries = async (id: string) => (await runtime.actionLog.read({ subject: subjectOf(id) })).map((e) => `${e.action}:${e.outcome.status}:${e.outcome.detail ?? ""}`);
   return { runtime, vault, store, ingest, entries };
 }
@@ -254,7 +267,7 @@ describe("received documents journey", () => {
     const documentEvent: DocumentReceivedEvent = { type: "document-received", provenance: confirmation.provenance, document: attachment(), verification: "unverified" };
     const { vault } = setup();
     const ingestMessage = async (): Promise<IngestMessageResult> => ({ status: "processed", events: [confirmation, documentEvent] });
-    const runtime = createJourneyRuntime({ dataDir: dir, now, vault, inbox: { ingestMessage } });
+    const runtime = createJourneyRuntime({ dataDir: dir, now, vault, inbox: { ingestMessage, sendDocument: noSend } });
     const result = await runtime.receiveInboundMessage(message());
     expect(result).toMatchObject({ status: "processed", confirmations: [confirmation] });
     const all = await runtime.actionLog.read();
@@ -278,18 +291,20 @@ describe("received documents journey", () => {
   it("returns inbox outcomes without touching the vault", async () => {
     const outcomes: IngestMessageResult[] = [
       { status: "failed", error: { code: "STORAGE_FAILURE", message: "x" } },
+      { status: "failed", error: { code: "INVALID_MESSAGE", message: "x" } },
       { status: "unsupported", reason: "message-unsupported", provenance: { providerMessageId: "msg-1", from: "a@example.test", to: "b@example.test", subject: "s", receivedAt: "2026-12-01T08:00:00+01:00" } },
     ];
     const { vault, store } = setup();
     const results: unknown[] = [];
     for (const outcome of outcomes) {
-      const runtime = createJourneyRuntime({ dataDir: dir, now, vault, inbox: { ingestMessage: async () => outcome } });
+      const runtime = createJourneyRuntime({ dataDir: dir, now, vault, inbox: { ingestMessage: async () => outcome, sendDocument: noSend } });
       results.push(await runtime.receiveInboundMessage(message()));
     }
-    const thrower = createJourneyRuntime({ dataDir: dir, now, vault, inbox: { ingestMessage: async () => { throw new Error("boom"); } } });
+    const thrower = createJourneyRuntime({ dataDir: dir, now, vault, inbox: { ingestMessage: async () => { throw new Error("boom"); }, sendDocument: noSend } });
     results.push(await thrower.receiveInboundMessage(message()));
     expect(results).toEqual([
       { status: "error", reason: "inbox-failure" },
+      { status: "error", reason: "invalid-message" },
       { status: "unsupported" },
       { status: "error", reason: "inbox-failure" },
     ]);
@@ -298,7 +313,7 @@ describe("received documents journey", () => {
 
   it("rejects a bad clock, an invalid message and missing dependencies", async () => {
     const { vault, ingest } = setup();
-    const inbox: Pick<Inbox, "ingestMessage"> = { ingestMessage: ingest };
+    const inbox: Pick<Inbox, "ingestMessage" | "sendDocument"> = { ingestMessage: ingest, sendDocument: noSend };
     const badClock = createJourneyRuntime({ dataDir: dir, now: () => new Date("nope"), vault, inbox });
     await expect(badClock.receiveInboundMessage(message())).rejects.toThrow("journey: invalid clock");
     expect(ingest).not.toHaveBeenCalled();
@@ -350,5 +365,78 @@ describe("received documents journey", () => {
     const doc = await vault.get(id);
     expect(doc.ok && doc.value.provenance).toEqual({ kind: "inbox-attachment", sourceId: `sha256-${sha(long)}` });
     expect(doc.ok && doc.value.provenance.sourceId).toMatch(/^sha256-[0-9a-f]{64}$/);
+  });
+
+  it("treats a full vault as retryable and keeps the record", async () => {
+    const storage = new ScriptedStorage();
+    storage.outcomes = ["capacity-exceeded"];
+    const id = stableId("msg-1", "att-1");
+    const { runtime, ingest } = setup({ storage, documentIds: [id] });
+    expect(await runtime.receiveInboundMessage(message())).toMatchObject({
+      status: "retry-needed",
+      documents: [{ status: "error", reason: "CONTENT_TOO_LARGE", complete: false }],
+    });
+    expect(recordsOnDisk()).toHaveLength(1);
+    expect(await runtime.receiveInboundMessage(message())).toMatchObject({ status: "processed" });
+    expect(ingest).toHaveBeenCalledTimes(1);
+  });
+
+  it("shares one lock so two messages cannot both pass the store cap", async () => {
+    const store = createFileReceivedDocumentStore({ path: receivedFile() });
+    for (let i = 0; i < maxReceivedMessages - 1; i += 1) {
+      store.add({ providerMessageId: `held-${i}`, documents: [{ attachmentId: "a", fileName: "a.txt", mimeType: "text/plain", bytes: new Uint8Array([1]) }] });
+    }
+    const storage = new ScriptedStorage();
+    storage.outcomes = ["throw"];
+    const { vault } = setup({ storage });
+    const realInbox = createInbox({
+      classifier: { classify: async (m) => ({ type: "report", attachmentIds: m.attachments.map((a) => a.id) }) },
+      storage: new InMemoryInboxStorage(),
+      clock: { now: () => "2026-12-01T07:00:00.000Z" },
+    });
+    const ingest = vi.fn(async (m: unknown) => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      return realInbox.ingestMessage(m);
+    });
+    const runtime = createJourneyRuntime({ dataDir: dir, now, vault, inbox: { ingestMessage: ingest, sendDocument: noSend } });
+    const results = await Promise.all([
+      runtime.receiveInboundMessage(message("msg-a", [attachment("att-1", `${bodyText} one`)])),
+      runtime.receiveInboundMessage(message("msg-b", [attachment("att-1", `${bodyText} two`)])),
+    ]);
+    expect(results.map((r) => r.status).sort()).toEqual(["error", "retry-needed"]);
+    expect(results).toContainEqual({ status: "error", reason: "store-full" });
+    expect(ingest).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not repeat finished steps for a document when a sibling fails once", async () => {
+    const storage = new ScriptedStorage();
+    storage.outcomes = ["ok", "throw"];
+    const idA = stableId("msg-1", "att-a");
+    const idB = stableId("msg-1", "att-b");
+    const { runtime, vault, entries } = setup({ storage, documentIds: [idA, idB] });
+    const summarize = vi.spyOn(vault, "summarize");
+    const two = message("msg-1", [attachment("att-a", `${bodyText} A`), attachment("att-b", `${bodyText} B`)]);
+    expect(await runtime.receiveInboundMessage(two)).toMatchObject({ status: "retry-needed" });
+    expect(await runtime.receiveInboundMessage(two)).toMatchObject({ status: "processed" });
+    expect(await entries(idA)).toEqual(["document-stored:success:inbox-attachment", "document-summarized:success:summary-made"]);
+    expect(summarize.mock.calls.filter(([id]) => id === idA)).toHaveLength(1);
+  });
+
+  it("rejects a clock that is not a Date, with no ingest", async () => {
+    const { vault, ingest } = setup();
+    const fake: Date = Object.assign(Object.create(null), { toISOString: () => "2026-12-01T07:10:00.000Z", getTime: () => 1 });
+    const runtime = createJourneyRuntime({ dataDir: dir, now: () => fake, vault, inbox: { ingestMessage: ingest, sendDocument: noSend } });
+    await expect(runtime.receiveInboundMessage(message())).rejects.toThrow("journey: invalid clock");
+    expect(ingest).not.toHaveBeenCalled();
+  });
+
+  it("hands the vault a copy of the ingested bytes", async () => {
+    const { runtime, store, ingest } = setup();
+    await runtime.receiveInboundMessage(message());
+    const ingested = await ingest.mock.results[0]?.value;
+    const event = ingested.events.find((e: { type: string }) => e.type === "document-received");
+    const given = store.mock.calls[0]?.[0].content;
+    expect(given).toEqual(event.document.bytes);
+    expect(given).not.toBe(event.document.bytes);
   });
 });
