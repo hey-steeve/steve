@@ -1,7 +1,11 @@
 import {
   inboxLimits,
+  type AppointmentConfirmationClassification,
+  type InboundMessageClassification,
   type InboxAttachment,
+  type InboxProvenance,
   type NormalizedInboundMessage,
+  type ReportClassification,
 } from "./contracts.ts";
 
 const timestampPattern = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,3})?(Z|[+-](?:0\d|1\d|2[0-3]):[0-5]\d)$/;
@@ -100,8 +104,12 @@ function copyUnknownArray(value: unknown): readonly unknown[] | undefined {
     return undefined;
   }
 
+  const length = value.length;
+  if (!Number.isSafeInteger(length) || length < 0 || length > inboxLimits.attachmentCount) {
+    return undefined;
+  }
   const copy: unknown[] = [];
-  for (let index = 0; index < value.length; index += 1) {
+  for (let index = 0; index < length; index += 1) {
     copy.push(value[index]);
   }
   return copy;
@@ -215,3 +223,122 @@ export function parseNormalizedMessage(value: unknown): NormalizedInboundMessage
   return textBody === undefined ? snapshot : { ...snapshot, textBody };
 }
 
+function parseAppointmentClassification(
+  value: Record<string, unknown>,
+): AppointmentConfirmationClassification | undefined {
+  if (
+    !hasOnlyKeys(value, [
+      "type",
+      "reference",
+      "startsAt",
+      "endsAt",
+      "practitionerName",
+    ])
+  ) {
+    return undefined;
+  }
+  const reference = value["reference"];
+  const startsAt = value["startsAt"];
+  const endsAt = value["endsAt"];
+  const practitionerName = value["practitionerName"];
+  if (
+    !isBoundedNonBlankString(reference, inboxLimits.confirmationReferenceCharacters) ||
+    containsHeaderControl(reference) ||
+    !isTimestampWithTimezone(startsAt) ||
+    !isTimestampWithTimezone(endsAt) ||
+    Date.parse(endsAt) <= Date.parse(startsAt) ||
+    (practitionerName !== undefined &&
+      (!isBoundedNonBlankString(
+        practitionerName,
+        inboxLimits.practitionerNameCharacters,
+      ) ||
+        containsHeaderControl(practitionerName)))
+  ) {
+    return undefined;
+  }
+  const result = { type: "appointment-confirmation" as const, reference, startsAt, endsAt };
+  return practitionerName === undefined ? result : { ...result, practitionerName };
+}
+
+function parseReportClassification(
+  value: Record<string, unknown>,
+  message: NormalizedInboundMessage,
+): ReportClassification | undefined {
+  const report = parseReportStep(value);
+  if (report === undefined) {
+    return undefined;
+  }
+  const availableIds = new Set(message.attachments.map((attachment) => attachment.id));
+  return report.attachmentIds.every((id) => availableIds.has(id)) ? report : undefined;
+}
+
+function parseReportStep(
+  value: Record<string, unknown>,
+): ReportClassification | undefined {
+  if (!hasOnlyKeys(value, ["type", "attachmentIds"])) {
+    return undefined;
+  }
+  const rawIds = copyUnknownArray(value["attachmentIds"]);
+  if (rawIds === undefined || rawIds.length === 0 || rawIds.length > inboxLimits.attachmentCount) {
+    return undefined;
+  }
+  const attachmentIds: string[] = [];
+  const seenIds = new Set<string>();
+  for (const rawId of rawIds) {
+    if (
+      !isIdentifier(rawId, inboxLimits.attachmentIdCharacters) ||
+      seenIds.has(rawId)
+    ) {
+      return undefined;
+    }
+    seenIds.add(rawId);
+    attachmentIds.push(rawId);
+  }
+  return { type: "report", attachmentIds };
+}
+
+export function parseClassification(
+  value: unknown,
+  message: NormalizedInboundMessage,
+): InboundMessageClassification | undefined {
+  if (!isRecord(value)) {
+    return undefined;
+  }
+  const type = value["type"];
+  if (type === "appointment-confirmation") {
+    return parseAppointmentClassification(value);
+  }
+  if (type === "report") {
+    return parseReportClassification(value, message);
+  }
+  if (type === "unsupported" && hasOnlyKeys(value, ["type"])) {
+    return { type: "unsupported" };
+  }
+  return undefined;
+}
+
+export function copyMessage(message: NormalizedInboundMessage): NormalizedInboundMessage {
+  const attachments = message.attachments.map((attachment) => ({
+    ...attachment,
+    bytes: new Uint8Array(attachment.bytes),
+  }));
+  const copy = {
+    providerMessageId: message.providerMessageId,
+    from: message.from,
+    to: message.to,
+    subject: message.subject,
+    attachments,
+    receivedAt: message.receivedAt,
+  };
+  return message.textBody === undefined ? copy : { ...copy, textBody: message.textBody };
+}
+
+export function provenanceOf(message: NormalizedInboundMessage): InboxProvenance {
+  return {
+    providerMessageId: message.providerMessageId,
+    from: message.from,
+    to: message.to,
+    subject: message.subject,
+    receivedAt: message.receivedAt,
+  };
+}
