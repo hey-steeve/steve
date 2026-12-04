@@ -138,6 +138,8 @@ importers:
         specifier: workspace:*
         version: link:../../shared
 
+  features/vault: {}
+
   features/voice: {}
 
   shared:

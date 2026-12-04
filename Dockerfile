@@ -19,6 +19,7 @@ COPY features/directory/package.json features/directory/package.json
 COPY features/profile/package.json features/profile/package.json
 COPY features/reminders/package.json features/reminders/package.json
 COPY features/triage/package.json features/triage/package.json
+COPY features/vault/package.json features/vault/package.json
 COPY features/voice/package.json features/voice/package.json
 RUN pnpm install --frozen-lockfile
 
