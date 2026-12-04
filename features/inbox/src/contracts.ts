@@ -103,6 +103,7 @@ export type IngestMessageResult =
       readonly reason: "message-unsupported" | "invalid-classifier-output";
       readonly provenance: InboxProvenance;
     }
+  /** A second ingestMessage with the same providerMessageId returns duplicate with no events; the caller (journey) must save the events from the first receipt. */
   | { readonly status: "duplicate" }
   | {
       readonly status: "failed";
@@ -127,3 +128,28 @@ export type ScriptedInboundClassificationStep =
   | ReportClassification
   | UnsupportedClassification
   | { readonly type: "failure" };
+
+export interface InboxStorage {
+  getInbound(providerMessageId: string): Promise<ProcessedInboundRecord | undefined>;
+  createInbound(record: ProcessedInboundRecord): Promise<"created" | "duplicate">;
+}
+
+export interface MailGateway {
+  send(request: unknown): Promise<unknown>;
+}
+
+export interface InboxClock {
+  now(): string;
+}
+
+export interface CreateInboxOptions {
+  readonly classifier: InboundMessageClassifier;
+  // Optional until #209 (outbound send). This slice does not use it.
+  readonly mailGateway?: MailGateway;
+  readonly storage: InboxStorage;
+  readonly clock?: InboxClock;
+}
+
+export interface Inbox {
+  ingestMessage(message: unknown): Promise<IngestMessageResult>;
+}

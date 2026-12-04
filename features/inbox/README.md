@@ -104,6 +104,11 @@ performs create-if-absent recording, so only one concurrent caller returns the
 events. Storage and classifier exception details are contained and are never
 included in public errors.
 
+A second `ingestMessage` with the same `providerMessageId` returns
+`{ status: "duplicate" }` and no events, so the journey must save the events
+from the first receipt. `CreateInboxOptions.mailGateway` is optional until #209
+(outbound send), and `sendDocument` is not part of this slice.
+
 ## Scripted inbound classification
 
 `ScriptedInboundMessageClassifier` is an in-memory test adapter. It provides

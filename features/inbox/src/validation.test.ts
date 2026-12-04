@@ -123,4 +123,57 @@ describe("parseNormalizedMessage", () => {
   it("rejects a non-object message", () => {
     expect(parseNormalizedMessage(null)).toBeUndefined();
   });
+
+  describe("attachment array copy", () => {
+    const numericKey = /^(0|[1-9][0-9]*)$/;
+
+    function indexReads(target: unknown[], length?: () => number) {
+      const reads: number[] = [];
+      const proxy = new Proxy(target, {
+        get(object, key, receiver) {
+          if (typeof key === "string" && numericKey.test(key)) {
+            reads.push(Number(key));
+          }
+          if (key === "length" && length !== undefined) {
+            return length();
+          }
+          return Reflect.get(object, key, receiver);
+        },
+      });
+      return { proxy, reads };
+    }
+
+    it.each([
+      ["undefined elements", () => undefined],
+      ["valid attachments", () => attachment()],
+    ])("checks the length before reading any index (%s)", (_label, element) => {
+      const target = Array.from({ length: inboxLimits.attachmentCount + 1 }, element);
+      const { proxy, reads } = indexReads(target);
+      expect(parseNormalizedMessage(validMessage({ attachments: proxy }))).toBeUndefined();
+      expect(reads).toEqual([]);
+    });
+
+    it("reads the length once and never reads indices at or beyond the limit", () => {
+      let lengthReads = 0;
+      const { proxy, reads } = indexReads(
+        Array.from({ length: inboxLimits.attachmentCount }, () => undefined),
+        () => {
+          lengthReads += 1;
+          return lengthReads === 1 ? inboxLimits.attachmentCount : 1_000_000;
+        },
+      );
+      expect(parseNormalizedMessage(validMessage({ attachments: proxy }))).toBeUndefined();
+      expect(reads.length).toBeGreaterThan(0);
+      expect(Math.max(...reads)).toBeLessThan(inboxLimits.attachmentCount);
+    });
+
+    it("accepts exactly the attachment count limit", () => {
+      const attachments = Array.from({ length: inboxLimits.attachmentCount }, (_, index) =>
+        attachment(`attachment-${index}`),
+      );
+      expect(parseNormalizedMessage(validMessage({ attachments }))?.attachments).toHaveLength(
+        inboxLimits.attachmentCount,
+      );
+    });
+  });
 });
