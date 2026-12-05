@@ -10,6 +10,8 @@ The project is Alan AI Health Hack #2 on 28 Nov 2026.
 
 `@steve/insights` turns shared `Observation` values into a sourced biomarker synthesis. It does not diagnose.
 
+Design tokens live in `shared/src/design-tokens.ts` and are grouped into `color`, `radius`, `space`, `shadow`, `font`, `hero`, `radiusScale`, `spaceScale`, `typeScale`, `frost`, `elevation`, `motion`, `chip`, `demoTag`, and `contrastPairs`.
+
 ## Rules
 
 Validate feature inputs with Zod at a feature boundary only when that package already has Zod installed. Do not require that check at every boundary. A missing Zod check does not block a contributor pull request. Use only the parsed value. Reading the raw input again after validation is the validate-then-reread bug.
