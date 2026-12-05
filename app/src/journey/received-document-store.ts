@@ -119,13 +119,14 @@ export function createFileReceivedDocumentStore(options: {
 }): ReceivedDocumentStore {
   const { path, spillPath, writeJson = writeJsonAtomic } = options;
   if (path === spillPath) throw new TypeError("received documents: path and spillPath must differ");
+  /** Pure read: never writes. Drops identical spill duplicates in memory. `stale` says the spill file still holds them. */
   const readBoth = () => {
     const primary = readAll(path);
     const spill = readAll(spillPath);
     const primaryById = new Map(primary.map((p) => [p.providerMessageId, p]));
     const isDuplicate = (s: ReceivedMessageRecord) => primaryById.has(s.providerMessageId);
     const duplicates = spill.filter(isDuplicate);
-    if (duplicates.length === 0) return { primary, spill };
+    if (duplicates.length === 0) return { primary, spill, stale: false };
     const differs = (s: ReceivedMessageRecord): boolean => {
       const primaryRecord = primaryById.get(s.providerMessageId);
       return primaryRecord === undefined || JSON.stringify(toStored(primaryRecord)) !== JSON.stringify(toStored(s));
@@ -133,9 +134,13 @@ export function createFileReceivedDocumentStore(options: {
     if (duplicates.some(differs)) {
       throw new TypeError("received documents: duplicate id across files");
     }
-    const remaining = spill.filter((s) => !isDuplicate(s));
-    save(spillPath, remaining);
-    return { primary, spill: remaining };
+    return { primary, spill: spill.filter((s) => !isDuplicate(s)), stale: true };
+  };
+  /** Only add and remove call this: it rewrites the spill file without the duplicates, before they change anything. */
+  const heal = () => {
+    const view = readBoth();
+    if (view.stale) save(spillPath, view.spill);
+    return view;
   };
   const committed = (id: string) => {
     try {
@@ -156,7 +161,7 @@ export function createFileReceivedDocumentStore(options: {
     },
     add(input) {
       const record = parseStored(toStored(input));
-      const { primary, spill } = readBoth();
+      const { primary, spill } = heal();
       if ([...primary, ...spill].some((r) => r.providerMessageId === record.providerMessageId)) return "exists";
       if (primary.length + spill.length >= maxReceivedMessages) throw new TypeError("received documents: store is full");
       try {
@@ -168,7 +173,7 @@ export function createFileReceivedDocumentStore(options: {
       return "added";
     },
     remove(id) {
-      const { primary, spill } = readBoth();
+      const { primary, spill } = heal();
       for (const [file, records] of [[path, primary], [spillPath, spill]] as const) {
         const kept = records.filter((r) => r.providerMessageId !== id);
         if (kept.length === records.length) continue;

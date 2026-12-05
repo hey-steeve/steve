@@ -705,6 +705,38 @@ describe("hot reload", () => {
     expect(await listIds(second)).toContain("demo-late");
   });
 
+  it("a task that calls the same runtime rejects at once with the re-entrant error and the runtime keeps working", async () => {
+    const runtime = make();
+    await runtime.ready;
+    const calls: Record<string, (r: typeof runtime) => Promise<unknown>> = {
+      read: (r) => r.read(() => 1),
+      mutate: (r) => r.mutate(() => 1),
+      now: (r) => r.now(),
+      setTime: (r) => r.setTime(demoStart),
+      advanceTime: (r) => r.advanceTime(1),
+    };
+    for (const [name, call] of Object.entries(calls)) {
+      const outcome = runtime.mutate(async () => { await call(runtime); }).then(() => "resolved", (error: unknown) => String(error));
+      expect(await Promise.race([outcome, wait(500).then(() => "deadlock")]), name).toBe("Error: demo runtime: re-entrant call");
+    }
+    expect(await runtime.read(() => "alive")).toBe("alive");
+  });
+
+  it("a re-entrant call after an await or in a nested async function is rejected too", async () => {
+    const runtime = make();
+    await runtime.ready;
+    const nested = async () => {
+      await wait(1);
+      return runtime.read(() => 1);
+    };
+    const outcome = runtime.read(async () => {
+      await wait(1);
+      return nested();
+    }).then(() => "resolved", (error: unknown) => String(error));
+    expect(await Promise.race([outcome, wait(500).then(() => "deadlock")])).toBe("Error: demo runtime: re-entrant call");
+    expect(await runtime.read(() => "alive")).toBe("alive");
+  });
+
   it("one module evaluation returns the same instance", async () => {
     const module = await reload();
     const a = module.getDemoRuntime();

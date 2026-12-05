@@ -5,7 +5,7 @@
 // removes the route, app/.next and the temp dir in every exit path.
 // Never prints env values.
 import { spawn } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -60,6 +60,64 @@ export function compareExtraction(status, body) {
 /** Removes the temporary probe route. Safe to call twice. */
 export function removeProbe(root = repo) {
   rmSync(path.join(root, probeRouteDir), { recursive: true, force: true });
+}
+
+/**
+ * Makes room for the probe route. Deletes a leftover of this script (only a byte-identical route.ts).
+ * Throws and deletes nothing when the dir holds anything else.
+ */
+export function prepareProbeDir(root = repo) {
+  const dir = path.join(root, probeRouteDir);
+  if (!pathExists(dir)) {
+    return;
+  }
+  const file = path.join(root, probeRoutePath);
+  if (!isLeftoverProbe(dir, file)) {
+    throw new Error("app/src/app/api/pdf-probe already exists and is not the probe route");
+  }
+  rmSync(dir, { recursive: true, force: true });
+}
+
+/** True for a dangling symlink too: existsSync would say no. */
+function pathExists(target) {
+  try {
+    lstatSync(target);
+    return true;
+  } catch (error) {
+    if (error?.code === "ENOENT") {
+      return false;
+    }
+    throw error;
+  }
+}
+
+/** True only for a real dir holding one real file: the byte-identical probe route. */
+function isLeftoverProbe(dir, file) {
+  try {
+    if (!lstatSync(dir).isDirectory() || readdirSync(dir).join() !== "route.ts" || !lstatSync(file).isFile()) {
+      return false;
+    }
+    return readFileSync(file, "utf8") === probeRouteSource;
+  } catch {
+    return false;
+  }
+}
+
+/** Throws when a build output already exists: this script would delete it. */
+export function assertNoBuildOutput(root = repo) {
+  if (pathExists(path.join(root, "app/.next"))) {
+    throw new Error("app/.next already exists: remove it first");
+  }
+}
+
+/** Cleanup removes only what this run created. */
+export function removeOwned(root, owned) {
+  if (owned.probe) {
+    removeProbe(root);
+  }
+  if (owned.build) {
+    rmSync(path.join(root, "app/.next"), { recursive: true, force: true });
+  }
 }
 
 export function writeProbe(root = repo) {
@@ -196,11 +254,11 @@ async function run() {
   let build;
   let tmp;
   let step = "setup";
+  const owned = { probe: false, build: false };
   const cleanup = () => {
     stop(build, true);
     stop(server);
-    removeProbe();
-    rmSync(path.join(repo, "app/.next"), { recursive: true, force: true });
+    removeOwned(repo, owned);
     if (tmp !== undefined) {
       rmSync(tmp, { recursive: true, force: true });
     }
@@ -221,8 +279,12 @@ async function run() {
       throw new Error("Dockerfile runner stage does not ship the standalone output");
     }
     step = "write probe route";
+    assertNoBuildOutput();
+    prepareProbeDir();
+    owned.probe = true;
     writeProbe();
     step = "build (pnpm --filter @steve/app build)";
+    owned.build = true;
     await runBuild((child) => {
       build = child;
     });

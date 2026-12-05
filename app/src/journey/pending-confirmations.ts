@@ -127,7 +127,8 @@ export function parsePendingConfirmation(input: unknown): PendingConfirmation {
   }
   if ("appointmentId" in root) record.appointmentId = text(appointmentIdValue, 200);
   if (status === "validated" && (record.appointmentId === undefined || record.pendingReason !== undefined)) return corrupt();
-  if (status === "ignored" && record.pendingReason !== undefined) return corrupt();
+  // Legacy ignored records may still carry a reason. Drop it on read.
+  if (status === "ignored") delete record.pendingReason;
   if (status !== "validated" && record.appointmentId !== undefined) return corrupt();
   return record;
 }
