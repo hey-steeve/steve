@@ -74,11 +74,12 @@ it.each(["sm", "md", "lg"] as const)("renders the %s avatar as a named image wit
   const { container } = render(
     <>
       <style>{`:root{${themeCss()}}${atomsCss}`}</style>
-      <Avatar src="/mascot/profile.webp" alt="Steve mascot" size={size} />
+      <Avatar src="/mascot/profile.webp" alt="  Steve mascot  " size={size} />
     </>,
   );
   const avatar = screen.getByRole("img", { name: "Steve mascot" });
   expect(avatar).toBeInstanceOf(HTMLImageElement);
+  expect(avatar.getAttribute("alt")).toBe("  Steve mascot  ");
   expect(avatar.getAttribute("src")).toBe("/mascot/profile.webp");
   expect(avatar.parentElement).toBe(container);
   expect(avatar.className).toBe(`ui-avatar ui-avatar--${size}`);
@@ -86,8 +87,8 @@ it.each(["sm", "md", "lg"] as const)("renders the %s avatar as a named image wit
   expect([borderTopWidth, borderRightWidth, borderBottomWidth, borderLeftWidth]).toEqual(["0px", "0px", "0px", "0px"]);
 });
 
-it("renders an avatar with empty alt as decorative", () => {
-  render(<Avatar src="/mascot/profile.webp" alt="" />);
+it.each(["", " \t\n "])("renders an avatar with alt %j as decorative", (alt) => {
+  render(<Avatar src="/mascot/profile.webp" alt={alt} />);
   expect(screen.getByRole("presentation").getAttribute("alt")).toBe("");
   expect(screen.queryByRole("img")).toBeNull();
 });
