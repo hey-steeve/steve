@@ -7,6 +7,7 @@ import { createDemoClock, demoStartIso } from "./demo-clock.ts";
 import type { DemoClock } from "./demo-clock.ts";
 import { changeAndSaveClock, loadClockFile } from "./demo-clock-file.ts";
 import { seedDemoState } from "./demo-seeds.ts";
+import { buildDemoMail } from "./demo-mail.ts";
 
 const noop = (): void => undefined;
 /** Runs fn now. Never throws and never rejects. */
@@ -30,6 +31,8 @@ export type DemoRuntime = {
   /** Rejects new tasks with "demo runtime: closed". Resolves when every task queued before it has settled. */
   close(): Promise<void>;
   readonly ready: Promise<void>;
+  /** The normalized data dir this runtime uses. */
+  readonly dataDir: string;
 };
 
 export type DemoRuntimeOptions = {
@@ -106,6 +109,7 @@ export function createDemoRuntime(options: DemoRuntimeOptions): DemoRuntime {
     advanceTime: (ms) => enqueue(() => changeAndSaveClock(clock, dataDir, () => clock.advance(ms))),
     close: () => (closing ??= tail.then(noop)),
     ready,
+    dataDir,
   };
 }
 
@@ -114,7 +118,7 @@ const moduleToken = {};
 
 const isDemoRuntime = (value: unknown): value is DemoRuntime =>
   typeof value === "object" && value !== null && ["read", "mutate", "now", "setTime", "advanceTime", "close"].every((key) => typeof Reflect.get(value, key) === "function") &&
-  Reflect.get(value, "ready") instanceof Promise;
+  Reflect.get(value, "ready") instanceof Promise && typeof Reflect.get(value, "dataDir") === "string";
 
 const readSlot = (value: unknown): { readonly token: unknown; readonly runtime: unknown } | undefined =>
   typeof value === "object" && value !== null ? { token: Reflect.get(value, "token"), runtime: Reflect.get(value, "runtime") } : undefined;
@@ -128,7 +132,8 @@ export function getDemoRuntime(): DemoRuntime {
   assertDataDir(dataDir);
   const closeFn: unknown = previous === undefined || previous.runtime === null || typeof previous.runtime !== "object" ? undefined : Reflect.get(previous.runtime, "close");
   const oldClosed = typeof closeFn === "function" ? settle(() => Reflect.apply(closeFn, previous?.runtime, [])) : undefined;
-  const created = createDemoRuntime({ dataDir, clock: createDemoClock({ start: new Date(demoStartIso) }), ...(oldClosed === undefined ? {} : { startAfter: oldClosed }) });
+  const clock = createDemoClock({ start: new Date(demoStartIso) });
+  const created = createDemoRuntime({ dataDir, clock, ...buildDemoMail(() => clock.now()), ...(oldClosed === undefined ? {} : { startAfter: oldClosed }) });
   const entry = { token: moduleToken, runtime: created };
   Reflect.set(globalThis, slot, entry);
   // A failed start frees the slot, if it still holds this instance, so the next call builds a fresh runtime.
