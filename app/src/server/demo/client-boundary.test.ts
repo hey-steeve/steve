@@ -5,7 +5,7 @@ import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
 const appSrc = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
-const forbidden = ["server/demo", "server/persistence", "server/mail-intake", "journey/"];
+const forbidden = ["server/view-models", "server/demo", "server/persistence", "server/mail-intake", "journey/"];
 
 const sourceFiles = (dir: string): string[] =>
   readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -63,6 +63,10 @@ describe("client boundary", () => {
     ['"use client";\nexport * from "../journey/follow-up.ts";', ["../journey/follow-up.ts"]],
     ['"use client";\nconst m = await import("../server/demo/demo-seeds.ts");', ["../server/demo/demo-seeds.ts"]],
     ['"use client";\nconst m = require("../server/persistence/x");', ["../server/persistence/x"]],
+    ['"use client";\nimport { x } from "../server/view-models/provenance";', ["../server/view-models/provenance"]],
+    ['"use client";\nexport { y } from "../../server/view-models";', ["../../server/view-models"]],
+    ['"use client";\nconst m = await import("../server/view-models/items");', ["../server/view-models/items"]],
+    ['"use client";\nconst m = require("../server/view-models/testing");', ["../server/view-models/testing"]],
     ['// header\n"use client";\nimport { x } from "../server/demo/a.ts";', ["../server/demo/a.ts"]],
   ])("flags a synthetic violation %#", (text, expected) => {
     expect(clientViolations(text)).toEqual(expected);
