@@ -1,6 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { featureProjects } from "../typecheck-projects.js";
+import { noRawStyle } from "./no-raw-style.js";
+import uiLayers from "./ui-layers.js";
 
 const featureMessage =
   "Features must not import other features. Put the shared type or helper in shared/ (in its own PR) and import it from @steve/shared.";
@@ -258,7 +260,9 @@ const plugin = {
   meta: { name: "steve" },
   rules: {
     "feature-boundary": featureBoundary,
+    "ui-layers": uiLayers,
     "no-console": noConsole,
+    "no-raw-style": noRawStyle,
   },
 };
 
