@@ -112,4 +112,30 @@ describe("scripted mail intake", () => {
     expect(pending().map((p) => p.id)).toEqual([mailId]);
     expect(outbox()).toEqual([]);
   });
+
+  it("a full outbox refuses before the inbox ingests, and one pending confirmation lands after it drains", async () => {
+    const held = Array.from({ length: 64 }, (_, i) => ({ id: `old-${i}`, event: { provenance: { providerMessageId: `old-${i}` } } }));
+    writeFileSync(join(dir, "inbound-confirmation-outbox.json"), JSON.stringify(held));
+    let inboundCalls = 0;
+    const { intake } = make((runtime) => ({
+      ...runtime,
+      receiveInboundMessage: (input) => {
+        inboundCalls += 1;
+        return runtime.receiveInboundMessage(input);
+      },
+    }));
+    const refused = await intake.receive(message);
+    expect(refused).toMatchObject({ status: "error", reason: "outbox-full", inbound: "not-run" });
+    expect(inboundCalls).toBe(0);
+    writeFileSync(join(dir, "inbound-confirmation-outbox.json"), "[]");
+    const accepted = await intake.receive(message);
+    expect(accepted.status).toBe("processed");
+    expect(inboundCalls).toBe(1);
+    expect(pending().map((p) => p.id)).toEqual([mailId]);
+  });
+
+  it.each([undefined, 1, "relative/dir", "/a\0b"])("rejects data dir %j", (bad) => {
+    const demo = { mutate: () => Promise.reject(new Error("unused")) };
+    expect(() => Reflect.apply(createScriptedMailIntake, undefined, [{ demo, dataDir: bad }])).toThrow(TypeError);
+  });
 });

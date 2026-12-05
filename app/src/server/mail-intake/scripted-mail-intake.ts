@@ -1,13 +1,13 @@
 /** Server only. Scripted inbound mail to pending confirmations, through one entry point. */
 import { existsSync, readFileSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { isAbsolute, join } from "node:path";
 import type { AppointmentConfirmationReceivedEvent } from "@steve/inbox";
 import type { ReceiveEmailConfirmationResult } from "../../journey/email-confirmation.ts";
 import type { ReceiveInboundMessageResult } from "../../journey/received-documents.ts";
 import type { DemoRuntime } from "../demo/demo-runtime.ts";
 import { writeJsonAtomic } from "../persistence/atomic-json.ts";
 
-/** Most events held for handoff, on disk or in memory. */
+/** New mail is refused when this many events are held. One accepted message may add one more. */
 export const maxHeldConfirmations = 64;
 const maxOutboxBytes = 256 * 1024;
 const OUTBOX_FILE = "inbound-confirmation-outbox.json";
@@ -39,7 +39,7 @@ function readOutbox(path: string): Held[] {
   if (!existsSync(path)) return [];
   if (statSync(path).size > maxOutboxBytes) throw new Error("outbox: too large");
   const parsed: unknown = JSON.parse(readFileSync(path, "utf8"));
-  if (!Array.isArray(parsed) || parsed.length > maxHeldConfirmations) throw new Error("outbox: invalid");
+  if (!Array.isArray(parsed) || parsed.length > maxHeldConfirmations + 1) throw new Error("outbox: invalid");
   return parsed.map((item: unknown): Held => {
     const id: unknown = isRecord(item) ? item["id"] : undefined;
     const event: unknown = isRecord(item) ? item["event"] : undefined;
@@ -53,6 +53,7 @@ const eventId = (event: AppointmentConfirmationReceivedEvent): string => event.p
 
 export function createScriptedMailIntake(options: { readonly demo: Pick<DemoRuntime, "mutate">; readonly dataDir: string }): ScriptedMailIntake {
   const { demo, dataDir } = options;
+  if (typeof dataDir !== "string" || !isAbsolute(dataDir) || dataDir.includes("\0")) throw new TypeError("scripted mail intake: invalid data dir");
   const path = join(dataDir, OUTBOX_FILE);
   // Used only when the outbox file cannot be written. A restart loses it.
   const memory = new Map<string, Held>();
@@ -75,15 +76,17 @@ export function createScriptedMailIntake(options: { readonly demo: Pick<DemoRunt
         } catch {
           return failure("outbox-unreadable");
         }
+        for (const entry of memory.values()) if (!held.some((h) => h.id === entry.id)) held.push(entry);
+        // Fail closed before the inbox commits: a committed message with no room for its event would be lost.
+        if (held.length >= maxHeldConfirmations) return failure("outbox-full");
         const inbound = await runtime.receiveInboundMessage(message);
         if (inbound.status === "error") return failure(inbound.reason, "error");
         if (inbound.status === "unsupported") return { source: "scripted", status: "unsupported", inbound: "unsupported", handoffs: [] };
         for (const event of inbound.status === "duplicate" ? [] : inbound.confirmations) {
           const id = eventId(event);
+          // One message yields at most one confirmation: the cap may be exceeded by that one.
           if (!held.some((h) => h.id === id)) held.push({ id, event });
         }
-        for (const entry of memory.values()) if (!held.some((h) => h.id === entry.id)) held.push(entry);
-        if (held.length > maxHeldConfirmations) return failure("outbox-full", inbound.status);
         // Remaining window: process death between the inbox commit and this write loses the event.
         try {
           writeJsonAtomic(path, held);

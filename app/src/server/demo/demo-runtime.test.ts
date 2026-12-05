@@ -173,7 +173,7 @@ describe("one writer", () => {
 
   it("does not expose the inner runtime", async () => {
     const runtime = make();
-    expect(Object.keys(runtime).sort()).toEqual(["advanceTime", "close", "mutate", "now", "read", "ready", "setTime"]);
+    expect(Object.keys(runtime).sort()).toEqual(["advanceTime", "close", "dataDir", "mutate", "now", "read", "ready", "setTime"]);
     await runtime.ready;
   });
 });

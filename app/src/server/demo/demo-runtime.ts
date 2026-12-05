@@ -31,6 +31,8 @@ export type DemoRuntime = {
   /** Rejects new tasks with "demo runtime: closed". Resolves when every task queued before it has settled. */
   close(): Promise<void>;
   readonly ready: Promise<void>;
+  /** The normalized data dir this runtime uses. */
+  readonly dataDir: string;
 };
 
 export type DemoRuntimeOptions = {
@@ -107,6 +109,7 @@ export function createDemoRuntime(options: DemoRuntimeOptions): DemoRuntime {
     advanceTime: (ms) => enqueue(() => changeAndSaveClock(clock, dataDir, () => clock.advance(ms))),
     close: () => (closing ??= tail.then(noop)),
     ready,
+    dataDir,
   };
 }
 
@@ -115,7 +118,7 @@ const moduleToken = {};
 
 const isDemoRuntime = (value: unknown): value is DemoRuntime =>
   typeof value === "object" && value !== null && ["read", "mutate", "now", "setTime", "advanceTime", "close"].every((key) => typeof Reflect.get(value, key) === "function") &&
-  Reflect.get(value, "ready") instanceof Promise;
+  Reflect.get(value, "ready") instanceof Promise && typeof Reflect.get(value, "dataDir") === "string";
 
 const readSlot = (value: unknown): { readonly token: unknown; readonly runtime: unknown } | undefined =>
   typeof value === "object" && value !== null ? { token: Reflect.get(value, "token"), runtime: Reflect.get(value, "runtime") } : undefined;
