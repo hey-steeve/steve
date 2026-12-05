@@ -1,5 +1,3 @@
-> The `inbox` back-end package is rebuilt in lot 2. The front stays without the `/inbox` page. See `app/src/removed-routes.test.ts` for the front guard.
-
 # inbox
 
 ## Role
@@ -8,54 +6,6 @@
 already normalized inbound messages, classifies appointment confirmations and
 reports, returns typed events to an owning orchestrator, and sends authorized
 documents through an injected mail gateway.
-
-The current milestone is a reusable core. It has no app integration, real
-email address, provider adapter, or persistent storage.
-
-## Public API
-
-Create an Inbox with explicit classifier, gateway, and storage boundaries:
-
-```ts
-import { InMemoryInboxStorage, createInbox } from "@steve/inbox";
-
-const inbox = createInbox({
-  classifier: {
-    async classify(message) {
-      // A production classifier must follow the same non-medical contract.
-      const firstAttachment = message.attachments[0];
-      return firstAttachment === undefined
-        ? { type: "unsupported" }
-        : { type: "report", attachmentIds: [firstAttachment.id] };
-    },
-  },
-  mailGateway: {
-    async send(request) {
-      // A production adapter sends the validated snapshot and uses
-      // request.requestId as its provider idempotency key.
-      return {
-        status: "sent",
-        providerMessageId: "synthetic-provider-message",
-        sentAt: "2026-11-27T10:00:00.000Z",
-      };
-    },
-  },
-  storage: new InMemoryInboxStorage(),
-});
-```
-
-The package entry point exports:
-
-- `createInbox` and the `Inbox` interface;
-- normalized message, attachment, classifier, event, delivery, result, and
-  error contracts;
-- `InboundMessageClassifier`, `MailGateway`, and `InboxStorage` adapter
-  boundaries;
-- `InMemoryInboxStorage` for tests and local integration;
-- `ScriptedMailGateway` for deterministic tests, demos, and local integration;
-- `ScriptedInboundMessageClassifier` for deterministic tests, demos, and local
-  integration;
-- `inboxLimits`, the validation and storage bounds.
 
 ## Normalized email boundary
 
@@ -90,7 +40,7 @@ idempotence. A classifier exception instead returns the generic
 `CLASSIFICATION_FAILURE` error and is not recorded, so the same provider
 message can be retried.
 
-Inbox returns events; it never writes to Agenda, Vault, or Reminders:
+Inbox returns events:
 
 - `appointment-confirmation-received` preserves email provenance and sets
   `requiresOwnerValidation: true`. A confirmation email is not itself an
@@ -117,50 +67,11 @@ deterministic classification without an LLM, email provider, network request,
 raw MIME parser, timer, or worker. Scenarios are keyed by the normalized
 message `providerMessageId`, and each valid call consumes exactly one step.
 
-This scenario fails on the first attempt and returns an appointment
-confirmation on the retry:
-
-```ts
-import { ScriptedInboundMessageClassifier } from "@steve/inbox";
-
-const classifier = new ScriptedInboundMessageClassifier([
-  {
-    providerMessageId: "synthetic-message-1",
-    steps: [
-      { type: "failure" },
-      {
-        type: "appointment-confirmation",
-        reference: "synthetic-confirmation-1",
-        startsAt: "2026-12-02T09:00:00+01:00",
-        endsAt: "2026-12-02T09:30:00+01:00",
-        practitionerName: "Dr Synthetic",
-      },
-    ],
-  },
-]);
-```
-
-When this classifier is passed to `createInbox`, the first failure becomes a
+When this classifier is passed to `createInbox`, a `failure` step becomes a
 generic `CLASSIFICATION_FAILURE`. Inbox does not mark that message as
-processed, so a retry consumes the confirmation step. The resulting event
+processed, so a retry consumes the next step. A resulting confirmation event
 still has `requiresOwnerValidation: true`; scripted classification does not
 turn an email confirmation directly into an Agenda entry.
-
-A synthetic report scenario names attachments by their normalized identifiers:
-
-```ts
-const reportClassifier = new ScriptedInboundMessageClassifier([
-  {
-    providerMessageId: "synthetic-report-message-1",
-    steps: [
-      {
-        type: "report",
-        attachmentIds: ["synthetic-document-1", "synthetic-document-2"],
-      },
-    ],
-  },
-]);
-```
 
 At classification time, every scripted report identifier must be present on
 the received normalized message. If any identifier is absent, the adapter
@@ -172,21 +83,6 @@ Unknown provider message identifiers and exhausted step sequences both return
 `{ type: "unsupported" }`. A `failure` step throws a fixed generic error. All
 valid classification calls, including failures, unknown messages, and calls
 after exhaustion, are recorded in order before the step is executed.
-
-`getHistory()` returns complete defensive snapshots of normalized messages,
-including copied attachment arrays and bytes. Its default bound is 100 entries;
-when full, it drops the oldest entry. Configuration is copied at construction
-and is limited by default to 100 scenarios and 20 steps per scenario. Lower
-`maximumScenarios`, `maximumStepsPerScenario`, and `historyLimit` values can be
-provided, but every limit must be an integer from 1 through its exported
-maximum in `inboxLimits`.
-
-The adapter validates its complete configuration at construction. It rejects
-duplicate or invalid provider identifiers, unknown or extended steps, invalid
-confirmations, duplicate or empty report attachment identifiers, empty step
-sequences, and values over the configured bounds. It also revalidates and
-copies every normalized message before adding it to history. Invalid messages
-throw a generic error and are not recorded.
 
 ## Authorized document delivery
 
@@ -223,25 +119,6 @@ gateway responses without delivering an email or using a network request,
 email provider, timer, or worker. Scenarios are keyed by the stable outbound
 `requestId`, and each valid gateway call consumes at most one ordered step.
 
-```ts
-import { ScriptedMailGateway } from "@steve/inbox";
-
-const mailGateway = new ScriptedMailGateway([
-  {
-    requestId: "synthetic-delivery-1",
-    steps: [
-      { type: "not-sent" },
-      { type: "failure" },
-      {
-        type: "sent",
-        providerMessageId: "synthetic-provider-message-1",
-        sentAt: "2026-11-27T12:00:00.000Z",
-      },
-    ],
-  },
-]);
-```
-
 - `sent` returns a valid sent gateway response.
 - `not-sent` returns `{ status: "not-sent" }`.
 - `failure` throws a fixed generic error.
@@ -260,47 +137,13 @@ Inbox storage deduplicates another request with that identifier without
 calling the gateway again. The adapter supplements this core idempotence; it
 does not replace a production provider idempotency guarantee.
 
-`getHistory()` returns complete defensive snapshots of the validated gateway
-requests, including new attachment arrays and copied `Uint8Array` values.
-Configuration is also copied at construction. Mutating input requests,
-scenario arrays, step objects, or returned history cannot change adapter
-state.
-
-The default limits are 100 scenarios, 20 steps per scenario, and 100 history
-entries. Once full, history drops its oldest request. Lower
-`maximumScenarios`, `maximumStepsPerScenario`, and `historyLimit` values can be
-configured. Every limit must be an integer from 1 through its separately named
-maximum in `inboxLimits`.
-
-The complete configuration is validated at construction. Empty scenarios,
-duplicate or invalid request identifiers, unknown or extended steps, invalid
-provider message identifiers, invalid timestamps, and values over configured
-bounds are rejected with a generic error. Requests are revalidated before
-history or scenario state changes; invalid requests are not recorded.
-
 ## Attachment bounds
 
-The same validation applies to inbound and outbound attachments:
-
-- at most 10 attachments;
-- at most 1 MiB per attachment;
-- at most 5 MiB across all attachments;
-- non-empty unique identifiers, up to 200 characters;
-- non-empty filenames, up to 255 characters, with no `/`, `\\`, `.`, or `..`
-  path forms;
-- non-empty syntactically shaped MIME types, up to 100 characters;
-- non-empty byte arrays.
+Limits: see `inboxLimits` in `src/contracts.ts`.
 
 Accepted metadata does not prove that a document is safe or that its bytes
 match its declared MIME type. Inbox never executes, renders, interprets, or
 writes attachment contents to disk.
-
-Other public limits include 200 characters for provider and outbound request
-identifiers, 254 for email addresses, 998 for subjects, and 100,000 for text
-bodies. The in-memory adapter tracks at most 1,000 inbound messages and 1,000
-outbound requests. Scripted classification and scripted delivery each have
-distinct limits of 100 scenarios, 20 steps per scenario, and 100 history
-entries. Lower capacities can be configured for tests.
 
 ## Storage and data handling
 
@@ -308,9 +151,6 @@ entries. Lower capacities can be configured for tests.
 completion, and release operations. `InMemoryInboxStorage` is process-local,
 bounded, refuses silent replacement, and copies records on write and read.
 Production adapters must provide equivalent atomic semantics.
-
-Inbox performs no logging. It never logs message bodies or attachments. All
-repository fixtures use synthetic addresses and content.
 
 ## Current limitations
 
@@ -320,7 +160,6 @@ repository fixtures use synthetic addresses and content.
   malware scanning, retention policies, and persistent storage are not
   implemented.
 - The explicit outbound authorization signal is not a security boundary.
-- There is no app, Agenda, Vault, or Reminders integration.
 - Inbox does not verify sender identity or that a message is genuinely from a
   practice.
 - Inbox does not inspect attachment bytes or prove that MIME metadata is true.
@@ -333,9 +172,3 @@ repository fixtures use synthetic addresses and content.
 - The scripted classifier is not a production classifier and performs no
   language understanding or medical interpretation.
 
-## Check
-
-```bash
-pnpm --filter @steve/inbox test
-pnpm --filter @steve/inbox typecheck
-```
