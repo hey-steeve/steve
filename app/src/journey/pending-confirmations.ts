@@ -14,6 +14,8 @@ export const pendingReasons = [
 
 export type PendingReason = (typeof pendingReasons)[number];
 
+export type PendingConfirmationStatus = "pending" | "validated" | "ignored";
+
 export type PendingConfirmation = {
   /** The inbox `provenance.providerMessageId`. */
   readonly id: string;
@@ -23,7 +25,7 @@ export type PendingConfirmation = {
     readonly endsAt: string;
     readonly practitionerName?: string;
   };
-  readonly status: "pending" | "validated";
+  readonly status: PendingConfirmationStatus;
   readonly pendingReason?: PendingReason;
   readonly appointmentId?: string;
 };
@@ -109,12 +111,12 @@ export function parsePendingConfirmation(input: unknown): PendingConfirmation {
       ? { reference, startsAt, endsAt, practitionerName: text(practitionerValue, inboxLimits.practitionerNameCharacters) }
       : { reference, startsAt, endsAt };
 
-  if (statusValue !== "pending" && statusValue !== "validated") return corrupt();
-  const status: "pending" | "validated" = statusValue;
+  if (statusValue !== "pending" && statusValue !== "validated" && statusValue !== "ignored") return corrupt();
+  const status: PendingConfirmationStatus = statusValue;
   const record: {
     id: string;
     confirmation: typeof confirmation;
-    status: "pending" | "validated";
+    status: PendingConfirmationStatus;
     pendingReason?: PendingReason;
     appointmentId?: string;
   } = { id, confirmation, status };
@@ -125,7 +127,7 @@ export function parsePendingConfirmation(input: unknown): PendingConfirmation {
   }
   if ("appointmentId" in root) record.appointmentId = text(appointmentIdValue, 200);
   if (status === "validated" && (record.appointmentId === undefined || record.pendingReason !== undefined)) return corrupt();
-  if (status === "pending" && record.appointmentId !== undefined) return corrupt();
+  if (status !== "validated" && record.appointmentId !== undefined) return corrupt();
   return record;
 }
 

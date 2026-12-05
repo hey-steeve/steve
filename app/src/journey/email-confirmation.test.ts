@@ -1,4 +1,4 @@
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -6,6 +6,9 @@ import type { AppointmentLocation } from "@steve/agenda";
 import { ScriptedPracticeCaller } from "@steve/booking";
 import type { ScriptedPracticeStep } from "@steve/booking";
 import type { Observation } from "@steve/shared";
+import { createEmailConfirmation } from "./email-confirmation.ts";
+import { createFilePendingConfirmationStore } from "./pending-confirmations.ts";
+import type { PendingConfirmation, PendingConfirmationStore } from "./pending-confirmations.ts";
 import { createJourneyRuntime } from "./runtime.ts";
 import type { JourneyRuntime } from "./runtime.ts";
 
@@ -493,6 +496,242 @@ describe("validateEmailConfirmation", () => {
     writeFileSync(join(dir, "appointments.json"), "{corrupt");
     await expect(runtime.validateEmailConfirmation("m1")).resolves.toEqual({ status: "error", reason: "calendar-unavailable" });
     expect(readFileSync(pendingFile(), "utf8")).toBe(before);
+  });
+});
+
+describe("ignoreEmailConfirmation", () => {
+  it("ignores twice: one write, second is already-ignored", async () => {
+    const runtime = build();
+    await runtime.receiveEmailConfirmation(event("m1"));
+    expect(await runtime.ignoreEmailConfirmation("m1")).toEqual({ status: "ignored" });
+    const bytes = readFileSync(pendingFile(), "utf8");
+    const mtime = statSync(pendingFile()).mtimeMs;
+    expect(await runtime.ignoreEmailConfirmation("m1")).toEqual({ status: "already-ignored" });
+    expect(readFileSync(pendingFile(), "utf8")).toBe(bytes);
+    expect(statSync(pendingFile()).mtimeMs).toBe(mtime);
+    expect(stored()).toMatchObject([{ id: "m1", status: "ignored" }]);
+  });
+
+  it("cannot ignore a validated item and leaves it unchanged", async () => {
+    const runtime = build();
+    await bookViaJourney(runtime);
+    await runtime.receiveEmailConfirmation(event("m1"));
+    await runtime.validateEmailConfirmation("m1");
+    const bytes = readFileSync(pendingFile(), "utf8");
+    expect(await runtime.ignoreEmailConfirmation("m1")).toEqual({ status: "already-validated", appointmentId: "booking-req-1" });
+    expect(readFileSync(pendingFile(), "utf8")).toBe(bytes);
+  });
+
+  it.each([["unknown id", "nope"], ["empty id", ""], ["non-string id", 42]])("%s is unknown and touches nothing", async (_n, id) => {
+    const runtime = build();
+    await runtime.receiveEmailConfirmation(event("m1"));
+    const bytes = readFileSync(pendingFile(), "utf8");
+    // @ts-expect-error runtime guard for a non-string id
+    expect(await runtime.ignoreEmailConfirmation(id)).toEqual({ status: "unknown" });
+    expect(readFileSync(pendingFile(), "utf8")).toBe(bytes);
+  });
+
+  it.skipIf(process.getuid?.() === 0)("a store write error is store-failed and the record stays pending", async () => {
+    const runtime = build();
+    await runtime.receiveEmailConfirmation(event("m1"));
+    chmodSync(dir, 0o555);
+    try {
+      expect(await runtime.ignoreEmailConfirmation("m1")).toEqual({ status: "error", reason: "store-failed" });
+    } finally {
+      chmodSync(dir, 0o755);
+    }
+    expect(stored()).toMatchObject([{ status: "pending" }]);
+  });
+
+  it("an unfinished validation (log-failed) cannot be ignored, then validate finishes it", async () => {
+    const runtime = build();
+    await bookViaJourney(runtime);
+    await runtime.receiveEmailConfirmation(event("m1"));
+    const append = vi.spyOn(runtime.actionLog, "append").mockRejectedValueOnce(new Error("synthetic"));
+    expect(await runtime.validateEmailConfirmation("m1")).toEqual({ status: "error", reason: "log-failed" });
+    append.mockRestore();
+    const before = readFileSync(pendingFile(), "utf8");
+    expect(await runtime.ignoreEmailConfirmation("m1")).toEqual({ status: "error", reason: "validation-unfinished" });
+    expect(readFileSync(pendingFile(), "utf8")).toBe(before);
+    expect(stored()).toMatchObject([{ status: "pending", pendingReason: "log-failed" }]);
+    expect(await runtime.validateEmailConfirmation("m1")).toMatchObject({ status: "validated" });
+  });
+
+  it("a validated log entry with a pending record cannot be ignored, then validate finishes it", async () => {
+    const dep = build();
+    await bookViaJourney(dep);
+    await dep.receiveEmailConfirmation(event("m1"));
+    const realStore = createFilePendingConfirmationStore({ path: pendingFile() });
+    let failNext = true;
+    const store: PendingConfirmationStore = {
+      ...realStore,
+      update: (record) => {
+        if (failNext && record.status === "validated") {
+          failNext = false;
+          throw new Error("synthetic");
+        }
+        return realStore.update(record);
+      },
+    };
+    const runtime = createEmailConfirmation({
+      agenda: dep.agenda,
+      actionLog: dep.actionLog,
+      notifications: dep.notifications,
+      store,
+      runExclusive: (_k, fn) => fn(),
+      now,
+    });
+    expect(await runtime.validateEmailConfirmation("m1")).toEqual({ status: "error", reason: "store-failed" });
+    expect(stored()).toMatchObject([{ status: "pending" }]);
+    const before = readFileSync(pendingFile(), "utf8");
+    expect(await runtime.ignoreEmailConfirmation("m1")).toEqual({ status: "error", reason: "validation-unfinished" });
+    expect(readFileSync(pendingFile(), "utf8")).toBe(before);
+    expect(await runtime.validateEmailConfirmation("m1")).toMatchObject({ status: "validated" });
+    expect((await logShape(dep)).filter((a) => a === "email-confirmation-validated")).toHaveLength(1);
+  });
+
+  it("a failing log read during ignore is log-failed and the record stays pending", async () => {
+    const runtime = build();
+    await runtime.receiveEmailConfirmation(event("m1"));
+    const before = readFileSync(pendingFile(), "utf8");
+    const read = vi.spyOn(runtime.actionLog, "read").mockRejectedValueOnce(new Error("synthetic"));
+    expect(await runtime.ignoreEmailConfirmation("m1")).toEqual({ status: "error", reason: "log-failed" });
+    read.mockRestore();
+    expect(readFileSync(pendingFile(), "utf8")).toBe(before);
+    expect(stored()).toMatchObject([{ status: "pending" }]);
+  });
+
+  it("validate after ignore returns ignored: no agenda read, no reminders, no log", async () => {
+    const runtime = build();
+    await bookViaJourney(runtime);
+    await runtime.receiveEmailConfirmation(event("m1"));
+    await runtime.ignoreEmailConfirmation("m1");
+    const shape = await logShape(runtime);
+    const notificationsBefore = await notificationCount(runtime);
+    const bytes = readFileSync(pendingFile(), "utf8");
+    const agendaList = vi.spyOn(runtime.agenda, "list");
+    expect(await runtime.validateEmailConfirmation("m1")).toEqual({ status: "ignored" });
+    expect(agendaList).not.toHaveBeenCalled();
+    expect(await notificationCount(runtime)).toBe(notificationsBefore);
+    expect(await logShape(runtime)).toEqual(shape);
+    expect(readFileSync(pendingFile(), "utf8")).toBe(bytes);
+  });
+
+  it("receiving the same event after ignore is a duplicate and stays ignored", async () => {
+    const runtime = build();
+    await runtime.receiveEmailConfirmation(event("m1"));
+    await runtime.ignoreEmailConfirmation("m1");
+    expect(await runtime.receiveEmailConfirmation(event("m1"))).toEqual({ status: "duplicate" });
+    expect(stored()).toMatchObject([{ status: "ignored" }]);
+  });
+
+  it("ignore during an in-flight validate waits for it: validated, then already-validated", async () => {
+    const runtime = build();
+    await bookViaJourney(runtime);
+    await runtime.receiveEmailConfirmation(event("m1"));
+    const realPlan = runtime.notifications.planForAppointment.bind(runtime.notifications);
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let reached: () => void = () => undefined;
+    const inFlight = new Promise<void>((resolve) => {
+      reached = resolve;
+    });
+    vi.spyOn(runtime.notifications, "planForAppointment").mockImplementation(async (...args) => {
+      reached();
+      await gate;
+      return realPlan(...args);
+    });
+    const validating = runtime.validateEmailConfirmation("m1");
+    await inFlight;
+    const ignoring = runtime.ignoreEmailConfirmation("m1");
+    release();
+    expect(await validating).toMatchObject({ status: "validated" });
+    expect(await ignoring).toMatchObject({ status: "already-validated" });
+    expect(stored()).toMatchObject([{ status: "validated" }]);
+  });
+});
+
+describe("pendingConfirmations", () => {
+  it("lists pending only, keeps the reason, returns copies, count from the same list", async () => {
+    const runtime = build();
+    await bookViaJourney(runtime);
+    for (const id of ["m1", "m2", "m3", "m4", "m5"]) {
+      await runtime.receiveEmailConfirmation(event(id, id === "m1" ? {} : { reference: `other-${id}` }));
+    }
+    await runtime.validateEmailConfirmation("m1");
+    await runtime.ignoreEmailConfirmation("m2");
+    await runtime.validateEmailConfirmation("m3");
+    const view = await runtime.pendingConfirmations();
+    expect(view.items.map((i) => i.id)).toEqual(["m3", "m4", "m5"]);
+    expect(view.count).toBe(3);
+    expect(view.items[0]?.pendingReason).toBe("missing-practitioner");
+    const before = readFileSync(pendingFile(), "utf8");
+    Object.assign(view.items[0] ?? {}, { status: "validated" });
+    expect(readFileSync(pendingFile(), "utf8")).toBe(before);
+    expect((await runtime.pendingConfirmations()).items[0]?.status).toBe("pending");
+  });
+
+  it("returns copies even when the store hands out shared objects", async () => {
+    const shared: PendingConfirmation = {
+      id: "m1",
+      confirmation: { reference: "c", startsAt: "2026-12-01T09:00:00Z", endsAt: "2026-12-01T09:30:00Z" },
+      status: "pending",
+    };
+    const fake: PendingConfirmationStore = {
+      list: () => [shared],
+      get: () => shared,
+      add: () => "added",
+      update: () => "updated",
+      remove: () => "removed",
+    };
+    const { listPendingConfirmations } = createEmailConfirmation({
+      // @ts-expect-error unused deps for the list path
+      agenda: undefined, actionLog: undefined, notifications: undefined,
+      store: fake,
+      runExclusive: (_id, task) => task(),
+      now,
+    });
+    const [copy] = await listPendingConfirmations();
+    expect(copy).toEqual(shared);
+    expect(copy).not.toBe(shared);
+    expect(copy?.confirmation).not.toBe(shared.confirmation);
+  });
+
+  it("rejects when the store is unreadable (fail closed)", async () => {
+    const runtime = build();
+    await runtime.receiveEmailConfirmation(event("m1"));
+    writeFileSync(pendingFile(), "{corrupt");
+    await expect(runtime.pendingConfirmations()).rejects.toThrow();
+  });
+
+  it("validate then reload: linked appointment survives, count 0, validate again is already-validated", async () => {
+    const first = build();
+    await bookViaJourney(first);
+    await first.receiveEmailConfirmation(event("m1"));
+    expect(await first.validateEmailConfirmation("m1")).toMatchObject({ status: "validated", appointmentId: "booking-req-1" });
+    const reloaded = build();
+    expect((await reloaded.pendingConfirmations()).count).toBe(0);
+    expect(await reloaded.validateEmailConfirmation("m1")).toEqual({ status: "already-validated", appointmentId: "booking-req-1" });
+  });
+
+  it("mismatch then reload: the pending reason is exposed and the item stays pending", async () => {
+    const first = build();
+    await bookViaJourney(first);
+    await first.receiveEmailConfirmation(event("m1", { startsAt: "2026-12-01T11:00:00Z", endsAt: "2026-12-01T11:30:00Z" }));
+    expect(await first.validateEmailConfirmation("m1")).toEqual({ status: "pending", reason: "time-mismatch" });
+    const view = await build().pendingConfirmations();
+    expect(view.count).toBe(1);
+    expect(view.items[0]?.pendingReason).toBe("time-mismatch");
+  });
+
+  it("ignore survives reload", async () => {
+    await build().receiveEmailConfirmation(event("m1"));
+    await build().ignoreEmailConfirmation("m1");
+    const reloaded = build();
+    expect((await reloaded.pendingConfirmations()).count).toBe(0);
+    expect(await reloaded.ignoreEmailConfirmation("m1")).toEqual({ status: "already-ignored" });
   });
 });
 

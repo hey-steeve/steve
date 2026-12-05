@@ -18,8 +18,17 @@ export type ValidateEmailConfirmationResult =
   | { readonly status: "validated"; readonly appointmentId: string; readonly calendar: "existing"; readonly notifications: Planned }
   | { readonly status: "already-validated"; readonly appointmentId: string }
   | { readonly status: "pending"; readonly reason: Exclude<PendingReason, "log-failed"> }
+  | { readonly status: "ignored" }
   | { readonly status: "unknown" }
   | { readonly status: "error"; readonly reason: string };
+
+/** A "validation-unfinished" record must be finished with validate (it reconciles), not ignored. */
+export type IgnoreEmailConfirmationResult =
+  | { readonly status: "ignored" }
+  | { readonly status: "already-ignored" }
+  | { readonly status: "already-validated"; readonly appointmentId: string }
+  | { readonly status: "unknown" }
+  | { readonly status: "error"; readonly reason: "store-failed" | "log-failed" | "validation-unfinished" };
 
 export type EmailConfirmationDeps = {
   readonly agenda: Agenda;
@@ -161,6 +170,7 @@ export function createEmailConfirmation(deps: EmailConfirmationDeps) {
   async function validateLocked(id: string): Promise<ValidateEmailConfirmationResult> {
     const record = store.get(id);
     if (record === undefined) return { status: "unknown" };
+    if (record.status === "ignored") return { status: "ignored" };
     if (record.status === "validated" && record.appointmentId !== undefined) {
       return { status: "already-validated", appointmentId: record.appointmentId };
     }
@@ -234,7 +244,34 @@ export function createEmailConfirmation(deps: EmailConfirmationDeps) {
     return { status: "validated", appointmentId, calendar: "existing", notifications: reminders };
   }
 
+  async function ignoreLocked(id: unknown): Promise<IgnoreEmailConfirmationResult> {
+    if (typeof id !== "string" || id === "") return { status: "unknown" };
+    try {
+      const record = store.get(id);
+      if (record === undefined) return { status: "unknown" };
+      if (record.status === "ignored") return { status: "already-ignored" };
+      if (record.status === "validated" && record.appointmentId !== undefined) {
+        return { status: "already-validated", appointmentId: record.appointmentId };
+      }
+      if (record.pendingReason === "log-failed") return { status: "error", reason: "validation-unfinished" };
+      try {
+        const entries = await actionLog.read({ subject: { kind: "email", id } });
+        if (entries.some((e) => e.action === "email-confirmation-validated" && e.outcome.status === "success")) {
+          return { status: "error", reason: "validation-unfinished" };
+        }
+      } catch {
+        return { status: "error", reason: "log-failed" };
+      }
+      return store.update({ ...record, status: "ignored" }) === "updated" ? { status: "ignored" } : { status: "unknown" };
+    } catch {
+      return { status: "error", reason: "store-failed" };
+    }
+  }
+
   return {
+    ignoreEmailConfirmation: (id: string) => runExclusive(LOCK, () => ignoreLocked(id)),
+    listPendingConfirmations: (): Promise<readonly PendingConfirmation[]> =>
+      runExclusive(LOCK, () => Promise.resolve(store.list().filter((r) => r.status === "pending").map((r) => structuredClone(r)))),
     receiveEmailConfirmation: (event: unknown) => runExclusive(LOCK, () => receiveLocked(event)),
     validateEmailConfirmation: (id: string) => runExclusive(LOCK, () => validateLocked(id)),
   };

@@ -428,3 +428,64 @@ describe("options and clock", () => {
     expect(entries[0]?.at).toBe("2031-05-06T07:08:09.000Z");
   });
 });
+
+describe("receivedDocuments", () => {
+  const item = (id: string, kind: string, storedAt: string, extra: Record<string, unknown> = {}) => ({
+    id,
+    fileName: `${id}.pdf`,
+    mimeType: "application/pdf",
+    sizeBytes: 10,
+    contentDigest: "d",
+    metadata: {},
+    provenance: { kind, sourceId: `src-${id}` },
+    storedAt,
+    ...extra,
+  });
+  const vaultWith = (list: () => Promise<unknown>) => {
+    const fake = { get: () => Promise.reject(new Error("unused")), store: () => Promise.reject(new Error("unused")), summarize: () => Promise.reject(new Error("unused")), list };
+    // @ts-expect-error minimal fake for the metadata read
+    return createJourneyRuntime({ dataDir: dir, now, vault: fake });
+  };
+
+  it("lists inbox attachments only, newest first then id, without content", async () => {
+    const runtime = vaultWith(() =>
+      Promise.resolve({
+        ok: true,
+        value: [
+          item("b", "inbox-attachment", "2026-12-01T08:00:00.000Z", { content: new Uint8Array([1]), extractedText: "t" }),
+          item("a", "inbox-attachment", "2026-12-01T08:00:00.000Z", { metadata: { title: "Report" } }),
+          item("c", "inbox-attachment", "2026-12-02T08:00:00.000Z"),
+          item("p", "profile-fixture", "2026-12-03T08:00:00.000Z"),
+          item("u", "synthetic-upload", "2026-12-03T09:00:00.000Z"),
+        ],
+      }),
+    );
+    const result = await runtime.receivedDocuments();
+    expect(result).toEqual({
+      status: "ok",
+      items: [
+        { documentId: "c", fileName: "c.pdf", mimeType: "application/pdf", sizeBytes: 10, storedAt: "2026-12-02T08:00:00.000Z", sourceId: "src-c" },
+        { documentId: "a", fileName: "a.pdf", mimeType: "application/pdf", sizeBytes: 10, storedAt: "2026-12-01T08:00:00.000Z", title: "Report", sourceId: "src-a" },
+        { documentId: "b", fileName: "b.pdf", mimeType: "application/pdf", sizeBytes: 10, storedAt: "2026-12-01T08:00:00.000Z", sourceId: "src-b" },
+      ],
+    });
+    expect(JSON.stringify(result)).not.toContain("extractedText");
+  });
+
+  it("reports dependency-unavailable without a vault", async () => {
+    expect(await build().receivedDocuments()).toEqual({ status: "error", reason: "dependency-unavailable" });
+  });
+
+  it.each([
+    ["throws", () => Promise.reject(new Error("boom"))],
+    ["returns not ok", () => Promise.resolve({ ok: false, error: { code: "STORAGE_FAILURE" } })],
+  ])("reports vault-failure when list %s", async (_n, list) => {
+    expect(await vaultWith(list).receivedDocuments()).toEqual({ status: "error", reason: "vault-failure" });
+  });
+
+  it("rejects a vault without list", () => {
+    const fake = { get: () => undefined, store: () => undefined, summarize: () => undefined };
+    // @ts-expect-error vault without list
+    expect(() => createJourneyRuntime({ dataDir: dir, now, vault: fake })).toThrow("journey: invalid options");
+  });
+});
