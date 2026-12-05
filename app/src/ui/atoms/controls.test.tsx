@@ -7,7 +7,9 @@ import { LocaleProvider } from "../../i18n";
 import { themeCss } from "../tokens";
 import { Avatar, Button, Tag, TimePill } from "./index";
 
-const atomsCss = readFileSync("app/src/ui/atoms/atoms.css", "utf8");
+// Vitest rewrites inline import.meta.url bases to browser URLs in happy-dom.
+const moduleUrl = import.meta.url;
+const atomsCss = readFileSync(new URL("./atoms.css", moduleUrl), "utf8");
 
 afterEach(cleanup);
 
@@ -108,4 +110,10 @@ it.each(["solid", "soft"] as const)("renders the %s time pill with the supplied 
 it("renders the supplied date alongside the time", () => {
   render(<TimePill variant="soft" date="Mar. 8 déc." time="09:30" />);
   expect(screen.getByText("Mar. 8 déc.").parentElement).toBe(screen.getByText("09:30").parentElement);
+});
+
+it("omits a whitespace-only date from the time pill", () => {
+  const { container } = render(<TimePill date="   " time="09:30" />);
+  expect(screen.getByText("09:30")).toBeDefined();
+  expect(container.querySelector(".ui-time-pill__date")).toBeNull();
 });
