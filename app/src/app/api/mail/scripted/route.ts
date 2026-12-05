@@ -8,6 +8,7 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 const MAX_BODY_BYTES = 1024;
+const BODY_DEADLINE_MS = 5000;
 const json = (body: unknown, status: number): Response => Response.json(body, { status, headers: { "cache-control": "no-store" } });
 const invalid = (): Response => json({ source: "scripted", status: "invalid" }, 400);
 
@@ -22,30 +23,45 @@ function intakeFor(demo: DemoRuntime): ScriptedMailIntake {
   return intake;
 }
 
-/** Reads at most MAX_BODY_BYTES. Undefined when too large or unreadable. */
+/** Reads at most MAX_BODY_BYTES within BODY_DEADLINE_MS. Undefined when too large, too slow or unreadable. */
 async function readCapped(request: Request): Promise<string | undefined> {
   if (request.body === null) return "";
   const chunks: Uint8Array[] = [];
   let total = 0;
+  let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
+  const cancel = async (): Promise<void> => {
+    try {
+      await reader?.cancel();
+    } catch {
+      // Cancellation failure must not change the 400.
+    }
+  };
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const expired = new Promise<"expired">((resolve) => {
+    timer = setTimeout(() => resolve("expired"), BODY_DEADLINE_MS);
+  });
   try {
-    const reader = request.body.getReader();
+    reader = request.body.getReader();
     for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      total += value.byteLength;
-      if (total > MAX_BODY_BYTES) {
-        try {
-          await reader.cancel();
-        } catch {
-          // Cancellation failure must not change the 400.
-        }
+      const next = await Promise.race([reader.read(), expired]);
+      if (next === "expired") {
+        // Do not await: a stalled stream may never settle its cancel.
+        void cancel();
         return undefined;
       }
-      chunks.push(value);
+      if (next.done) break;
+      total += next.value.byteLength;
+      if (total > MAX_BODY_BYTES) {
+        void cancel();
+        return undefined;
+      }
+      chunks.push(next.value);
     }
     return new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks));
   } catch {
     return undefined;
+  } finally {
+    clearTimeout(timer);
   }
 }
 

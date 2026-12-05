@@ -82,7 +82,6 @@ describe("pending confirmation store", () => {
 
   it.each([
     ["ignored", record("m1", { status: "ignored" })],
-    ["ignored with a kept reason", record("m1", { status: "ignored", pendingReason: "time-mismatch" })],
   ])("reads %s", (_name, input) => {
     writeFileSync(path, JSON.stringify([input]));
     expect(open().list()).toEqual([input]);
@@ -90,6 +89,7 @@ describe("pending confirmation store", () => {
 
   const bad: [string, unknown][] = [
     ["non-array", { id: "m1" }],
+    ["ignored with a pending reason", [record("m1", { status: "ignored", pendingReason: "time-mismatch" })]],
     ["duplicate id", [record("m1"), record("m1")]],
     ["unknown key", [{ ...record("m1"), extra: 1 }]],
     ["unknown nested key", [{ ...record("m1"), confirmation: { ...record("m1").confirmation, extra: 1 } }]],

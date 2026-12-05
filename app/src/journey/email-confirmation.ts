@@ -142,7 +142,11 @@ export function createEmailConfirmation(deps: EmailConfirmationDeps) {
   async function receiveLocked(event: unknown): Promise<ReceiveEmailConfirmationResult> {
     const record = recordFromEvent(event);
     if (record === undefined) return { status: "rejected", reason: "invalid-event" };
-    if (store.get(record.id) !== undefined) return { status: "duplicate" };
+    try {
+      if (store.get(record.id) !== undefined) return { status: "duplicate" };
+    } catch {
+      return { status: "error", reason: "store-failed" };
+    }
     const at = clock();
     try {
       if (store.add(record) === "exists") return { status: "duplicate" };
@@ -168,7 +172,12 @@ export function createEmailConfirmation(deps: EmailConfirmationDeps) {
   }
 
   async function validateLocked(id: string): Promise<ValidateEmailConfirmationResult> {
-    const record = store.get(id);
+    let record: PendingConfirmation | undefined;
+    try {
+      record = store.get(id);
+    } catch {
+      return { status: "error", reason: "store-failed" };
+    }
     if (record === undefined) return { status: "unknown" };
     if (record.status === "ignored") return { status: "ignored" };
     if (record.status === "validated" && record.appointmentId !== undefined) {
@@ -262,7 +271,8 @@ export function createEmailConfirmation(deps: EmailConfirmationDeps) {
       } catch {
         return { status: "error", reason: "log-failed" };
       }
-      return store.update({ ...record, status: "ignored" }) === "updated" ? { status: "ignored" } : { status: "unknown" };
+      const { pendingReason: _dropped, ...rest } = record;
+      return store.update({ ...rest, status: "ignored" }) === "updated" ? { status: "ignored" } : { status: "unknown" };
     } catch {
       return { status: "error", reason: "store-failed" };
     }
@@ -270,6 +280,7 @@ export function createEmailConfirmation(deps: EmailConfirmationDeps) {
 
   return {
     ignoreEmailConfirmation: (id: string) => runExclusive(LOCK, () => ignoreLocked(id)),
+    /** Throws when the store is corrupt: the return type is an array, so it has no error branch. */
     listPendingConfirmations: (): Promise<readonly PendingConfirmation[]> =>
       runExclusive(LOCK, () => Promise.resolve(store.list().filter((r) => r.status === "pending").map((r) => structuredClone(r)))),
     receiveEmailConfirmation: (event: unknown) => runExclusive(LOCK, () => receiveLocked(event)),

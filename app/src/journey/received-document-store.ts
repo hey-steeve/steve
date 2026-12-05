@@ -122,11 +122,15 @@ export function createFileReceivedDocumentStore(options: {
   const readBoth = () => {
     const primary = readAll(path);
     const spill = readAll(spillPath);
-    const primaryById = new Map(primary.map((p) => [p.providerMessageId, JSON.stringify(toStored(p))]));
+    const primaryById = new Map(primary.map((p) => [p.providerMessageId, p]));
     const isDuplicate = (s: ReceivedMessageRecord) => primaryById.has(s.providerMessageId);
     const duplicates = spill.filter(isDuplicate);
     if (duplicates.length === 0) return { primary, spill };
-    if (duplicates.some((s) => primaryById.get(s.providerMessageId) !== JSON.stringify(toStored(s)))) {
+    const differs = (s: ReceivedMessageRecord): boolean => {
+      const primaryRecord = primaryById.get(s.providerMessageId);
+      return primaryRecord === undefined || JSON.stringify(toStored(primaryRecord)) !== JSON.stringify(toStored(s));
+    };
+    if (duplicates.some(differs)) {
       throw new TypeError("received documents: duplicate id across files");
     }
     const remaining = spill.filter((s) => !isDuplicate(s));

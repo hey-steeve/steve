@@ -76,7 +76,12 @@ export function createScriptedMailIntake(options: { readonly demo: Pick<DemoRunt
         } catch {
           return failure("outbox-unreadable");
         }
-        for (const entry of memory.values()) if (!held.some((h) => h.id === entry.id)) held.push(entry);
+        // Memory holds the newer event after a failed write: it replaces a disk row with the same id.
+        for (const entry of memory.values()) {
+          const index = held.findIndex((h) => h.id === entry.id);
+          if (index === -1) held.push(entry);
+          else held[index] = entry;
+        }
         // Fail closed before the inbox commits: a committed message with no room for its event would be lost.
         if (held.length >= maxHeldConfirmations) return failure("outbox-full");
         const inbound = await runtime.receiveInboundMessage(message);
@@ -85,7 +90,10 @@ export function createScriptedMailIntake(options: { readonly demo: Pick<DemoRunt
         for (const event of inbound.status === "duplicate" ? [] : inbound.confirmations) {
           const id = eventId(event);
           // One message yields at most one confirmation: the cap may be exceeded by that one.
-          if (!held.some((h) => h.id === id)) held.push({ id, event });
+          // The inbox just committed this event: it replaces a held row with the same id, which may be corrupt.
+          const index = held.findIndex((h) => h.id === id);
+          if (index === -1) held.push({ id, event });
+          else held[index] = { id, event };
         }
         // Remaining window: process death between the inbox commit and this write loses the event.
         try {
