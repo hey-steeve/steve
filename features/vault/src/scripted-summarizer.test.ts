@@ -127,4 +127,59 @@ describe("ScriptedSummarizer", () => {
 
     expect(() => new ScriptedSummarizer(scenarios)).not.toThrow();
   });
+
+  describe("output shape limits", () => {
+    function nested(containers: number): unknown {
+      let value: unknown = "leaf";
+      for (let level = 0; level < containers; level += 1) {
+        value = { child: value };
+      }
+      return value;
+    }
+
+    function build(value: unknown): () => ScriptedSummarizer {
+      return () => new ScriptedSummarizer([
+        { documentId: "doc_alpha", output: value },
+      ]);
+    }
+
+    test("rejects cyclic objects and arrays at construction", () => {
+      const cyclicObject: Record<string, unknown> = {};
+      cyclicObject["self"] = cyclicObject;
+      const cyclicArray: unknown[] = [];
+      cyclicArray.push(cyclicArray);
+
+      expect(build(cyclicObject)).toThrow(new TypeError(failureMessage));
+      expect(build(cyclicArray)).toThrow(new TypeError(failureMessage));
+    });
+
+    test("accepts shared non-cyclic references", () => {
+      const shared = { text: "x" };
+
+      expect(build({ first: shared, second: shared })).not.toThrow();
+    });
+
+    test("limits output depth to 32 levels", async () => {
+      expect(build(nested(33))).toThrow(new TypeError(failureMessage));
+      const summarizer = build(nested(32))();
+      await expect(summarizer.summarize(request("doc_alpha"))).resolves.toEqual(
+        nested(32),
+      );
+    });
+
+    test("rejects non-plain objects at construction", () => {
+      class Custom {
+        readonly value = 1;
+      }
+      const bare: Record<string, unknown> = Object.assign(
+        Object.create(null),
+        { text: "x" },
+      );
+
+      expect(build({ at: new Date(0) })).toThrow(new TypeError(failureMessage));
+      expect(build([new Map()])).toThrow(new TypeError(failureMessage));
+      expect(build({ item: new Custom() })).toThrow(new TypeError(failureMessage));
+      expect(build(bare)).not.toThrow();
+    });
+  });
 });

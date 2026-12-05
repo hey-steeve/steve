@@ -55,17 +55,20 @@ export function createVault(dependencies: VaultDependencies): Vault {
     string,
     {
       readonly contentDigest: string;
+      readonly token: object;
       readonly promise: Promise<VaultResult<DocumentSummary>>;
     }
   >();
   const documentVersions = new Map<string, number>();
+  let nextDocumentVersion = 0;
 
   function documentVersion(id: string): number {
     return documentVersions.get(id) ?? 0;
   }
 
   function advanceDocumentVersion(id: string): void {
-    documentVersions.set(id, documentVersion(id) + 1);
+    nextDocumentVersion += 1;
+    documentVersions.set(id, nextDocumentVersion);
     summaryCache.delete(id);
   }
 
@@ -118,6 +121,7 @@ export function createVault(dependencies: VaultDependencies): Vault {
     document: StoredDocument,
     text: string,
     version: number,
+    token: object,
   ): Promise<VaultResult<DocumentSummary>> {
     let output: unknown;
     try {
@@ -174,7 +178,10 @@ export function createVault(dependencies: VaultDependencies): Vault {
       })),
       generatedAt,
     };
-    if (documentVersion(document.id) === version) {
+    if (
+      documentVersion(document.id) === version &&
+      inFlightSummaries.get(document.id)?.token === token
+    ) {
       summaryCache.set(document.id, {
         contentDigest: document.contentDigest,
         summary: copySummary(summary),
@@ -300,6 +307,7 @@ export function createVault(dependencies: VaultDependencies): Vault {
         return failure("STORAGE_FAILURE", "Document storage returned invalid data.");
       }
       forgetDocumentVersion(validId.value);
+      inFlightSummaries.delete(validId.value);
       return { ok: true, value: { id: validId.value } };
     },
 
@@ -323,14 +331,17 @@ export function createVault(dependencies: VaultDependencies): Vault {
           ? { ok: true, value: copySummary(sharedResult.value) }
           : sharedResult;
       }
+      const token = {};
       const generation = generateSummary(
         provider,
         result.value.document,
         result.value.document.extractedText,
         documentVersion(result.value.document.id),
+        token,
       );
       inFlightSummaries.set(result.value.document.id, {
         contentDigest: result.value.document.contentDigest,
+        token,
         promise: generation,
       });
       try {

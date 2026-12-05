@@ -255,7 +255,11 @@ describe("document library lifecycle", () => {
   });
 
   test("rejects duplicate identifiers or digests returned by list", async () => {
-    const { content: _content, ...item } = storedDocument();
+    const {
+      content: _content,
+      extractedText: _extractedText,
+      ...item
+    } = storedDocument();
     const duplicateId = { ...item, contentDigest: "a".repeat(64) };
     const duplicateDigest = { ...item, id: "doc_other" };
     const duplicateIds = service(storageWith({

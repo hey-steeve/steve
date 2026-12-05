@@ -5,6 +5,7 @@ type ControlledWorker = {
   readonly postedMessages: unknown[];
   readonly terminateCalls: number;
   finishTermination(): void;
+  failTermination(): void;
 };
 
 const workerHarness = vi.hoisted<{ workers: ControlledWorker[] }>(() => ({
@@ -17,13 +18,15 @@ vi.mock("node:worker_threads", async () => {
   class Worker extends EventEmitter {
     readonly #termination: Promise<number>;
     #resolveTermination: (code: number) => void = () => {};
+    #rejectTermination: (reason: Error) => void = () => {};
     postedMessages: unknown[] = [];
     terminateCalls = 0;
 
     constructor() {
       super();
-      this.#termination = new Promise((resolve) => {
+      this.#termination = new Promise((resolve, reject) => {
         this.#resolveTermination = resolve;
+        this.#rejectTermination = reject;
       });
       workerHarness.workers.push(this);
     }
@@ -39,6 +42,10 @@ vi.mock("node:worker_threads", async () => {
 
     finishTermination(): void {
       this.#resolveTermination(0);
+    }
+
+    failTermination(): void {
+      this.#rejectTermination(new Error("terminate failed"));
     }
   }
 
@@ -136,6 +143,67 @@ describe("PDF worker lifecycle", () => {
       ok: false,
       error: { code: "DEPENDENCY_FAILURE" },
     });
+  });
+
+  test("sends start after ready and resolves the ok text", async () => {
+    const extraction = extractPdf();
+    const worker = latestWorker();
+
+    expect(worker.postedMessages).toEqual([]);
+    worker.emit("message", { kind: "ready" });
+    expect(worker.postedMessages).toEqual([{ kind: "start" }]);
+    worker.emit("message", { kind: "ok", text: "Synthetic text." });
+    worker.finishTermination();
+
+    await expect(extraction).resolves.toEqual({
+      ok: true,
+      value: "Synthetic text.",
+    });
+  });
+
+  test("ignores a late worker error after the result settled", async () => {
+    const extraction = extractPdf();
+    const worker = latestWorker();
+    worker.emit("message", { kind: "ready" });
+    worker.emit("message", { kind: "ok", text: "Synthetic text." });
+
+    expect(() => worker.emit("error", new Error("late"))).not.toThrow();
+    worker.finishTermination();
+
+    await expect(extraction).resolves.toEqual({
+      ok: true,
+      value: "Synthetic text.",
+    });
+  });
+
+  test("releases the slot when termination fails", async () => {
+    const limit = vaultLimits.concurrentPdfExtractions;
+    const failing = extractPdf();
+    const failingWorker = latestWorker();
+    failingWorker.emit("message", { kind: "ready" });
+    failingWorker.emit("message", { kind: "ok", text: "Synthetic text." });
+    failingWorker.failTermination();
+
+    await expect(failing).resolves.toMatchObject({
+      ok: false,
+      error: {
+        code: "DEPENDENCY_FAILURE",
+        message: "PDF extraction worker could not be stopped safely.",
+      },
+    });
+
+    const running = Array.from({ length: limit }, () => extractPdf());
+    await expect(extractPdf()).resolves.toMatchObject({
+      ok: false,
+      error: { code: "PROCESSING_BUSY" },
+    });
+    expect(workerHarness.workers).toHaveLength(limit + 1);
+    for (const worker of workerHarness.workers.slice(1)) {
+      worker.emit("message", { kind: "ready" });
+      worker.emit("message", { kind: "invalid" });
+      worker.finishTermination();
+    }
+    await Promise.all(running);
   });
 
   test("keeps capacity occupied until the worker has terminated", async () => {

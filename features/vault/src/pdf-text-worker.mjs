@@ -42,6 +42,16 @@ async function extract() {
   });
   try {
     const pdf = await loadingTask.promise;
+    if ((await pdf.getPermissions()) !== null) {
+      return { kind: "invalid" };
+    }
+    const { info } = await pdf.getMetadata();
+    if (
+      (info !== null && typeof info === "object" &&
+        Reflect.get(info, "EncryptFilterName") != null)
+    ) {
+      return { kind: "invalid" };
+    }
     if (pdf.numPages < 1 || pdf.numPages > workerData.pageLimit) {
       return { kind: "too-large" };
     }

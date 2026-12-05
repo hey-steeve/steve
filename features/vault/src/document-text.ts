@@ -64,12 +64,14 @@ export async function extractPdfText(content: Uint8Array): Promise<VaultResult<s
       clearTimeout(startupTimeout);
       clearTimeout(extractionTimeout);
       worker.removeAllListeners();
+      worker.on("error", () => {});
       void worker.terminate().then(
         () => {
           activePdfExtractions -= 1;
           resolve(result);
         },
         () => {
+          activePdfExtractions -= 1;
           resolve(failure(
             "DEPENDENCY_FAILURE",
             "PDF extraction worker could not be stopped safely.",
