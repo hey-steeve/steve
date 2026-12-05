@@ -49,7 +49,7 @@ export function createReceivedDocuments(deps: ReceivedDocumentsDeps): {
   receiveInboundMessage(message: unknown): Promise<ReceiveInboundMessageResult>;
 } {
   const { inbox, vault, actionLog, store, runExclusive, now } = deps;
-  // Ingested but not staged. A process restart loses these.
+  // Last resort when both the staging file and the spill file fail to write. A process restart loses these.
   const unstaged = new Map<string, readonly ReceivedDocument[]>();
   type Stored = { readonly kind: "stored" } | { readonly kind: "rejected" | "error"; readonly code: string };
   async function storeInVault(v: NonNullable<typeof vault>, id: string, sourceId: string, doc: ReceivedDocument): Promise<Stored> {
@@ -156,7 +156,7 @@ export function createReceivedDocuments(deps: ReceivedDocumentsDeps): {
         store.add({ providerMessageId, documents });
         unstaged.delete(providerMessageId);
       } catch {
-        // Best effort: the memory copy stays.
+        // Both files still fail: the memory copy stays.
       }
     } else {
       if (!readable) return { status: "error", reason: "store-failure" };
