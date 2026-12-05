@@ -19,6 +19,7 @@ import { writingField } from "./test-writing.js";
 vi.mock("next/font/local", () => ({
   default: () => ({ variable: "alan-sans" }),
 }));
+vi.mock("../../i18n/server", () => ({ getLocale: async () => "fr" }));
 
 const chatCss = readFileSync(
   path.join(process.cwd(), "app/src/app/chat/chat.css"),
@@ -169,9 +170,7 @@ it("paints the call button and composer on the home screen", async () => {
     ),
   );
   try {
-    const view = await mount(
-      createElement(RootLayout, null, createElement(ChatPage)),
-    );
+    const view = await mount(await RootLayout({ children: createElement(ChatPage) }));
     const call = view.container.querySelector(".app-tab-steve");
     if (!(call instanceof HTMLElement)) {
       throw new Error("missing home Steve button");
@@ -471,9 +470,7 @@ it("fills each message avatar with its photo and drops the white frame", async (
     ),
   );
   try {
-    const view = await mount(
-      createElement(RootLayout, null, createElement(ChatPage)),
-    );
+    const view = await mount(await RootLayout({ children: createElement(ChatPage) }));
     const field = writingField(view.container);
     if (!(field instanceof HTMLTextAreaElement)) {
       throw new Error("missing composer");

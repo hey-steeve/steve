@@ -20,7 +20,7 @@ Use only synthetic data. Never put real health data in the repo.
 
 Use one feature per branch. Change `shared/` on its own branch. The cross-boundary check flags a pull request that changes both `app/` and `shared/`. The `main-protection` ruleset requires the `app-shared-boundary` check. That check blocks the merge. Add the `cross-boundary` label when that mix is intentional.
 
-Write docs, pull request text, and code comments in English. Write user-facing strings in the app in English. Steve speaks English in chat and on voice calls, whatever language the person uses. The 15 and 3114 call blocks are English and live in `app/src/app/api/chat/prompt-base.ts`. The reply checker still detects French spellings of the emergency numbers.
+Write docs, pull request text, and code comments in English. User-facing strings in the app live in the locale catalogs under `app/src/i18n`. The default locale is `fr` and the second locale is `en`. Steve speaks English in chat and on voice calls, whatever language the person uses. The 15 and 3114 call blocks are English and live in `app/src/app/api/chat/prompt-base.ts`. The reply checker still detects French spellings of the emergency numbers. Safety copy and the chat emergency labels stay English and outside the catalogs until the French cutover (#289).
 
 ## Git rules
 
@@ -37,7 +37,7 @@ Roman merges alone with `gh pr merge --squash --match-head-commit <sha>` once ev
 - Roman finds no Blocking item on that head commit.
 - The `verify` check is green on that commit.
 - The `app-shared-boundary` check is green on that commit.
-- The pull request is not front/UI. Spidey gives his OK on a front/UI pull request, as defined in [Front/UI pull requests](#frontui-pull-requests).
+- Since 2026-12-03, Capri gives the OK on front/UI pull requests in Spidey's place based on the screenshots. Roman then merges. See [Front/UI pull requests](#frontui-pull-requests).
 - If the pull request changes safety copy (emergency wording, including `app/src/app/api/chat/emergency-templates.ts` and `app/src/app/api/chat/system-prompt.ts`), Spidey gives an explicit approval before merge.
 
 Require a screenshot only when the change touches the UI. Otherwise, paste test output or command output that shows pass or fail.
@@ -88,7 +88,7 @@ Safety copy is emergency wording, including `app/src/app/api/chat/emergency-temp
 
 A front/UI pull request touches `*.tsx`, `*.css`, `app/src/app/`, or images under `docs/assets/` or `shared/assets/`.
 
-- It needs Spidey's OK on the pull request before merge.
+- Since 2026-12-03, Capri gives the OK on front/UI pull requests in Spidey's place based on the screenshots. Roman then merges.
 - Review its logic, not its look.
 
 ### Known bug classes

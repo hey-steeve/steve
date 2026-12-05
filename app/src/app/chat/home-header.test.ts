@@ -13,6 +13,7 @@ import ChatPage from "./chat-page.js";
 vi.mock("next/font/local", () => ({
   default: () => ({ variable: "alan-sans" }),
 }));
+vi.mock("../../i18n/server", () => ({ getLocale: async () => "fr" }));
 
 const chatCss = readFileSync(
   path.join(process.cwd(), "app/src/app/chat/chat.css"),
@@ -36,11 +37,7 @@ it("puts the profile, Berries and notifications in the home header and Steve in 
   document.head.append(style);
   try {
     const view = await mount(
-      createElement(
-        RootLayout,
-        null,
-        createElement(ChatPage, { patientFirstName: "Peter" }),
-      ),
+      await RootLayout({ children: createElement(ChatPage, { patientFirstName: "Peter" }) }),
     );
     const page = view.container.querySelector(".chat-page");
     const header = view.container.querySelector(".chat-header-home");
