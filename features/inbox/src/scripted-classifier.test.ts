@@ -369,3 +369,65 @@ describe("ScriptedInboundMessageClassifier with createInbox", () => {
     expect(classifier.getHistory()).toHaveLength(1);
   });
 });
+function lengthProxy(target: unknown[], length: number) {
+  const indexReads: string[] = [];
+  const proxy = new Proxy(target, {
+    get(object, key, receiver) {
+      if (key === "length") {
+        return length;
+      }
+      if (typeof key === "string" && /^\d+$/.test(key)) {
+        indexReads.push(key);
+        throw new Error("index read");
+      }
+      return Reflect.get(object, key, receiver);
+    },
+  });
+  return { proxy, indexReads };
+}
+
+describe("ScriptedInboundMessageClassifier input copy guards", () => {
+  const maxScenarios = inboxLimits.scriptedScenarios;
+  const maxSteps = inboxLimits.scriptedStepsPerScenario;
+  const scenario = { providerMessageId: "provider-message-1", steps: [{ type: "unsupported" }] };
+
+  it.each([2 ** 32 - 1, maxScenarios + 1])(
+    "rejects a scenario list with length %i without reading indexes",
+    (length) => {
+      const { proxy, indexReads } = lengthProxy([scenario], length);
+      expect(() => new ScriptedInboundMessageClassifier(proxy)).toThrow(
+        new Error("Invalid scripted inbound classifier configuration."),
+      );
+      expect(indexReads).toEqual([]);
+    },
+  );
+
+  it.each([2 ** 32 - 1, maxSteps + 1])(
+    "rejects a steps list with length %i without reading indexes",
+    (length) => {
+      const { proxy, indexReads } = lengthProxy([{ type: "unsupported" }], length);
+      expect(
+        () => new ScriptedInboundMessageClassifier([{ providerMessageId: "p-1", steps: proxy }]),
+      ).toThrow(new Error("Invalid scripted inbound classifier configuration."));
+      expect(indexReads).toEqual([]);
+    },
+  );
+
+  it("accepts lists at exactly the maximum", () => {
+    const scenarios = Array.from({ length: maxScenarios }, (_, index) => ({
+      providerMessageId: `provider-message-${index}`,
+      steps: Array.from({ length: maxSteps }, () => ({ type: "unsupported" })),
+    }));
+    expect(() => new ScriptedInboundMessageClassifier(scenarios)).not.toThrow();
+  });
+
+  it.each(["maximumScenarios", "maximumStepsPerScenario", "historyLimit"])(
+    "rejects a null %s and defaults an undefined one",
+    (key) => {
+      expect(() => new ScriptedInboundMessageClassifier([], { [key]: null })).toThrow(
+        "Invalid scripted inbound classifier configuration.",
+      );
+      expect(() => new ScriptedInboundMessageClassifier([], { [key]: undefined })).not.toThrow();
+    },
+  );
+});

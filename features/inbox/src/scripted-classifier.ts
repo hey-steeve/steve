@@ -60,7 +60,7 @@ function copyUnknownArray(value: unknown, maximum: number): readonly unknown[] |
 }
 
 function parseLimit(value: unknown, fallback: number, maximum: number): number | undefined {
-  const limit = value ?? fallback;
+  const limit = value === undefined ? fallback : value;
   return Number.isSafeInteger(limit) && Number(limit) >= 1 && Number(limit) <= maximum
     ? Number(limit)
     : undefined;
