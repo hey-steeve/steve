@@ -124,6 +124,7 @@ function build() {
     { providerMessageId: "msg-conf-1", steps: [emailStep(sameTime)] },
     { providerMessageId: "msg-conf-2", steps: [emailStep(sameTime)] },
     { providerMessageId: "msg-conf-late", steps: [emailStep(laterTime)] },
+    { providerMessageId: "msg-conf-cutoff", steps: [emailStep(sameTime)] },
   ]);
   const inbox = createInbox({
     classifier,
@@ -302,6 +303,20 @@ describe("lot 2 journey", () => {
     expect(linked).toMatchObject({ status: "validated", appointmentId: APPOINTMENT_ID, calendar: "existing" });
     expect(calendarIds(runtime)).toEqual([APPOINTMENT_ID]);
     expect(await notificationIds(runtime)).toEqual(notificationsBefore);
+  });
+
+  it("path C: validation past the 60-minute cutoff succeeds when the reminders exist", async () => {
+    const { runtime } = build();
+    await book(runtime);
+    const notificationsBefore = await notificationIds(runtime);
+
+    at("2026-12-01T07:20:00.000Z");
+    await receiveConfirmation(runtime, "msg-conf-cutoff");
+    at("2026-12-01T08:30:00.000Z");
+    const validated = await runtime.validateEmailConfirmation("msg-conf-cutoff");
+    expect(validated).toMatchObject({ status: "validated", appointmentId: APPOINTMENT_ID, calendar: "existing" });
+    expect(validated.status === "validated" && validated.notifications.map((n) => n.id)).toEqual(notificationsBefore);
+    expect(pendingOnDisk()).toMatchObject([{ id: "msg-conf-cutoff", status: "validated", appointmentId: APPOINTMENT_ID }]);
   });
 
   it("path C: the same reference at another time stays pending with time-mismatch, no calendar change", async () => {

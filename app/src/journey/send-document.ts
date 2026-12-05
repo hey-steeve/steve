@@ -54,6 +54,9 @@ const inboxReasons: Record<SendDocumentError["code"], SendStoredDocumentErrorRea
   GATEWAY_UNAVAILABLE: "gateway-unavailable",
 };
 
+// Inbox codes where no send reservation exists or it was freed.
+const noReservation = new Set<SendDocumentError["code"]>(["INVALID_SEND_REQUEST", "NOT_AUTHORIZED", "GATEWAY_UNAVAILABLE", "GATEWAY_REJECTED"]);
+
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 const requestIdPattern = /^[A-Za-z0-9][A-Za-z0-9._:@+-]*$/;
@@ -131,13 +134,8 @@ export function createSendDocument(deps: SendDocumentDeps) {
         .update(JSON.stringify([documentId, practitionerEmail, subject, textBody ?? null]))
         .digest("hex");
       try {
-        const requests = readRequests(requestsPath);
-        const known = requests[requestId];
+        const known = readRequests(requestsPath)[requestId];
         if (known !== undefined && known !== fingerprint) return fail("request-mismatch");
-        if (known === undefined) {
-          if (Object.keys(requests).length >= inboxLimits.trackedOutboundRequests) return fail("storage-failure");
-          writeJsonAtomic(requestsPath, { ...requests, [requestId]: fingerprint });
-        }
       } catch {
         return fail("storage-failure");
       }
@@ -153,6 +151,18 @@ export function createSendDocument(deps: SendDocumentDeps) {
         return fail(got.error.code === "INVALID_DOCUMENT" ? "invalid-request" : "vault-unavailable");
       }
       const document = got.value;
+
+      let wroteFingerprint = false;
+      try {
+        const requests = readRequests(requestsPath);
+        if (requests[requestId] === undefined) {
+          if (Object.keys(requests).length >= inboxLimits.trackedOutboundRequests) return fail("storage-failure");
+          writeJsonAtomic(requestsPath, { ...requests, [requestId]: fingerprint });
+          wroteFingerprint = true;
+        }
+      } catch {
+        return fail("storage-failure");
+      }
 
       const request = {
         requestId,
@@ -176,6 +186,14 @@ export function createSendDocument(deps: SendDocumentDeps) {
         return fail("delivery-failure");
       }
       if (sent.status === "not-sent") {
+        if (wroteFingerprint && noReservation.has(sent.error.code)) {
+          try {
+            const { [requestId]: _dropped, ...rest } = readRequests(requestsPath);
+            writeJsonAtomic(requestsPath, rest);
+          } catch {
+            return fail("storage-failure");
+          }
+        }
         return fail(inboxReasons[sent.error.code] ?? "delivery-failure");
       }
 

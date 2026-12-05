@@ -50,7 +50,7 @@ const corrupt = (): never => {
 };
 
 const forbiddenKeys = new Set(["__proto__", "constructor", "prototype"]);
-const isoPattern = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
+const isoPattern = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/;
 
 /** Real calendar date as written, not only `Date.parse` (it accepts 30 Feb). */
 function isIsoTimestamp(value: unknown): value is string {

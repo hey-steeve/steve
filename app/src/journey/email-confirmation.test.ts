@@ -1,7 +1,7 @@
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppointmentLocation } from "@steve/agenda";
 import { ScriptedPracticeCaller } from "@steve/booking";
 import type { ScriptedPracticeStep } from "@steve/booking";
@@ -267,7 +267,101 @@ describe("validateEmailConfirmation", () => {
     expect(await runtime.validateEmailConfirmation("m1")).toMatchObject({ status: "validated" });
   });
 
-  it("a clock failure when validating leaves the record pending and unlogged", async () => {
+  it("a log failure plans no reminder", async () => {
+    const runtime = build();
+    await bookViaJourney(runtime);
+    await runtime.receiveEmailConfirmation(event("m1"));
+    rmSync(join(dir, "notifications.json"), { force: true });
+    expect(await notificationCount(runtime)).toBe(0);
+    chmodSync(join(dir, "action-log.jsonl"), 0o444);
+    expect(await runtime.validateEmailConfirmation("m1")).toEqual({ status: "error", reason: "log-failed" });
+    chmodSync(join(dir, "action-log.jsonl"), 0o644);
+    expect(await notificationCount(runtime)).toBe(0);
+    expect(stored()).toMatchObject([{ status: "pending", pendingReason: "log-failed" }]);
+  });
+
+  it("a plan failure after the log keeps the record pending and the retry logs once", async () => {
+    const runtime = build();
+    await bookViaJourney(runtime);
+    await runtime.receiveEmailConfirmation(event("m1"));
+    rmSync(join(dir, "notifications.json"), { force: true });
+    const plan = vi.spyOn(runtime.notifications, "planForAppointment").mockResolvedValueOnce({
+      ok: false,
+      error: { code: "STORAGE_FAILURE", message: "down" },
+    });
+    expect(await runtime.validateEmailConfirmation("m1")).toEqual({ status: "error", reason: "STORAGE_FAILURE" });
+    expect(stored()).toMatchObject([{ status: "pending" }]);
+    plan.mockRestore();
+    expect(await runtime.validateEmailConfirmation("m1")).toMatchObject({ status: "validated" });
+    expect((await logShape(runtime)).filter((a) => a === "email-confirmation-validated")).toHaveLength(1);
+    expect(await notificationCount(runtime)).toBeGreaterThan(0);
+  });
+
+  it("validates past the cutoff when the reminders already exist", async () => {
+    let clockNow = new Date("2026-12-01T07:10:00.000Z");
+    const runtime = createJourneyRuntime({ dataDir: dir, now: () => clockNow });
+    await bookViaJourney(runtime);
+    await runtime.receiveEmailConfirmation(event("m1"));
+    const appointmentId = calendar(runtime)[0]?.id ?? "";
+    clockNow = new Date("2026-12-01T08:30:00.000Z");
+    const result = await runtime.validateEmailConfirmation("m1");
+    expect(result).toMatchObject({ status: "validated", appointmentId });
+    expect(result.status === "validated" ? result.notifications.length : 0).toBeGreaterThan(0);
+  });
+
+  it("fails past the cutoff when no reminders exist", async () => {
+    let clockNow = new Date("2026-12-01T07:10:00.000Z");
+    const runtime = createJourneyRuntime({ dataDir: dir, now: () => clockNow });
+    await bookViaJourney(runtime);
+    await runtime.receiveEmailConfirmation(event("m1"));
+    rmSync(join(dir, "notifications.json"), { force: true });
+    clockNow = new Date("2026-12-01T08:30:00.000Z");
+    expect(await runtime.validateEmailConfirmation("m1")).toEqual({ status: "error", reason: "INVALID_REMINDER_TIME" });
+  });
+
+  it("past the cutoff with no reminders logs no validated entry", async () => {
+    let clockNow = new Date("2026-12-01T07:10:00.000Z");
+    const runtime = createJourneyRuntime({ dataDir: dir, now: () => clockNow });
+    await bookViaJourney(runtime);
+    await runtime.receiveEmailConfirmation(event("m1"));
+    rmSync(join(dir, "notifications.json"), { force: true });
+    clockNow = new Date("2026-12-01T08:30:00.000Z");
+    expect(await runtime.validateEmailConfirmation("m1")).toEqual({ status: "error", reason: "INVALID_REMINDER_TIME" });
+    expect(await logShape(runtime)).not.toContain("email-confirmation-validated");
+    expect(stored()).toMatchObject([{ status: "pending" }]);
+  });
+
+  it("returns the list error past the cutoff and logs nothing", async () => {
+    let clockNow = new Date("2026-12-01T07:10:00.000Z");
+    const runtime = createJourneyRuntime({ dataDir: dir, now: () => clockNow });
+    await bookViaJourney(runtime);
+    await runtime.receiveEmailConfirmation(event("m1"));
+    clockNow = new Date("2026-12-01T08:30:00.000Z");
+    const list = vi.spyOn(runtime.notifications, "list");
+    list.mockResolvedValueOnce({ ok: false, error: { code: "STORAGE_FAILURE", message: "down" } });
+    expect(await runtime.validateEmailConfirmation("m1")).toEqual({ status: "error", reason: "STORAGE_FAILURE" });
+    list.mockResolvedValueOnce({ ok: false, error: { code: "DEPENDENCY_FAILURE", message: "down" } });
+    expect(await runtime.validateEmailConfirmation("m1")).toEqual({ status: "error", reason: "DEPENDENCY_FAILURE" });
+    list.mockRejectedValueOnce(new Error("synthetic"));
+    expect(await runtime.validateEmailConfirmation("m1")).toEqual({ status: "error", reason: "STORAGE_FAILURE" });
+    expect(await logShape(runtime)).not.toContain("email-confirmation-validated");
+    expect(stored()).toMatchObject([{ status: "pending" }]);
+  });
+
+  it("a failing log read returns log-failed, plans nothing and keeps the record pending", async () => {
+    const runtime = build();
+    await bookViaJourney(runtime);
+    await runtime.receiveEmailConfirmation(event("m1"));
+    rmSync(join(dir, "notifications.json"), { force: true });
+    const read = vi.spyOn(runtime.actionLog, "read").mockRejectedValueOnce(new Error("synthetic"));
+    expect(await runtime.validateEmailConfirmation("m1")).toEqual({ status: "error", reason: "log-failed" });
+    read.mockRestore();
+    expect(await notificationCount(runtime)).toBe(0);
+    expect(await logShape(runtime)).not.toContain("email-confirmation-validated");
+    expect(stored()).toMatchObject([{ status: "pending", pendingReason: "log-failed" }]);
+  });
+
+  it("a clock failure when validating leaves the record pending and logs once after the retry", async () => {
     let calls = 0;
     let failAt = Number.POSITIVE_INFINITY;
     const counting = () => (++calls === failAt ? new Date("invalid") : now());
@@ -286,10 +380,9 @@ describe("validateEmailConfirmation", () => {
     failAt = total;
     await expect(runtime.validateEmailConfirmation("m1")).rejects.toThrow("journey: invalid clock");
     expect(stored()).toMatchObject([{ status: "pending" }]);
-    expect(await logShape(runtime)).not.toContain("email-confirmation-validated");
     failAt = Number.POSITIVE_INFINITY;
     expect(await runtime.validateEmailConfirmation("m1")).toMatchObject({ status: "validated" });
-    expect(await logShape(runtime)).toContain("email-confirmation-validated");
+    expect((await logShape(runtime)).filter((a) => a === "email-confirmation-validated")).toHaveLength(1);
   });
 
   it.skipIf(process.getuid?.() === 0)("a store write error is an error and the record is unchanged", async () => {
