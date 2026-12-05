@@ -1,6 +1,9 @@
 .ui-text,
 .ui-heading,
-.ui-big-number {
+.ui-big-number,
+.ui-button,
+.ui-tag,
+.ui-time-pill {
   font-family: var(--font-alan-sans), var(--font-fallback);
 }
 
@@ -91,17 +94,20 @@ h6.ui-heading {
   border-radius: var(--radius-scale-sm);
 }
 
-.ui-icon-chip--lavender {
+.ui-icon-chip--lavender,
+.ui-tag--lavender {
   background-color: var(--color-indigo-100);
   color: var(--color-indigo-700);
 }
 
-.ui-icon-chip--peach {
+.ui-icon-chip--peach,
+.ui-tag--peach {
   background-color: var(--color-cream-card);
   color: var(--color-foreground);
 }
 
-.ui-icon-chip--mint {
+.ui-icon-chip--mint,
+.ui-tag--mint {
   background-color: var(--chip-teal-tint);
   color: var(--color-teal-deep);
 }
@@ -118,6 +124,128 @@ h6.ui-heading {
   min-block-size: var(--space-scale-md);
   border-radius: var(--radius-scale-xs);
   background-color: var(--color-border);
+}
+
+.ui-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-scale-sm);
+  min-inline-size: calc(var(--space-scale-4xl) + var(--space-scale-xs));
+  min-block-size: calc(var(--space-scale-4xl) + var(--space-scale-xs));
+  padding: var(--space-scale-sm) var(--space-scale-lg);
+  border: 0;
+  border-radius: var(--radius-lg);
+  box-shadow: var(--elevation-none);
+  cursor: pointer;
+  font-size: var(--type-scale-size-subhead);
+  font-weight: var(--type-scale-weight-button);
+  line-height: var(--type-scale-line-height-body);
+}
+
+.ui-button--primary {
+  background-color: var(--color-indigo-900);
+  color: var(--color-canvas);
+}
+
+.ui-button--secondary {
+  background-color: var(--color-indigo-50);
+  color: var(--color-indigo-700);
+}
+
+.ui-button--primary:enabled:is(:active, [aria-pressed="true"]) {
+  background-color: var(--color-indigo-700);
+}
+
+.ui-button--secondary:enabled:is(:active, [aria-pressed="true"]) {
+  background-color: var(--color-indigo-100);
+  color: var(--color-indigo-700);
+}
+
+.ui-button:focus-visible {
+  outline: calc(var(--space-scale-xs) / 2) solid var(--color-primary);
+  outline-offset: var(--space-scale-xs);
+}
+
+.ui-button:disabled,
+.ui-button[aria-pressed="true"]:disabled {
+  background-color: var(--color-border);
+  color: var(--color-caption);
+  cursor: not-allowed;
+}
+
+.ui-button:disabled[aria-busy="true"] {
+  cursor: wait;
+}
+
+.ui-button .ui-icon,
+.ui-button .ui-skeleton {
+  flex: none;
+}
+
+.ui-button .ui-skeleton {
+  inline-size: var(--space-scale-xl);
+  min-block-size: var(--space-scale-sm);
+  background-color: var(--color-grey-500);
+}
+
+.ui-avatar {
+  aspect-ratio: 1;
+  border: 0;
+  border-radius: var(--radius-scale-sm);
+  background-color: var(--color-profile);
+  object-fit: cover;
+}
+
+.ui-avatar--sm { inline-size: var(--space-scale-3xl); }
+.ui-avatar--md { inline-size: var(--space-scale-4xl); }
+.ui-avatar--lg { inline-size: calc(var(--space-scale-4xl) + var(--space-scale-sm)); }
+
+.ui-tag {
+  display: inline-block;
+  padding: var(--space-scale-xs) var(--space-scale-sm);
+  border-radius: var(--radius-scale-pill);
+  font-size: var(--type-scale-size-caption);
+  font-weight: var(--type-scale-weight-button);
+  line-height: var(--type-scale-line-height-body);
+}
+
+.ui-tag--neutral {
+  background-color: var(--color-surface);
+  color: var(--color-foreground);
+}
+
+.ui-tag--demo {
+  border: calc(var(--space-scale-xs) / 4) solid var(--demo-tag-border);
+  background-color: var(--demo-tag-background);
+  color: var(--demo-tag-text);
+}
+
+.ui-time-pill {
+  display: inline-grid;
+  justify-items: center;
+  gap: var(--space-scale-xs);
+  padding: var(--space-scale-xs) var(--space-scale-sm);
+  border-radius: var(--radius-scale-pill);
+  background-color: var(--color-indigo-900);
+  color: var(--color-canvas);
+  font-size: var(--type-scale-size-subhead);
+  font-weight: var(--type-scale-weight-heading);
+  line-height: var(--type-scale-line-height-body);
+  font-variant-numeric: tabular-nums;
+}
+
+.ui-time-pill--soft {
+  padding: var(--space-scale-sm);
+  border-radius: var(--radius-scale-sm);
+  background-color: var(--color-surface);
+  color: var(--color-indigo-700);
+  font-size: var(--type-scale-size-card-heading);
+}
+
+.ui-time-pill__date {
+  font-size: var(--type-scale-size-caption);
+  font-weight: var(--type-scale-weight-body);
 }
 
 .ui-gallery {

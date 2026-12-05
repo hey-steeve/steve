@@ -1,12 +1,13 @@
 import { notFound } from "next/navigation";
 import { getT } from "../../i18n/server";
-import { BigNumber, CardSurface, Heading, Icon, IconChip, Skeleton, Text } from "../../ui/atoms";
+import { Avatar, BigNumber, Button, CardSurface, Heading, Icon, IconChip, Skeleton, Tag, Text, TimePill } from "../../ui/atoms";
 import { galleryEnabled } from "./gallery-enabled";
 
 export const dynamic = "force-dynamic";
 
 const headingLevels = [3, 4, 5, 6] as const;
 const iconNames = ["home", "calendar", "folder", "mail", "phone", "chevron-right", "arrow-right"] as const;
+const mascotAvatar = "/mascot/pfp-lavender-profile.webp";
 
 export default async function GalleryPage() {
   if (!galleryEnabled(process.env["NODE_ENV"], process.env["STEVE_UI_GALLERY"])) notFound();
@@ -55,6 +56,41 @@ export default async function GalleryPage() {
           </div>
         </CardSurface>
       </div>
+      <CardSurface>
+        <Heading level={2}>{t("gallery.buttons")}</Heading>
+        <div className="ui-gallery-row" data-ui-preview="atoms/Button">
+          <Button leadingIcon="calendar">{t("gallery.button.schedule")}</Button>
+          <Button variant="secondary" trailingIcon="arrow-right">{t("gallery.button.agenda")}</Button>
+          <Button variant="secondary" aria-pressed={true}>{t("gallery.button.favorite")}</Button>
+          <Button disabled>{t("gallery.button.unavailable")}</Button>
+          <Button loading>{t("gallery.button.save")}</Button>
+        </div>
+      </CardSurface>
+      <CardSurface>
+        <Heading level={2}>{t("gallery.avatars")}</Heading>
+        <div className="ui-gallery-row" data-ui-preview="atoms/Avatar">
+          <Avatar size="sm" src={mascotAvatar} alt="" />
+          <Avatar size="md" src={mascotAvatar} alt={t("gallery.avatar.mascot")} />
+          <Avatar size="lg" src={mascotAvatar} alt="" />
+        </div>
+      </CardSurface>
+      <CardSurface>
+        <Heading level={2}>{t("gallery.tags")}</Heading>
+        <div className="ui-gallery-row" data-ui-preview="atoms/Tag">
+          <Tag>{t("gallery.tag.upcoming")}</Tag>
+          <Tag tone="lavender">{t("gallery.tag.confirmed")}</Tag>
+          <Tag tone="peach">{t("gallery.tag.toCheck")}</Tag>
+          <Tag tone="mint">{t("gallery.tag.available")}</Tag>
+          <Tag variant="demo" />
+        </div>
+      </CardSurface>
+      <CardSurface>
+        <Heading level={2}>{t("gallery.times")}</Heading>
+        <div className="ui-gallery-row" data-ui-preview="atoms/TimePill">
+          <TimePill time={t("gallery.time.morning")} />
+          <TimePill variant="soft" date={t("gallery.time.date")} time={t("gallery.time.morning")} />
+        </div>
+      </CardSurface>
     </main>
   );
 }

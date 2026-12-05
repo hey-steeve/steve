@@ -36,6 +36,22 @@ export const fr = {
   "gallery.icon.arrow-right": "Flèche vers la droite",
   "gallery.surfaces": "Surfaces",
   "gallery.skeleton": "Aperçu de chargement",
+  "gallery.buttons": "Boutons",
+  "gallery.button.schedule": "Planifier",
+  "gallery.button.agenda": "Voir l’agenda",
+  "gallery.button.favorite": "Favori",
+  "gallery.button.unavailable": "Indisponible",
+  "gallery.button.save": "Enregistrer",
+  "gallery.avatars": "Photos de profil",
+  "gallery.avatar.mascot": "Mascotte de Steve",
+  "gallery.tags": "Étiquettes",
+  "gallery.tag.upcoming": "À venir",
+  "gallery.tag.confirmed": "Confirmé",
+  "gallery.tag.toCheck": "À vérifier",
+  "gallery.tag.available": "Disponible",
+  "gallery.times": "Horaires",
+  "gallery.time.morning": "09:30",
+  "gallery.time.date": "Mar. 8 déc.",
 } as const satisfies Record<string, string>;
 
 export type CatalogKey = keyof typeof fr;
