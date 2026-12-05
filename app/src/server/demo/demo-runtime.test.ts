@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { agendaLimits } from "@steve/agenda";
 import type { AppointmentInput } from "@steve/agenda";
 import { writeJsonAtomic } from "../persistence/atomic-json.ts";
@@ -19,7 +19,7 @@ afterEach(() => {
 });
 
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
-const make = (extra: { maxQueued?: number } = {}) =>
+const make = (extra: { maxQueued?: number; clock?: ReturnType<typeof createDemoClock>; startAfter?: Promise<unknown> } = {}) =>
   createDemoRuntime({ dataDir: dir, clock: createDemoClock({ start: demoStart }), ...extra });
 const firstSeed = (): AppointmentInput => {
   const [first] = demoAppointments;
@@ -173,42 +173,44 @@ describe("one writer", () => {
 
   it("does not expose the inner runtime", async () => {
     const runtime = make();
-    expect(Object.keys(runtime).sort()).toEqual(["advanceTime", "mutate", "now", "read", "ready", "setTime"]);
+    expect(Object.keys(runtime).sort()).toEqual(["advanceTime", "close", "mutate", "now", "read", "ready", "setTime"]);
     await runtime.ready;
   });
 });
 
 describe("clock through the queue", () => {
   it("advanceTime queued after a slow mutation does not change the clock inside it", async () => {
-    const runtime = make();
+    const clock = createDemoClock({ start: demoStart });
+    const runtime = make({ clock });
     await runtime.ready;
     let before = 0;
     let after = 0;
     const slow = runtime.mutate(async (r) => {
-      before = runtime.now().getTime();
+      before = clock.now().getTime();
       await wait(15);
-      after = runtime.now().getTime();
+      after = clock.now().getTime();
       return r.agenda.list().status;
     });
     const advanced = runtime.advanceTime(1000);
     await Promise.all([slow, advanced]);
     expect(before).toBe(demoStart.getTime());
     expect(after).toBe(demoStart.getTime());
-    expect(runtime.now().getTime()).toBe(demoStart.getTime() + 1000);
+    expect((await runtime.now()).getTime()).toBe(demoStart.getTime() + 1000);
   });
 
   it("setTime queued after a slow mutation does not change the clock inside it", async () => {
-    const runtime = make();
+    const clock = createDemoClock({ start: demoStart });
+    const runtime = make({ clock });
     await runtime.ready;
     let after = 0;
     const slow = runtime.mutate(async () => {
       await wait(15);
-      after = runtime.now().getTime();
+      after = clock.now().getTime();
     });
     const moved = runtime.setTime(new Date(demoStart.getTime() + 9000));
     await Promise.all([slow, moved]);
     expect(after).toBe(demoStart.getTime());
-    expect(runtime.now().getTime()).toBe(demoStart.getTime() + 9000);
+    expect((await runtime.now()).getTime()).toBe(demoStart.getTime() + 9000);
   });
 
   it("setTime goes through the queue and rejects bad values", async () => {
@@ -217,7 +219,7 @@ describe("clock through the queue", () => {
     await expect(runtime.setTime(new Date(Number.NaN))).rejects.toThrow("demo clock: invalid time");
     await expect(runtime.advanceTime(-1)).rejects.toThrow("demo clock: invalid time");
     await runtime.setTime(new Date(demoStart.getTime() + 5000));
-    expect(runtime.now().getTime()).toBe(demoStart.getTime() + 5000);
+    expect((await runtime.now()).getTime()).toBe(demoStart.getTime() + 5000);
   });
 
   it("reminder due state follows the clock", async () => {
@@ -251,7 +253,7 @@ describe("caps", () => {
     await expect(runtime.advanceTime(1)).rejects.toThrow(RangeError);
     await Promise.all([first, second]);
     expect(ran).toBe(false);
-    expect(runtime.now().getTime()).toBe(demoStart.getTime());
+    expect((await runtime.now()).getTime()).toBe(demoStart.getTime());
     expect(await runtime.read(() => "ok")).toBe("ok");
   });
 
@@ -330,7 +332,7 @@ describe("singleton", () => {
 
 describe("failed start gates the queue", () => {
   const corrupt = "demo seed: corrupt marker";
-  it("read, mutate, setTime and advanceTime do not run and reject with the seed error", async () => {
+  it("read, mutate, now, setTime and advanceTime do not run and reject with the seed error", async () => {
     writeFileSync(join(dir, "demo-seed.json"), "{bad");
     const runtime = make();
     let ran = 0;
@@ -339,7 +341,7 @@ describe("failed start gates the queue", () => {
     await expect(runtime.setTime(new Date(demoStart.getTime() + 1000))).rejects.toThrow(corrupt);
     await expect(runtime.advanceTime(1000)).rejects.toThrow(corrupt);
     expect(ran).toBe(0);
-    expect(runtime.now().getTime()).toBe(demoStart.getTime());
+    await expect(runtime.now()).rejects.toThrow(corrupt);
     expect(() => readFileSync(join(dir, "demo-clock.json"))).toThrow();
     expect(() => readFileSync(join(dir, "appointments.json"))).toThrow();
   });
@@ -355,13 +357,13 @@ describe("clock persistence", () => {
     await first.setTime(new Date(demoStart.getTime() + 7_200_000));
     const second = make();
     await second.ready;
-    expect(second.now().getTime()).toBe(demoStart.getTime() + 7_200_000);
+    expect((await second.now()).getTime()).toBe(demoStart.getTime() + 7_200_000);
   });
 
   it("a missing file keeps the given clock and writes nothing", async () => {
     const runtime = make();
     await runtime.ready;
-    expect(runtime.now().getTime()).toBe(demoStart.getTime());
+    expect((await runtime.now()).getTime()).toBe(demoStart.getTime());
     expect(() => readFileSync(clockPath())).toThrow();
   });
 
@@ -399,7 +401,7 @@ describe("clock persistence", () => {
     writeFileSync(clockPath(), base + " ".repeat(1024 - base.length));
     const runtime = make();
     await runtime.ready;
-    expect(runtime.now().toISOString()).toBe(iso);
+    expect((await runtime.now()).toISOString()).toBe(iso);
   });
 
   it("a failed write restores the time and rejects", async () => {
@@ -407,12 +409,12 @@ describe("clock persistence", () => {
     await runtime.ready;
     mkdirSync(clockPath());
     await expect(runtime.advanceTime(5000)).rejects.toThrow();
-    expect(runtime.now().getTime()).toBe(demoStart.getTime());
+    expect((await runtime.now()).getTime()).toBe(demoStart.getTime());
     await expect(runtime.setTime(new Date(demoStart.getTime() + 9000))).rejects.toThrow();
-    expect(runtime.now().getTime()).toBe(demoStart.getTime());
+    expect((await runtime.now()).getTime()).toBe(demoStart.getTime());
     rmSync(clockPath(), { recursive: true });
     await runtime.advanceTime(5000);
-    expect(runtime.now().getTime()).toBe(demoStart.getTime() + 5000);
+    expect((await runtime.now()).getTime()).toBe(demoStart.getTime() + 5000);
   });
 
   it("a rejected bad time writes nothing", async () => {
@@ -508,21 +510,223 @@ describe("singleton failure and shape", () => {
     writeFileSync(join(dir, "demo-seed.json"), "{bad");
     const failed = getDemoRuntime();
     const other = make();
-    Reflect.set(globalThis, slot, other);
+    const otherEntry = { token: {}, runtime: other };
+    Reflect.set(globalThis, slot, otherEntry);
     await expect(failed.ready).rejects.toThrow();
     await wait(0);
-    expect(Reflect.get(globalThis, slot)).toBe(other);
+    expect(Reflect.get(globalThis, slot)).toBe(otherEntry);
     await other.ready.catch(() => undefined);
   });
 
+  const shape = { read() {}, mutate() {}, now() {}, setTime() {}, advanceTime() {}, close() {}, ready: Promise.resolve() };
   it.each([
-    ["no now", { read() {}, mutate() {}, setTime() {}, advanceTime() {}, ready: Promise.resolve() }],
-    ["ready not a promise", { read() {}, mutate() {}, now() {}, setTime() {}, advanceTime() {}, ready: 1 }],
-    ["thenable ready", { read() {}, mutate() {}, now() {}, setTime() {}, advanceTime() {}, ready: { then() {} } }],
-  ])("a slot value with %s is replaced", async (_name, fake) => {
-    Reflect.set(globalThis, slot, fake);
+    ["no now", { ...shape, now: undefined }],
+    ["no close", { ...shape, close: undefined }],
+    ["ready not a promise", { ...shape, ready: 1 }],
+    ["thenable ready", { ...shape, ready: { then() {} } }],
+  ])("a slot runtime with %s is replaced", async (_name, fake) => {
+    await getDemoRuntime().ready;
+    Reflect.set(globalThis, slot, { token: Reflect.get(Reflect.get(globalThis, slot), "token"), runtime: fake });
     const built = getDemoRuntime();
     expect(built).not.toBe(fake);
     await built.ready;
+  });
+});
+
+describe("now() is a queued, gated read", () => {
+  it("setTime then now without awaiting resolves to the new time", async () => {
+    const runtime = make();
+    const at = new Date(demoStart.getTime() + 4000);
+    void runtime.setTime(at);
+    expect((await runtime.now()).getTime()).toBe(at.getTime());
+  });
+
+  it("advanceTime after a slow mutation: now sees the advance, the mutation sees the old time", async () => {
+    const clock = createDemoClock({ start: demoStart });
+    const runtime = make({ clock });
+    await runtime.ready;
+    let seen = 0;
+    const slow = runtime.mutate(async () => {
+      await wait(15);
+      seen = clock.now().getTime();
+    });
+    const advanced = runtime.advanceTime(5000);
+    const at = runtime.now();
+    expect((await at).getTime()).toBe(demoStart.getTime() + 5000);
+    await Promise.all([slow, advanced]);
+    expect(seen).toBe(demoStart.getTime());
+  });
+
+  it("returns a fresh copy", async () => {
+    const runtime = make();
+    const first = await runtime.now();
+    first.setTime(0);
+    expect((await runtime.now()).getTime()).toBe(demoStart.getTime());
+  });
+
+  it("waits for the seed", async () => {
+    const order: string[] = [];
+    const runtime = make();
+    void runtime.ready.then(() => order.push("ready"));
+    await runtime.now().then(() => order.push("now"));
+    expect(order).toEqual(["ready", "now"]);
+  });
+
+  it("counts toward maxQueued", async () => {
+    const runtime = make({ maxQueued: 2 });
+    await runtime.ready;
+    const slow = runtime.mutate(() => wait(15));
+    const first = runtime.now();
+    await expect(runtime.now()).rejects.toThrow(new RangeError("demo runtime: queue full"));
+    await Promise.all([slow, first]);
+  });
+
+  it("rejects with the start error after a failed start", async () => {
+    writeFileSync(join(dir, "demo-seed.json"), "{bad");
+    await expect(make().now()).rejects.toThrow("demo seed: corrupt marker");
+  });
+});
+
+describe("close", () => {
+  it("tasks queued before close run, tasks after reject, close resolves after the pending task", async () => {
+    const runtime = make();
+    await runtime.ready;
+    const order: string[] = [];
+    const slow = runtime.mutate(async () => {
+      await wait(15);
+      order.push("slow");
+    });
+    const queuedRead = runtime.read(() => order.push("read"));
+    const closed = runtime.close().then(() => order.push("closed"));
+    const closedAgain = runtime.close();
+    for (const call of [() => runtime.read(() => 1), () => runtime.mutate(() => 1), () => runtime.now(), () => runtime.setTime(demoStart), () => runtime.advanceTime(1)]) {
+      await expect(call()).rejects.toThrow(new Error("demo runtime: closed"));
+    }
+    await Promise.all([slow, queuedRead, closed, closedAgain]);
+    expect(order).toEqual(["slow", "read", "closed"]);
+    await expect(runtime.close()).resolves.toBeUndefined();
+    await expect(runtime.read(() => 1)).rejects.toThrow("demo runtime: closed");
+  });
+
+  it("a rejected task is not run after close", async () => {
+    const runtime = make();
+    await runtime.ready;
+    await runtime.close();
+    let ran = false;
+    await expect(runtime.mutate(() => (ran = true))).rejects.toThrow("closed");
+    expect(ran).toBe(false);
+  });
+
+  it("startAfter settles first, also when it rejects", async () => {
+    const order: string[] = [];
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((_, reject) => {
+      release = () => reject(new Error("old close failed"));
+    });
+    const runtime = make({ startAfter: gate.finally(() => order.push("gate")) });
+    void runtime.ready.then(() => order.push("ready"));
+    await wait(10);
+    expect(order).toEqual([]);
+    release();
+    await runtime.ready;
+    expect(order).toEqual(["gate", "ready"]);
+  });
+});
+
+describe("data dir must be normalized", () => {
+  it.each([
+    ["dotdot", () => "/tmp/a/../b"],
+    ["trailing dotdot", () => `${dir}/x/..`],
+    ["dot segment", () => `${dir}/./x`],
+    ["double slash", () => `${dir}//x`],
+    ["trailing slash", () => `${dir}/x/`],
+    ["relative", () => "a/b"],
+    ["bare dotdot", () => ".."],
+  ])("createDemoRuntime rejects %s", (_name, build) => {
+    expect(() => createDemoRuntime({ dataDir: build(), clock: createDemoClock({ start: demoStart }) })).toThrow(new TypeError("demo runtime: invalid data dir"));
+  });
+
+  it("accepts a normalized temp dir", async () => {
+    await make().ready;
+  });
+});
+
+describe("hot reload", () => {
+  const slot = Symbol.for("steve.demo-runtime");
+  let savedEnv: string | undefined;
+  let savedSlot: unknown;
+  beforeEach(() => {
+    savedEnv = process.env["STEVE_DEMO_DATA_DIR"];
+    savedSlot = Reflect.get(globalThis, slot);
+    Reflect.deleteProperty(globalThis, slot);
+    process.env["STEVE_DEMO_DATA_DIR"] = dir;
+  });
+  afterEach(() => {
+    if (savedEnv === undefined) delete process.env["STEVE_DEMO_DATA_DIR"];
+    else process.env["STEVE_DEMO_DATA_DIR"] = savedEnv;
+    if (savedSlot === undefined) Reflect.deleteProperty(globalThis, slot);
+    else Reflect.set(globalThis, slot, savedSlot);
+    vi.resetModules();
+  });
+  const reload = async () => {
+    vi.resetModules();
+    return import("./demo-runtime.ts");
+  };
+
+  it("a second module evaluation replaces and closes the old runtime without losing a write", async () => {
+    const first = getDemoRuntime();
+    await first.ready;
+    let finished = false;
+    const slow = first.mutate(async (r) => {
+      await wait(30);
+      const added = r.agenda.register(extra("demo-late"));
+      if (added.status !== "success") throw new Error("add failed");
+      finished = true;
+    });
+    const second = (await reload()).getDemoRuntime();
+    expect(second).not.toBe(first);
+    await expect(first.read(() => 1)).rejects.toThrow(new Error("demo runtime: closed"));
+    await second.ready;
+    expect(finished).toBe(true);
+    await slow;
+    expect(await listIds(second)).toContain("demo-late");
+  });
+
+  it("one module evaluation returns the same instance", async () => {
+    const module = await reload();
+    const a = module.getDemoRuntime();
+    expect(module.getDemoRuntime()).toBe(a);
+    await a.ready;
+  });
+
+  it("a failing old close does not stop the new start", async () => {
+    Reflect.set(globalThis, slot, { token: {}, runtime: { close: () => Promise.reject(new Error("boom")) } });
+    await getDemoRuntime().ready;
+    Reflect.deleteProperty(globalThis, slot);
+    Reflect.set(globalThis, slot, { token: {}, runtime: { close: () => { throw new Error("boom"); } } });
+    await getDemoRuntime().ready;
+  });
+
+  it.each([["empty object", {}], ["bare old-shape runtime", { read() {}, mutate() {}, now() {}, setTime() {}, advanceTime() {}, ready: Promise.resolve() }], ["null", null], ["string", "x"]])("a slot holding %s is replaced", async (_name, junk) => {
+    Reflect.set(globalThis, slot, junk);
+    const built = getDemoRuntime();
+    await built.ready;
+    expect(getDemoRuntime()).toBe(built);
+  });
+
+  it.each(["/tmp/a/../b", "/tmp/x/.."])("getDemoRuntime rejects %s and leaves the slot empty", (bad) => {
+    process.env["STEVE_DEMO_DATA_DIR"] = bad;
+    expect(() => getDemoRuntime()).toThrow(new TypeError("demo runtime: invalid data dir"));
+    expect(Reflect.get(globalThis, slot)).toBeUndefined();
+  });
+
+  it("a bad data dir throws before the old runtime is closed", async () => {
+    const old = getDemoRuntime();
+    await old.ready;
+    const module = await reload();
+    process.env["STEVE_DEMO_DATA_DIR"] = "/tmp/a/../b";
+    expect(() => module.getDemoRuntime()).toThrow(TypeError);
+    await expect(old.mutate(() => 1)).resolves.toBe(1);
+    expect(Reflect.get(Reflect.get(globalThis, slot), "runtime")).toBe(old);
   });
 });
