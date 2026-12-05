@@ -1,0 +1,36 @@
+const paths = {
+  home: "M3 10.5 12 3l9 7.5M5 9v11a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9",
+  calendar: "M6 5h12a3 3 0 0 1 3 3v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a3 3 0 0 1 3-3ZM3 10h18M8 3v4m8-4v4M8 15h.01m4 0h.01m4 0h.01",
+  folder: "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM3 10h18",
+  mail: "M5 5h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Zm-1 2 8 6 8-6",
+  phone: "m6 3 4 4-2 3a15 15 0 0 0 6 6l3-2 4 4-2 3C11 22 2 13 3 5Z",
+  "chevron-right": "m9 6 6 6-6 6",
+  "arrow-right": "M4 12h15m-6-6 6 6-6 6",
+};
+
+type IconProps = {
+  name: keyof typeof paths;
+  label?: string;
+};
+
+export function Icon({ name, label }: IconProps) {
+  const accessibleLabel = label?.trim() || undefined;
+
+  return (
+    <svg
+      className="ui-icon"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      focusable="false"
+      role={accessibleLabel ? "img" : undefined}
+      aria-label={accessibleLabel}
+      aria-hidden={accessibleLabel ? undefined : true}
+    >
+      <path d={paths[name]} />
+    </svg>
+  );
+}
