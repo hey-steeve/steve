@@ -80,6 +80,14 @@ describe("pending confirmation store", () => {
     expect(() => open().list()).toThrow();
   });
 
+  it.each([
+    ["ignored", record("m1", { status: "ignored" })],
+    ["ignored with a kept reason", record("m1", { status: "ignored", pendingReason: "time-mismatch" })],
+  ])("reads %s", (_name, input) => {
+    writeFileSync(path, JSON.stringify([input]));
+    expect(open().list()).toEqual([input]);
+  });
+
   const bad: [string, unknown][] = [
     ["non-array", { id: "m1" }],
     ["duplicate id", [record("m1"), record("m1")]],
@@ -91,6 +99,8 @@ describe("pending confirmation store", () => {
     ["stored provenance key", [{ ...record("m1"), provenance: { providerMessageId: "m1" } }]],
     ["unknown reason", [{ ...record("m1"), pendingReason: "other" }]],
     ["validated without appointment", [record("m1", { status: "validated" })]],
+    ["ignored with appointment", [record("m1", { status: "ignored", appointmentId: "a1" })]],
+    ["unknown status", [{ ...record("m1"), status: "archived" }]],
     ["too long reference", [record("m1", { confirmation: { reference: "x".repeat(201), startsAt: "2026-12-02T10:00:00Z", endsAt: "2026-12-02T11:00:00Z" } })]],
   ];
   it.each(bad)("throws on %s", (_name, content) => {

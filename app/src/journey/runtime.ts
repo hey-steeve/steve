@@ -12,13 +12,18 @@ import { createNotificationService } from "@steve/reminders";
 import type { NotificationService } from "@steve/reminders";
 import { parseObservation } from "@steve/shared";
 import type { ActionActor, ActionLogWriter } from "@steve/shared";
-import type { Vault } from "@steve/vault";
+import type { Vault, VaultDocumentListItem } from "@steve/vault";
 import { createFileActionLogStorage } from "../server/persistence/action-log-file.ts";
 import { createFileAppointmentStorage } from "../server/persistence/appointment-file.ts";
 import { writeJsonAtomic } from "../server/persistence/atomic-json.ts";
 import { createFileNotificationStorage } from "../server/persistence/notification-file.ts";
 import { createEmailConfirmation } from "./email-confirmation.ts";
-import type { ReceiveEmailConfirmationResult, ValidateEmailConfirmationResult } from "./email-confirmation.ts";
+import type {
+  IgnoreEmailConfirmationResult,
+  ReceiveEmailConfirmationResult,
+  ValidateEmailConfirmationResult,
+} from "./email-confirmation.ts";
+import type { PendingConfirmation } from "./pending-confirmations.ts";
 import { createFilePendingConfirmationStore } from "./pending-confirmations.ts";
 import { createAgendaNotificationSource, planFollowUp } from "./follow-up.ts";
 import { createFileReceivedDocumentStore } from "./received-document-store.ts";
@@ -70,6 +75,22 @@ export type AcceptResult =
     }
   | JourneyError;
 
+export type ReceivedItem = {
+  readonly documentId: string;
+  readonly fileName: string;
+  readonly mimeType: string;
+  readonly sizeBytes: number;
+  readonly storedAt: string;
+  readonly title?: string;
+  readonly sourceId: string;
+};
+
+export type PendingConfirmationsView = { readonly items: readonly PendingConfirmation[]; readonly count: number };
+
+export type ReceivedDocumentsResult =
+  | { readonly status: "ok"; readonly items: readonly ReceivedItem[] }
+  | { readonly status: "error"; readonly reason: "dependency-unavailable" | "vault-failure" };
+
 export type JourneyRuntime = {
   readonly actionLog: ActionLog;
   readonly notifications: NotificationService;
@@ -80,13 +101,17 @@ export type JourneyRuntime = {
   acceptProposal(input: AcceptInput): Promise<AcceptResult>;
   receiveEmailConfirmation(event: unknown): Promise<ReceiveEmailConfirmationResult>;
   validateEmailConfirmation(id: string): Promise<ValidateEmailConfirmationResult>;
+  ignoreEmailConfirmation(id: string): Promise<IgnoreEmailConfirmationResult>;
+  /** Single source for Inbox and the Home badge. */
+  pendingConfirmations(): Promise<PendingConfirmationsView>;
+  receivedDocuments(): Promise<ReceivedDocumentsResult>;
   receiveInboundMessage(message: unknown): Promise<ReceiveInboundMessageResult>;
 };
 
 export type JourneyRuntimeOptions = {
   readonly dataDir: string;
   readonly now: () => Date;
-  readonly vault?: Pick<Vault, "get" | "store" | "summarize">;
+  readonly vault?: Pick<Vault, "get" | "store" | "summarize" | "list">;
   readonly inbox?: Pick<Inbox, "ingestMessage" | "sendDocument">;
   readonly sendRecipients?: readonly SendRecipient[];
 };
@@ -96,6 +121,18 @@ const hasFunctions = (value: unknown, keys: readonly string[]): boolean =>
 
 const CLOCK_MESSAGE = "journey: invalid clock";
 const isInvalidClock = (error: unknown): boolean => error instanceof TypeError && error.message === CLOCK_MESSAGE;
+
+const compareText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
+const toReceivedItem = (d: VaultDocumentListItem): ReceivedItem => ({
+  documentId: d.id,
+  fileName: d.fileName,
+  mimeType: d.mimeType,
+  sizeBytes: d.sizeBytes,
+  storedAt: d.storedAt,
+  ...(d.metadata.title === undefined ? {} : { title: d.metadata.title }),
+  sourceId: d.provenance.sourceId,
+});
 
 const fail = (step: JourneyStep, reason: string): JourneyError => ({ kind: "error", step, reason });
 
@@ -107,7 +144,7 @@ export function createJourneyRuntime(options: JourneyRuntimeOptions): JourneyRun
     dataDir.trim() === "" ||
     dataDir.includes("\0") ||
     typeof now !== "function" ||
-    (vault !== undefined && !hasFunctions(vault, ["get", "store", "summarize"])) ||
+    (vault !== undefined && !hasFunctions(vault, ["get", "store", "summarize", "list"])) ||
     (inbox !== undefined && !hasFunctions(inbox, ["ingestMessage", "sendDocument"]))
   ) {
     throw new TypeError("journey: invalid options");
@@ -175,7 +212,7 @@ export function createJourneyRuntime(options: JourneyRuntimeOptions): JourneyRun
     path: join(dataDir, "received-documents.json"),
     spillPath: join(dataDir, "received-documents-spill.json"),
   });
-  const receivedDocuments = createReceivedDocuments({ inbox, vault, actionLog, store, runExclusive, now: checkedNow });
+  const inboundDocuments = createReceivedDocuments({ inbox, vault, actionLog, store, runExclusive, now: checkedNow });
   const requestsPath = join(dataDir, "sent-requests.json");
   const sendDocument = createSendDocument({ vault, inbox, actionLog, runExclusive, now: checkedNow, requestsPath, recipients });
 
@@ -208,7 +245,25 @@ export function createJourneyRuntime(options: JourneyRuntimeOptions): JourneyRun
     listSendRecipients: () => recipients.list(),
     receiveEmailConfirmation: emailConfirmation.receiveEmailConfirmation,
     validateEmailConfirmation: emailConfirmation.validateEmailConfirmation,
-    receiveInboundMessage: receivedDocuments.receiveInboundMessage,
+    ignoreEmailConfirmation: emailConfirmation.ignoreEmailConfirmation,
+    async pendingConfirmations() {
+      const items = await emailConfirmation.listPendingConfirmations();
+      return { items, count: items.length };
+    },
+    async receivedDocuments() {
+      if (vault === undefined) return { status: "error", reason: "dependency-unavailable" };
+      let listed: Awaited<ReturnType<typeof vault.list>>;
+      try {
+        listed = await vault.list();
+      } catch {
+        return { status: "error", reason: "vault-failure" };
+      }
+      if (!listed.ok) return { status: "error", reason: "vault-failure" };
+      const items = listed.value.filter((d) => d.provenance.kind === "inbox-attachment").map(toReceivedItem);
+      items.sort((a, b) => (a.storedAt === b.storedAt ? compareText(a.documentId, b.documentId) : compareText(b.storedAt, a.storedAt)));
+      return { status: "ok", items };
+    },
+    receiveInboundMessage: inboundDocuments.receiveInboundMessage,
 
     async propose(input) {
       const parsed = parseObservation(input);
