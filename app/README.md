@@ -16,6 +16,7 @@ Both Next.js commands skip all `.env` files. The browser mocks API requests and 
 `normal` seeds synthetic storage. `empty` starts with fresh storage and advances the agenda to a week without appointments. `error` returns mock API failures and reports screens without an API-backed error state.
 If an `empty` or `error` fixture with a scenario or different storage produces the same PNG as `normal`, capture fails with `fixtures had no effect`.
 The command prints the paths of the `<screen>-<variant>.png` files in the root `.screenshots/` directory.
+The `ui-gallery` screen captures the design-system components at `/ui`.
 To add a screen, add its route, heading, storage fixture, and any variant scenarios to the screen list in `tooling/screenshots/fixtures.ts`. A scenario can override the entry route and heading. Update the capture list test.
 
 Attach the mobile screenshots to the body of each UI PR.

@@ -1,0 +1,60 @@
+import { notFound } from "next/navigation";
+import { getT } from "../../i18n/server";
+import { BigNumber, CardSurface, Heading, Icon, IconChip, Skeleton, Text } from "../../ui/atoms";
+import { galleryEnabled } from "./gallery-enabled";
+
+export const dynamic = "force-dynamic";
+
+const headingLevels = [3, 4, 5, 6] as const;
+const iconNames = ["home", "calendar", "folder", "mail", "phone", "chevron-right", "arrow-right"] as const;
+
+export default async function GalleryPage() {
+  if (!galleryEnabled(process.env["NODE_ENV"], process.env["STEVE_UI_GALLERY"])) notFound();
+  const t = await getT();
+
+  return (
+    <main className="ui-gallery" data-ui-preview="atoms/Heading">
+      <Heading level={1}>{t("gallery.title")}</Heading>
+      <CardSurface>
+        <Heading level={2}>{t("gallery.typography")}</Heading>
+        {headingLevels.map((level) => (
+          <Heading key={level} level={level}>{t(`gallery.heading.${level}`)}</Heading>
+        ))}
+        <div className="ui-gallery-stack" data-ui-preview="atoms/Text">
+          <Text variant="body">{t("gallery.text.body")}</Text>
+          <Text variant="caption">{t("gallery.text.caption")}</Text>
+          <Text variant="label">{t("gallery.text.label")}</Text>
+        </div>
+      </CardSurface>
+      <CardSurface>
+        <Heading level={2}>{t("gallery.number")}</Heading>
+        <div className="ui-gallery-row" data-ui-preview="atoms/BigNumber">
+          <BigNumber value={2} caption={t("gallery.number.caption")} />
+          <BigNumber value={7} />
+        </div>
+      </CardSurface>
+      <CardSurface>
+        <Heading level={2}>{t("gallery.icons")}</Heading>
+        <div className="ui-gallery-row" data-ui-preview="atoms/Icon">
+          {iconNames.map((name) => (
+            <Icon key={name} name={name} label={t(`gallery.icon.${name}`)} />
+          ))}
+        </div>
+        <div className="ui-gallery-row" data-ui-preview="atoms/IconChip">
+          <IconChip name="folder" tone="lavender" label={t("gallery.icon.folder")} />
+          <IconChip name="mail" tone="peach" label={t("gallery.icon.mail")} />
+          <IconChip name="phone" tone="mint" label={t("gallery.icon.phone")} />
+        </div>
+      </CardSurface>
+      <div data-ui-preview="atoms/CardSurface">
+        <CardSurface>
+          <Heading level={2}>{t("gallery.surfaces")}</Heading>
+          <div className="ui-gallery-stack" data-ui-preview="atoms/Skeleton">
+            <Text variant="caption">{t("gallery.skeleton")}</Text>
+            <Skeleton />
+          </div>
+        </CardSurface>
+      </div>
+    </main>
+  );
+}
