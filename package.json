@@ -10,6 +10,7 @@
     "lint": "eslint .",
     "typecheck": "node tooling/typecheck.js",
     "test": "vitest run",
+    "screenshots": "node tooling/screenshots/capture.ts",
     "verify": "pnpm lint && pnpm typecheck && pnpm test && pnpm --filter @steve/app build && node tooling/check-voice-client-bundle.mjs",
     "eval:emergency": "pnpm --filter @steve/app eval:emergency",
     "eval:triage": "node --experimental-strip-types features/triage/eval/run.ts"
@@ -18,6 +19,7 @@
     "@types/node": "^24.19.2",
     "eslint": "^10.15.0",
     "happy-dom": "^21.0.4",
+    "playwright": "1.64.0-alpha-1790635538000",
     "typescript": "6.0.3",
     "typescript-eslint": "^8.73.0",
     "vitest": "^5.1.1"

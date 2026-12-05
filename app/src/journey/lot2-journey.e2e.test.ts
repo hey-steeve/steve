@@ -141,7 +141,7 @@ type Env = ReturnType<typeof build>;
 const sendInput = {
   requestId: "send-1",
   documentId: DOCUMENT_ID,
-  practitionerEmail: "practice@example.test",
+  recipientId: "demo-recipient-alpha",
   subject: "Synthetic document",
   authorization: { authorized: true },
 };

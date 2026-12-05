@@ -39,6 +39,8 @@ The root `package.json` has no `dev` script. `app/package.json` sets `dev` to `n
 
 Run `pnpm verify` to lint, typecheck, test, and build.
 
+Run `node tooling/check-standalone-pdf.mjs` to prove Vault PDF text extraction in the packaged Next standalone server. It adds a temporary probe route, builds the app, copies the standalone output to a temp dir outside the repo, posts a synthetic PDF to the server on 127.0.0.1, and removes the route, the temp dir, and `app/.next`. The command deletes `app/.next`. It is slow, so `pnpm verify` and CI do not run it.
+
 ## Deploy on Qovery
 
 The repository root contains the production `Dockerfile`. The container runs

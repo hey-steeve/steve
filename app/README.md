@@ -2,6 +2,24 @@
 
 `app/` is the Next.js front. `/` redirects to `/chat`, the home.
 
+## Mobile screenshots
+
+Run `pnpm screenshots` from the repository root after `pnpm install`. If Chromium is missing, run `pnpm exec playwright install chromium` first.
+Playwright is pinned to the prerelease `1.64.0-alpha-1790635538000` because it matches Chromium build 1247 already cached on the Mac mini.
+The command runs a fresh `next build` every time. Allow a few minutes for the build. It then runs `next start` on `127.0.0.1:3240` by default. Set `SCREENSHOT_PORT` to choose another free port.
+The `next start` warning about `output: "standalone"` is harmless.
+
+The browser uses a 390 × 844 CSS pixel viewport at 2×, locale `fr-FR`, and timezone `Europe/Paris`.
+The clock is fixed to 30 November 2026 at 09:00 Paris time. Capture waits for React hydration, Alan Sans, and two identical frames with reduced motion and disabled animations.
+Both Next.js commands skip all `.env` files. The browser mocks API requests and blocks external HTTP requests.
+
+`normal` seeds synthetic storage. `empty` starts with fresh storage and advances the agenda to a week without appointments. `error` returns mock API failures and reports screens without an API-backed error state.
+If an `empty` or `error` fixture with a scenario or different storage produces the same PNG as `normal`, capture fails with `fixtures had no effect`.
+The command prints the paths of the `<screen>-<variant>.png` files in the root `.screenshots/` directory.
+To add a screen, add its route, heading, storage fixture, and any variant scenarios to the screen list in `tooling/screenshots/fixtures.ts`. A scenario can override the entry route and heading. Update the capture list test.
+
+Attach the mobile screenshots to the body of each UI PR.
+
 ## POST /api/chat
 
 The request body is JSON. `messages` is a non-empty array. Each item has `role` and `content`. `role` is `user` or `assistant`. `content` is a non-empty string after trim. Turns alternate between `user` and `assistant`. The first turn is `user`. The last turn is `user`.

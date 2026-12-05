@@ -5,6 +5,8 @@ import { inboxLimits } from "@steve/inbox";
 import type { Inbox, SendDocumentError } from "@steve/inbox";
 import type { ActionActor } from "@steve/shared";
 import type { Vault } from "@steve/vault";
+import type { createRecipientDirectory } from "./send-recipients.ts";
+import { isSyntheticEmail } from "./send-recipients.ts";
 import { writeJsonAtomic } from "../server/persistence/atomic-json.ts";
 
 export type SendStoredDocumentErrorReason =
@@ -16,6 +18,7 @@ export type SendStoredDocumentErrorReason =
   | "gateway-rejected"
   | "request-in-progress"
   | "request-mismatch"
+  | "unknown-recipient"
   | "delivery-failure"
   | "storage-failure"
   | "gateway-unavailable";
@@ -25,6 +28,8 @@ export type SendStoredDocumentResult =
       readonly status: "sent";
       readonly requestId: string;
       readonly documentId: string;
+      readonly recipientId: string;
+      readonly source: "scripted";
       readonly providerMessageId: string;
       readonly sentAt: string;
       readonly deduplicated: boolean;
@@ -39,9 +44,10 @@ export type SendDocumentDeps = {
   readonly runExclusive: <T>(id: string, task: () => Promise<T>) => Promise<T>;
   readonly now: () => Date;
   readonly requestsPath: string;
+  readonly recipients: ReturnType<typeof createRecipientDirectory>;
 };
 
-const inputKeys = ["requestId", "documentId", "practitionerEmail", "subject", "textBody", "authorization"];
+const inputKeys = ["requestId", "documentId", "recipientId", "subject", "textBody", "authorization"];
 
 const inboxReasons: Record<SendDocumentError["code"], SendStoredDocumentErrorReason> = {
   NOT_AUTHORIZED: "not-authorized",
@@ -72,14 +78,14 @@ const readRequests = (path: string): Record<string, string> => {
 };
 
 export function createSendDocument(deps: SendDocumentDeps) {
-  const { vault, inbox, actionLog, runExclusive, now, requestsPath } = deps;
+  const { vault, inbox, actionLog, runExclusive, now, requestsPath, recipients } = deps;
 
   return async function sendStoredDocument(input: unknown): Promise<SendStoredDocumentResult> {
     const record = isRecord(input) ? input : undefined;
     const own = (key: string): unknown => (record !== undefined && Object.hasOwn(record, key) ? record[key] : undefined);
     const requestId = own("requestId");
     const documentId = own("documentId");
-    const practitionerEmail = own("practitionerEmail");
+    const recipientId = own("recipientId");
     const subject = own("subject");
     const textBody = own("textBody");
     const authorization = own("authorization");
@@ -129,9 +135,13 @@ export function createSendDocument(deps: SendDocumentDeps) {
         authorization["authorized"] === true;
       if (!authorized) return fail("not-authorized", { kind: "user" });
       if (vault === undefined || inbox === undefined) return fail("dependency-unavailable");
+      if (!isNonBlank(recipientId)) return fail("invalid-request");
+      const recipient = recipients.resolve(recipientId);
+      const recipientEmail = recipient?.email;
+      if (recipient === undefined || !isSyntheticEmail(recipientEmail)) return fail("unknown-recipient");
 
       const fingerprint = createHash("sha256")
-        .update(JSON.stringify([documentId, practitionerEmail, subject, textBody ?? null]))
+        .update(JSON.stringify([documentId, recipientId, subject, textBody ?? null]))
         .digest("hex");
       try {
         const known = readRequests(requestsPath)[requestId];
@@ -166,7 +176,7 @@ export function createSendDocument(deps: SendDocumentDeps) {
 
       const request = {
         requestId,
-        practitionerEmail,
+        practitionerEmail: recipientEmail,
         subject,
         ...(textBody === undefined ? {} : { textBody }),
         attachments: [
@@ -215,6 +225,8 @@ export function createSendDocument(deps: SendDocumentDeps) {
         status: "sent",
         requestId,
         documentId,
+        recipientId,
+        source: "scripted",
         providerMessageId: sent.providerMessageId,
         sentAt: sent.sentAt,
         deduplicated: sent.deduplicated,
