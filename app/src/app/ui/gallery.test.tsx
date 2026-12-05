@@ -75,9 +75,11 @@ it("opens in development without the flag", async () => {
   await expect(GalleryPage()).resolves.toBeDefined();
 });
 
-it("reads the production flag on each request", async () => {
+it.each(["production", "test"])("rechecks the exact gallery opt-in on each %s request", async (mode) => {
   expect(dynamic).toBe("force-dynamic");
-  vi.stubEnv("NODE_ENV", "production");
+  vi.stubEnv("NODE_ENV", mode);
+  vi.stubEnv("STEVE_UI_GALLERY", " 1 ");
+  await expect(GalleryPage()).rejects.toThrow("Gallery not found");
   vi.stubEnv("STEVE_UI_GALLERY", "1");
   await expect(GalleryPage()).resolves.toBeDefined();
   vi.stubEnv("STEVE_UI_GALLERY", undefined);

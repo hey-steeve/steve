@@ -31,10 +31,24 @@ it("renders a formatted number on its own", () => {
   expect(screen.getByRole("figure").textContent).toBe("1 234");
 });
 
+it("omits the large number caption when it contains only whitespace", () => {
+  render(<BigNumber value={2} caption={" \t\n "} />);
+  const figure = screen.getByRole("figure");
+  expect(figure.getAttribute("aria-labelledby")).toBeNull();
+  expect(figure.querySelector("figcaption")).toBeNull();
+});
+
 it("hides a decorative icon from assistive technology", () => {
   const { container } = render(<Icon name="home" />);
   expect(container.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
   expect(screen.queryByRole("img")).toBeNull();
+});
+
+it("keeps an icon decorative when its label contains only whitespace", () => {
+  const { container } = render(<Icon name="home" label={" \t\n "} />);
+  expect(screen.queryByRole("img")).toBeNull();
+  expect(container.querySelector("svg")?.getAttribute("aria-label")).toBeNull();
+  expect(container.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
 });
 
 it("exposes a labelled icon as an image with that name", () => {

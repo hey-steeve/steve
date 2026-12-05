@@ -14,6 +14,8 @@ type IconProps = {
 };
 
 export function Icon({ name, label }: IconProps) {
+  const accessibleLabel = label?.trim() || undefined;
+
   return (
     <svg
       className="ui-icon"
@@ -24,9 +26,9 @@ export function Icon({ name, label }: IconProps) {
       strokeLinecap="round"
       strokeLinejoin="round"
       focusable="false"
-      role={label ? "img" : undefined}
-      aria-label={label}
-      aria-hidden={label ? undefined : true}
+      role={accessibleLabel ? "img" : undefined}
+      aria-label={accessibleLabel}
+      aria-hidden={accessibleLabel ? undefined : true}
     >
       <path d={paths[name]} />
     </svg>
