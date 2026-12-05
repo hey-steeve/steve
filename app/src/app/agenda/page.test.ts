@@ -9,6 +9,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import AgendaClient from "./agenda-client.js";
 import type { AgendaData, AgendaReminder } from "./agenda-data.js";
 import AgendaPage from "./page.js";
+import * as agendaRead from "../../server/agenda/agenda-read.ts";
 
 Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
 
@@ -214,4 +215,119 @@ it("the server page passes the demo runtime data to the client", async () => {
     delete process.env["STEVE_DEMO_DATA_DIR"];
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+it("falls back to the Paris day when the runtime read fails", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-05T23:30:00Z"));
+  vi.spyOn(agendaRead, "readAgendaView").mockRejectedValue(new Error("down"));
+  try {
+    const element = await AgendaPage();
+    expect(element.props.data.initialDay).toBe("2026-12-06");
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+function exportButton(container: HTMLElement): HTMLButtonElement {
+  const button = [...container.querySelectorAll("button")].find((item) => item.textContent?.includes("Add to calendar"));
+  if (!(button instanceof HTMLButtonElement)) throw new Error("Missing export button");
+  return button;
+}
+
+function deferredFetch() {
+  const pending: ((response: Response) => void)[] = [];
+  fetchMock.mockImplementation(() => new Promise<Response>((resolve) => pending.push(resolve)));
+  return pending;
+}
+
+const twoDays = (): AgendaData => {
+  const base = fixture();
+  const [first] = base.appointments;
+  if (first === undefined) throw new Error("no fixture");
+  return { ...base, appointments: [first, { ...first, id: "appt-demo-2", startsAt: "2026-12-03T10:00:00+01:00", endsAt: "2026-12-03T10:30:00+01:00" }] };
+};
+
+function dayButton(container: HTMLElement, label: string): HTMLButtonElement {
+  const button = [...container.querySelectorAll(".agenda-day-btn")].find((item) => item.textContent?.trim() === label);
+  if (!(button instanceof HTMLButtonElement)) throw new Error("Missing day");
+  return button;
+}
+
+it("ignores an export response that arrives after the day changed", async () => {
+  const pending = deferredFetch();
+  const createUrl = vi.fn(() => "blob:x");
+  vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: createUrl, revokeObjectURL: vi.fn() }));
+  const container = await mount();
+  await act(async () => {
+    exportButton(container).click();
+  });
+  await act(async () => {
+    dayButton(container, "3").click();
+  });
+  await act(async () => {
+    pending[0]?.(new Response(icsBody, { status: 200 }));
+  });
+  expect(container.querySelector(".agenda-ics-preview")).toBeNull();
+  expect(createUrl).not.toHaveBeenCalled();
+});
+
+it("ignores an export response that arrives after the week changed", async () => {
+  const pending = deferredFetch();
+  const createUrl = vi.fn(() => "blob:x");
+  vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: createUrl, revokeObjectURL: vi.fn() }));
+  const container = await mount();
+  await act(async () => {
+    exportButton(container).click();
+  });
+  await act(async () => {
+    container.querySelector<HTMLButtonElement>("[aria-label='Next week']")?.click();
+  });
+  await act(async () => {
+    pending[0]?.(new Response(icsBody, { status: 200 }));
+  });
+  expect(container.querySelector(".agenda-ics-preview")).toBeNull();
+  expect(createUrl).not.toHaveBeenCalled();
+});
+
+it("shows only the latest export when the first resolves after the second started", async () => {
+  const pending = deferredFetch();
+  const downloads: Blob[] = [];
+  vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: (blob: Blob) => (downloads.push(blob), "blob:x"), revokeObjectURL: vi.fn() }));
+  const container = await mount(twoDays());
+  await act(async () => {
+    exportButton(container).click();
+  });
+  await act(async () => {
+    exportButton(container).click();
+  });
+  await act(async () => {
+    pending[1]?.(new Response("SECOND", { status: 200 }));
+  });
+  await act(async () => {
+    pending[0]?.(new Response("FIRST", { status: 200 }));
+  });
+  expect(container.querySelector(".agenda-ics-preview")?.textContent).toBe("SECOND");
+  expect(downloads).toHaveLength(1);
+});
+
+it("does not update state or download when the response arrives after unmount", async () => {
+  const pending = deferredFetch();
+  const createUrl = vi.fn(() => "blob:x");
+  vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: createUrl, revokeObjectURL: vi.fn() }));
+  const errors = vi.fn();
+  vi.stubGlobal("console", { ...Reflect.get(globalThis, "console"), error: errors });
+  const container = await mount();
+  await act(async () => {
+    exportButton(container).click();
+  });
+  const root = roots.pop();
+  await act(async () => {
+    root?.unmount();
+  });
+  await act(async () => {
+    pending[0]?.(new Response(icsBody, { status: 200 }));
+  });
+  expect(createUrl).not.toHaveBeenCalled();
+  expect(errors).not.toHaveBeenCalled();
 });

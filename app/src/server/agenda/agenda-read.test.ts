@@ -7,7 +7,7 @@ import { createDemoClock, demoStartIso } from "../demo/demo-clock.ts";
 import { createDemoRuntime } from "../demo/demo-runtime.ts";
 import { demoAppointments } from "../demo/demo-seeds.ts";
 import { demoTagRequired } from "../view-models/index.ts";
-import { exportAppointmentIcs, readAgendaView } from "./agenda-read.ts";
+import { exportAppointmentIcs, parisDay, readAgendaView, reminderStatus } from "./agenda-read.ts";
 
 let dir: string;
 beforeEach(() => {
@@ -47,6 +47,27 @@ describe("readAgendaView", () => {
       const seed = demoAppointments.find((item) => item.id === reminder.appointmentId);
       expect(Date.parse(reminder.remindAt)).toBe(Date.parse(seed?.startsAt ?? "") - 3_600_000);
     }
+  });
+
+  it("keeps every reminder after the follow-ups are sent, as sent", async () => {
+    const demo = make();
+    await demo.ready;
+    await demo.setTime(new Date(Date.parse(third.startsAt) + 3_600_000 * 24));
+    await demo.mutate(async (runtime) => {
+      await runtime.notifications.dispatchDue();
+    });
+    const view = await readAgendaView(demo);
+    expect(view.reminders).toHaveLength(demoAppointments.length);
+    expect(view.reminders.map((item) => item.status)).toEqual(view.reminders.map(() => "sent"));
+  });
+
+  it("maps every reminder state to a status", () => {
+    expect(reminderStatus({ status: "pending" })).toBe("scheduled");
+    expect(reminderStatus({ status: "sent", sentAt: "2026-12-01T10:00:00Z" })).toBe("sent");
+  });
+
+  it("parisDay is the Paris day, not the UTC day", () => {
+    expect(parisDay(new Date("2026-12-05T23:30:00Z"))).toBe("2026-12-06");
   });
 
   it("a fresh read after a booking shows it, an earlier snapshot does not", async () => {

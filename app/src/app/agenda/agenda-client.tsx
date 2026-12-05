@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   BackChevronIcon,
   CalendarIcon,
@@ -129,12 +129,21 @@ export default function AgendaClient({ data }: { readonly data: AgendaData }) {
   const [exportedIcs, setExportedIcs] = useState<string | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
 
+  const exportRequest = useRef(0);
+  useEffect(
+    () => () => {
+      exportRequest.current += 1;
+    },
+    [],
+  );
+
   const days = weekDays(weekStart);
   const appointmentDays = new Set(appointments.map((item) => isoDayKey(item.startsAt)));
   const selectedAppointment =
     appointments.find((item) => isoDayKey(item.startsAt) === selectedDay) ?? null;
 
   function shiftWeek(deltaDays: number) {
+    exportRequest.current += 1;
     const nextStart = addDays(weekStart, deltaDays);
     setWeekStart(nextStart);
     setSelectedDay(addDays(selectedDay, deltaDays));
@@ -143,6 +152,8 @@ export default function AgendaClient({ data }: { readonly data: AgendaData }) {
   }
 
   async function handleExport(appointment: AgendaAppointment) {
+    exportRequest.current += 1;
+    const request = exportRequest.current;
     let content: string | null = null;
     try {
       const response = await fetch(`/api/agenda/${encodeURIComponent(appointment.id)}/ics`);
@@ -150,6 +161,7 @@ export default function AgendaClient({ data }: { readonly data: AgendaData }) {
     } catch {
       content = null;
     }
+    if (request !== exportRequest.current) return;
     if (content === null) {
       setExportError("Can’t create the .ics file right now.");
       setExportedIcs(null);
@@ -203,6 +215,7 @@ export default function AgendaClient({ data }: { readonly data: AgendaData }) {
                 aria-pressed={selectedDay === key}
                 aria-label={`${dayNumber} ${formatMonthYear(key)}${hasAppointment ? ", confirmed appointment" : ""}`}
                 onClick={() => {
+                  exportRequest.current += 1;
                   setSelectedDay(key);
                   setExportedIcs(null);
                   setExportError(null);
@@ -308,6 +321,7 @@ export default function AgendaClient({ data }: { readonly data: AgendaData }) {
             type="button"
             className="steve-btn-secondary"
             onClick={() => {
+              exportRequest.current += 1;
               setSelectedDay(initialDay);
               setWeekStart(weekStartFor(initialDay));
             }}
