@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppointmentLocation } from "@steve/agenda";
 import { ScriptedPracticeCaller } from "@steve/booking";
 import { InMemoryInboxStorage, ScriptedInboundMessageClassifier, ScriptedMailGateway, createInbox } from "@steve/inbox";
@@ -317,6 +317,48 @@ describe("lot 2 journey", () => {
     expect(validated).toMatchObject({ status: "validated", appointmentId: APPOINTMENT_ID, calendar: "existing" });
     expect(validated.status === "validated" && validated.notifications.map((n) => n.id)).toEqual(notificationsBefore);
     expect(pendingOnDisk()).toMatchObject([{ id: "msg-conf-cutoff", status: "validated", appointmentId: APPOINTMENT_ID }]);
+  });
+
+  it("path C: a clock crossing the cutoff during the request validates only with existing reminders", async () => {
+    const { runtime } = build();
+    await book(runtime);
+    const notificationsBefore = await notificationIds(runtime);
+    at("2026-12-01T07:20:00.000Z");
+    await receiveConfirmation(runtime, "msg-conf-cutoff");
+
+    const original = runtime.notifications.planForAppointment.bind(runtime.notifications);
+    const plan = vi.spyOn(runtime.notifications, "planForAppointment").mockImplementation((...args) => {
+      at("2026-12-01T08:30:00.000Z");
+      return original(...args);
+    });
+    at("2026-12-01T07:25:00.000Z");
+    const validated = await runtime.validateEmailConfirmation("msg-conf-cutoff");
+    expect(validated).toMatchObject({ status: "validated", appointmentId: APPOINTMENT_ID });
+    expect(validated.status === "validated" && validated.notifications.map((n) => n.id)).toEqual(notificationsBefore);
+    expect((await log(runtime)).shape.filter((s) => s === "email-confirmation-validated:success")).toHaveLength(1);
+    expect(pendingOnDisk()).toMatchObject([{ id: "msg-conf-cutoff", status: "validated", appointmentId: APPOINTMENT_ID }]);
+    plan.mockRestore();
+  });
+
+  it("path C: a clock crossing the cutoff during the request without reminders stays pending, no validated log", async () => {
+    const { runtime } = build();
+    await book(runtime);
+    at("2026-12-01T07:20:00.000Z");
+    await receiveConfirmation(runtime, "msg-conf-cutoff");
+    rmSync(join(dir, "notifications.json"), { force: true });
+
+    const original = runtime.notifications.planForAppointment.bind(runtime.notifications);
+    vi.spyOn(runtime.notifications, "planForAppointment").mockImplementation((...args) => {
+      at("2026-12-01T08:30:00.000Z");
+      return original(...args);
+    });
+    at("2026-12-01T07:25:00.000Z");
+    expect(await runtime.validateEmailConfirmation("msg-conf-cutoff")).toEqual({ status: "error", reason: "INVALID_REMINDER_TIME" });
+    const { shape } = await log(runtime);
+    expect(shape.at(-1)).toBe("email-confirmation-received:success");
+    expect(shape).not.toContain("email-confirmation-validated:success");
+    expect(pendingOnDisk()).toMatchObject([{ id: "msg-conf-cutoff", status: "pending" }]);
+    expect(await notificationIds(runtime)).toEqual([]);
   });
 
   it("path C: the same reference at another time stays pending with time-mismatch, no calendar change", async () => {
