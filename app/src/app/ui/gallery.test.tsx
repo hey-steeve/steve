@@ -1,20 +1,28 @@
 // @vitest-environment happy-dom
 
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { Children, isValidElement, type ReactNode } from "react";
 import { afterEach, expect, it, vi } from "vitest";
+import { LocaleProvider } from "../../i18n";
 import { createTranslator } from "../../i18n/translate";
 import * as atoms from "../../ui/atoms";
 import * as molecules from "../../ui/molecules";
 import * as organisms from "../../ui/organisms";
 import * as templates from "../../ui/templates";
+import { MoleculeDemos } from "./molecule-demos";
 import GalleryPage, { dynamic } from "./page";
 
+vi.mock("./molecule-demos", { spy: true });
 vi.mock("../../i18n/server", () => ({ getT: async () => createTranslator("fr") }));
 vi.mock("next/navigation", () => ({
   notFound: () => { throw new Error("Gallery not found"); },
 }));
 
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+  vi.unstubAllEnvs();
+});
 
 function missingGalleryExports(
   layers: Record<string, Record<string, unknown>>,
@@ -44,7 +52,24 @@ function missingGalleryExports(
 it("shows every export of the four UI layers", async () => {
   vi.stubEnv("NODE_ENV", "development");
   const gallery = await GalleryPage();
-  expect(missingGalleryExports({ atoms, molecules, organisms, templates }, gallery)).toEqual([]);
+  render(gallery);
+  const demos = vi.mocked(MoleculeDemos).mock.results.flatMap((result) =>
+    result.type === "return" ? [result.value] : []);
+  expect(missingGalleryExports({ atoms, molecules, organisms, templates }, [gallery, ...demos])).toEqual([]);
+});
+
+it.each([
+  ["fr", "Mar. 8", "Rechercher", "Reçu", "Effacer la recherche"],
+  ["en", "Tue 8", "Search", "Receipt", "Clear search"],
+] as const)("shows working day and search demos in %s", (locale, day, search, value, clear) => {
+  render(<LocaleProvider locale={locale}><MoleculeDemos /></LocaleProvider>);
+  fireEvent.click(screen.getByRole("button", { name: day, pressed: false }));
+  expect(screen.getByRole("button", { name: day, pressed: true })).toBeDefined();
+
+  const inputs = screen.getAllByRole("searchbox", { name: search });
+  expect(inputs.map((input) => input.getAttribute("value"))).toEqual(["", value]);
+  fireEvent.click(screen.getByRole("button", { name: clear }));
+  expect(inputs.map((input) => input.getAttribute("value"))).toEqual(["", ""]);
 });
 
 it("reports a synthetic unshown export in each layer", () => {
