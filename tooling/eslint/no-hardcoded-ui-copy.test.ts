@@ -2,12 +2,13 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { ESLint, Linter } from "eslint";
 import tseslint from "typescript-eslint";
-import { expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { legacyHardcodedCopySources } from "./hardcoded-copy-legacy.js";
 import { allowedCopy, isAllowedCopy, isCopyText, noHardcodedUiCopy } from "./no-hardcoded-ui-copy.js";
 
 const root = path.resolve(import.meta.dirname, "../..");
 const screen = "app/src/app/copy-rule-example/page.tsx";
+const source = "app/src/app/copy-rule-example/copy.ts";
 const chat = "app/src/app/chat/chat-page.tsx";
 const ruleId = "steve/no-hardcoded-ui-copy";
 const message = "Put user-facing text in app/src/i18n/catalogs and read it with t(key).";
@@ -24,7 +25,71 @@ const properties = [
   "hint", "tooltip", "ariaLabel", "alt", "helperText", "emptyText", "errorMessage", "cta",
 ];
 
-const failing: [string, string, string, number?][] = [
+type FailingCase = [label: string, code: string, messageId: string, count?: number, filename?: string];
+type PassingCase = [label: string, code: string];
+
+const romanCases = {
+  failing: [
+    ["a template child of a div", "<div>{`Hello`}</div>", "jsxText"],
+    ["a title on a style element", '<style title="Page styles">{`p{color:red}`}</style>', "jsxAttribute"],
+    ["siblings of a nested style element", '<main>Hello<style>{`p{color:red}`}</style><p>{"More"}</p></main>', "jsxText", 2],
+    ["a Style component child", "<Style>Page styles</Style>", "jsxText"],
+    ["a style member element child", '<UI.style>{"Page styles"}</UI.style>', "jsxText"],
+    ["a script namespace element child", "<svg:script>Setup</svg:script>", "jsxText"],
+    ["a literal interpolated into a template child", '<p>{`${"Hello"} ${n}`}</p>', "jsxText"],
+    ["a conditional interpolated into a template title", '<div title={`${cond ? "Open" : "Close"}`} />', "jsxAttribute", 2],
+    ["a logical expression interpolated into a template property", '({ label: `${cond && "Save"}` })', "property"],
+    ["a wrapped literal in a nested template", '<p>{`${`${"Hello" as const}`}`}</p>', "jsxText"],
+    ["a parenthesized const assertion", '<p>{((cond && ("Shown" as const)))}</p>', "jsxText"],
+    ["a const assertion in a title", '<div title={"Close" as const} />', "jsxAttribute"],
+    ["a const assertion in a property", '({ label: "Save" as const })', "property"],
+    ["a satisfies expression", '<p>{("Hi" satisfies string)}</p>', "jsxText"],
+    ["an as string assertion", '<p>{"Hi" as string}</p>', "jsxText"],
+    ["an angle-bracket type assertion", '({ label: <string>"Hi" })', "property", 1, source],
+    ["a non-null assertion", '<p>{"Hi"!}</p>', "jsxText"],
+    ["an alert argument", 'alert("Saved")', "call"],
+    ["a confirm argument", 'confirm("Continue?")', "call"],
+    ["a prompt argument", 'prompt("Name")', "call"],
+    ["a toast argument", 'toast("Saved")', "call"],
+    ["a toast method argument", 'toast.success("Saved")', "call"],
+    ["a template call argument", 'alert(`Saved`)', "call"],
+    ["a window alert argument", 'window.alert("Saved")', "call"],
+    ["a computed globalThis confirm argument", 'globalThis["confirm"]("Continue?")', "call"],
+    ["a self prompt argument", 'self.prompt("Name")', "call"],
+    ["an optional window alert call", 'window.alert?.("x")', "call"],
+    ["an optional window member", 'window?.alert("Saved")', "call"],
+    ["a parenthesized optional self member", '(self?.prompt)("Name")', "call"],
+    ["a conditional call argument", 'window.confirm(cond ? "Open" : "Close")', "call", 2],
+    ["a logical call argument", 'toast.success(t("notice") || "Saved")', "call"],
+    ["a template call argument with an interpolation", 'globalThis.alert(`Saved ${"item"} ${count}`)', "call", 2],
+    ["a wrapped call argument", 'self.alert(("Hi" satisfies string)!)', "call"],
+    ["entities that decode to letters", "<p>&eacute;t&eacute;</p>", "jsxText"],
+  ],
+  passing: [
+    ["text in a style element", "<style>p</style>"],
+    ["text in a script element", "<script>setup()</script>"],
+    ["a template child of a style element", "<style>{`:root{${themeCss()}}`}</style>"],
+    ["a template child of a script element", "<script>{`setup()`}</script>"],
+    ["a translation key interpolated into a template", '<p>{`${t("home.title")} %`}</p>'],
+    ["a variable interpolated into a template", "<p>{`${count}`}</p>"],
+    ["a call interpolated into a template", '<p>{`${format("Hello")}`}</p>'],
+    ["a wrapped translated title", '<div title={(t("home.title") as string)!} />'],
+    ["a dialog without arguments", "window.alert()"],
+    ["a computed dialog name given as an identifier", 'window[alert]("Saved")'],
+    ["a dialog method on another object", 'dialog.alert("Saved")'],
+    ["an unrelated window method", 'window.open("about:blank")'],
+    ["a console argument", 'console.log("x")'],
+    ["a non-first call argument", 'prompt(title, "Default"); toast.success(title, "Details")'],
+    ["a non-first window prompt argument", 'window.prompt(t("name"), "Default")'],
+    ["a nonbreaking-space entity", "<p>&nbsp;</p>"],
+    ["an ampersand entity", "<p>&amp;</p>"],
+    ["copyright and ellipsis entities", "<p>&copy; &hellip;</p>"],
+    ["a numeric ellipsis entity", "<p>&#8230;</p>"],
+    ["a nonbreaking-space entity in a title", '<div title="&nbsp;" />'],
+  ],
+} satisfies { failing: FailingCase[]; passing: PassingCase[] };
+
+const failing: FailingCase[] = [
   ["JSX text", "<p>Hello</p>", "jsxText"],
   ["French JSX text", "<p>Mes données</p>", "jsxText"],
   ["non-Latin JSX text", "<p>你好</p>", "jsxText"],
@@ -36,7 +101,6 @@ const failing: [string, string, string, number?][] = [
   ["a logical AND child", '<p>{cond && "Shown"}</p>', "jsxText"],
   ["a nullish coalescing child", '<p>{cond ?? "Shown"}</p>', "jsxText"],
   ["both logical OR operands", '<p>{"Shown" || "Fallback"}</p>', "jsxText", 2],
-  ["a parenthesized const assertion", '<p>{((cond && ("Shown" as const)))}</p>', "jsxText"],
   ["image alt text", '<img alt="Logo" />', "jsxAttribute"],
   ["a button aria-label", '<button aria-label="Close" />', "jsxAttribute"],
   ["an input placeholder", '<input placeholder="Search" />', "jsxAttribute"],
@@ -57,21 +121,19 @@ const failing: [string, string, string, number?][] = [
   ["a template property", '({ ariaLabel: `Close` })', "property"],
   ["a conditional property", '({ heading: cond ? "Yes" : "No" })', "property", 2],
   ["a logical property", '({ text: cond && "Shown" })', "property"],
-  ["an alert argument", 'alert("Saved")', "call"],
-  ["a confirm argument", 'confirm("Continue?")', "call"],
-  ["a prompt argument", 'prompt("Name")', "call"],
-  ["a toast argument", 'toast("Saved")', "call"],
-  ["a toast method argument", 'toast.success("Saved")', "call"],
+  ...romanCases.failing,
 ];
 
-it.each(failing)("reports %s", (_label, code, messageId, count = 1) => {
-  const found = linter.verify(code, config, { filename: screen });
+function expectReportedCopy(_label: string, code: string, messageId: string, count = 1, filename = screen) {
+  const found = linter.verify(code, config, { filename });
   expect(found).toEqual(Array.from({ length: count }, () => expect.objectContaining({
     ruleId, messageId, message, severity: 2,
   })));
-});
+}
 
-const passing: [string, string][] = [
+it.each(failing)("reports %s", expectReportedCopy);
+
+const passing: PassingCase[] = [
   ["a className", '<div className="card" />'],
   ["an href", '<a href="/agenda" />'],
   ["a translated child", '<p>{t("home.title")}</p>'],
@@ -91,7 +153,6 @@ const passing: [string, string][] = [
   ["a percent attribute", '<div title="%" />'],
   ["emoji and symbols", "<p>✨ €</p>"],
   ["a cooked symbol template", '<p>{`\\u0025`}</p>'],
-  ["a translation key interpolated into a template", '<p>{`${t("home.title")} %`}</p>'],
   ["a literal in a conditional test", '<p>{cond === "open" ? 1 : 0}</p>'],
   ["an AND expression with a literal guard", '<p>{"enabled" && count}</p>'],
   ["a literal elsewhere in an expression", '<p>{format("Hello")}</p>'],
@@ -105,19 +166,24 @@ const passing: [string, string][] = [
   ["a typeof comparison", 'typeof x === "string"'],
   ["a literal type", 'type A = "open" | "closed"'],
   ["an enum literal", 'enum A { title = "open" }'],
-  ["a console argument", 'console.log("x")'],
-  ["a non-first call argument", 'prompt(title, "Default"); toast.success(title, "Details")'],
-  ["a template call argument", 'alert(`Saved`)'],
   ["a type property", '({ type: "button" })'],
   ["a data attribute", '<div data-testid="home" />'],
   ["a role", '<div role="status" />'],
   ["a lang attribute", '<html lang="en" />'],
   ["a live region attribute", '<div aria-live="polite" />'],
   ["other JSX attributes", '<input id="field" key="field" type="button" name="field" value="value" src="image" />'],
+  ...romanCases.passing,
 ];
 
-it.each(passing)("allows %s", (_label, code) => {
+function expectAllowedCopy(_label: string, code: string) {
   expect(linter.verify(code, config, { filename: screen })).toEqual([]);
+}
+
+it.each(passing)("allows %s", expectAllowedCopy);
+
+describe("Roman's PR 307 cases", () => {
+  it.each(romanCases.failing)("reports %s", expectReportedCopy);
+  it.each(romanCases.passing)("allows %s", expectAllowedCopy);
 });
 
 it("classifies text by Unicode letters", () => {
