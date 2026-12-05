@@ -20,7 +20,7 @@ ESLint `steve/no-raw-style` checks `app/src/ui/` and screens. It blocks inline `
 The bridge reads `shared/src/design-tokens.ts`. The test `app/src/ui/tokens/css-variables.test.ts` checks the bridge.
 
 Search `ui/` before you add a component (judgement). Extend an existing component first. Move a component to `ui/` when two routes use it.
-Show each `ui/` export in the `/ui` dev gallery. The gallery test checks this rule (#255).
+Use `app/src/app/ui/gallery.test.tsx` to check that `/ui` shows each `ui/` export. Set `STEVE_UI_GALLERY=1` to open `/ui` outside development.
 
 Get data through `app/src/server/` and `app/src/journey/` (judgement). Keep `@steve/*` feature package imports out of screens and `ui/`.
 ESLint `steve/feature-boundary` guards package boundaries and blocks deep feature imports.
