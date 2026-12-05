@@ -14,7 +14,7 @@ Each layer can import from lower layers. Route screens in `app/src/app/**` impor
 ESLint `steve/ui-layers` checks these imports (#252).
 
 Use the CSS variables from `app/src/ui/tokens`. Keep raw colors, gradients, and pixel values for radii, shadows, and font sizes in the token layer.
-ESLint `steve/no-raw-style` and the CSS scan check this rule (#253).
+ESLint `steve/no-raw-style` checks `app/src/ui/` and screens. It blocks inline `style` in screens. The scan `tooling/eslint/raw-style-scan.test.ts` blocks new route `.css` files and raw values outside tokens. Both checks skip API routes. You can only remove files from the legacy list in `tooling/eslint/raw-style-legacy.js`.
 The bridge reads `shared/src/design-tokens.ts`. The test `app/src/ui/tokens/css-variables.test.ts` checks the bridge.
 
 Search `ui/` before you add a component (judgement). Extend an existing component first. Move a component to `ui/` when two routes use it.

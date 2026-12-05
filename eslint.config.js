@@ -1,5 +1,6 @@
 import tseslint from "typescript-eslint";
 import steve from "./tooling/eslint/plugin.js";
+import { legacyRawStyleSources } from "./tooling/eslint/raw-style-legacy.js";
 
 export default [
   {
@@ -114,5 +115,10 @@ export default [
       "@typescript-eslint/no-non-null-assertion": "error",
       "@typescript-eslint/no-floating-promises": "error",
     },
+  },
+  {
+    files: ["app/src/ui/**/*.{ts,tsx}", "app/src/app/**/*.{ts,tsx}"],
+    ignores: ["app/src/app/api/**", "app/src/ui/tokens/**", "**/*.test.{ts,tsx}", ...legacyRawStyleSources],
+    rules: { "steve/no-raw-style": "error" },
   },
 ];
