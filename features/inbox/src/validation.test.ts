@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { inboxLimits } from "./contracts.ts";
-import { parseNormalizedMessage, parseScriptedClassificationStep } from "./validation.ts";
+import {
+  parseMailGatewayResponse,
+  parseNormalizedMessage,
+  parseScriptedClassificationStep,
+} from "./validation.ts";
 
 function validMessage(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {
@@ -228,5 +232,38 @@ describe("parseScriptedClassificationStep", () => {
     ["a confirmation with equal dates", { ...confirmation, endsAt: confirmation.startsAt }],
   ])("rejects %s", (_label, step) => {
     expect(parseScriptedClassificationStep(step)).toBeUndefined();
+  });
+});
+
+describe("parseMailGatewayResponse single reads", () => {
+  function countedResponse(fields: Record<string, unknown>) {
+    const reads: Record<string, number> = {};
+    const response: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(fields)) {
+      Object.defineProperty(response, key, {
+        enumerable: true,
+        get() {
+          reads[key] = (reads[key] ?? 0) + 1;
+          return value;
+        },
+      });
+    }
+    return { response, reads };
+  }
+
+  it("reads each field of a sent response once", () => {
+    const { response, reads } = countedResponse({
+      status: "sent",
+      providerMessageId: "synthetic-provider-message-1",
+      sentAt: "2026-11-27T12:00:00.000Z",
+    });
+    expect(parseMailGatewayResponse(response)?.status).toBe("sent");
+    expect(reads).toEqual({ status: 1, providerMessageId: 1, sentAt: 1 });
+  });
+
+  it("reads the status of a not-sent response once", () => {
+    const { response, reads } = countedResponse({ status: "not-sent" });
+    expect(parseMailGatewayResponse(response)).toEqual({ status: "not-sent" });
+    expect(reads).toEqual({ status: 1 });
   });
 });

@@ -384,3 +384,56 @@ describe("ScriptedMailGateway with createInbox", () => {
     );
   });
 });
+function lengthProxy(target: unknown[], length: number) {
+  const indexReads: string[] = [];
+  const proxy = new Proxy(target, {
+    get(object, key, receiver) {
+      if (key === "length") {
+        return length;
+      }
+      if (typeof key === "string" && /^\d+$/.test(key)) {
+        indexReads.push(key);
+        throw new Error("index read");
+      }
+      return Reflect.get(object, key, receiver);
+    },
+  });
+  return { proxy, indexReads };
+}
+
+describe("ScriptedMailGateway input copy guards", () => {
+  const maxScenarios = inboxLimits.scriptedMailGatewayScenarios;
+  const maxSteps = inboxLimits.scriptedMailGatewayStepsPerScenario;
+  const error = "Invalid scripted mail gateway configuration.";
+
+  it.each([2 ** 32 - 1, maxScenarios + 1])(
+    "rejects a scenario list with length %i without reading indexes",
+    (length) => {
+      const { proxy, indexReads } = lengthProxy(
+        [{ requestId: "delivery-request-1", steps: [{ type: "failure" }] }],
+        length,
+      );
+      expect(() => new ScriptedMailGateway(proxy)).toThrow(new Error(error));
+      expect(indexReads).toEqual([]);
+    },
+  );
+
+  it.each([2 ** 32 - 1, maxSteps + 1])(
+    "rejects a steps list with length %i without reading indexes",
+    (length) => {
+      const { proxy, indexReads } = lengthProxy([{ type: "failure" }], length);
+      expect(
+        () => new ScriptedMailGateway([{ requestId: "delivery-request-1", steps: proxy }]),
+      ).toThrow(new Error(error));
+      expect(indexReads).toEqual([]);
+    },
+  );
+
+  it("accepts lists at exactly the maximum", () => {
+    const scenarios = Array.from({ length: maxScenarios }, (_, index) => ({
+      requestId: `delivery-request-${index}`,
+      steps: Array.from({ length: maxSteps }, () => ({ type: "failure" })),
+    }));
+    expect(() => new ScriptedMailGateway(scenarios)).not.toThrow();
+  });
+});
