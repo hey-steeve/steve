@@ -1,18 +1,21 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
+  assertNoBuildOutput,
   compareExtraction,
   configTracesPdfWorker,
   dockerfileShipsStandalone,
   expectedText,
   freePort,
+  prepareProbeDir,
   probeRouteDir,
   probeRoutePath,
   probeRouteSource,
+  removeOwned,
   removeProbe,
   serverEnv,
   stripComments,
@@ -59,6 +62,120 @@ describe("probe route", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe("probe ownership", () => {
+  const temp = (run: (dir: string) => void) => {
+    const dir = mkdtempSync(path.join(tmpdir(), "pdf-probe-"));
+    try {
+      run(dir);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  };
+  const foreign = (dir: string) => {
+    mkdirSync(path.join(dir, probeRouteDir), { recursive: true });
+    writeFileSync(path.join(dir, probeRoutePath), "export const mine = 1;\n");
+    mkdirSync(path.join(dir, "app/.next"), { recursive: true });
+    writeFileSync(path.join(dir, "app/.next/keep"), "x");
+  };
+
+  it("a run that created nothing leaves a foreign probe dir and app/.next untouched", () =>
+    temp((dir) => {
+      foreign(dir);
+      removeOwned(dir, { probe: false, build: false });
+      expect(readFileSync(path.join(dir, probeRoutePath), "utf8")).toBe("export const mine = 1;\n");
+      expect(existsSync(path.join(dir, "app/.next/keep"))).toBe(true);
+    }));
+
+  it("removes what the run created", () =>
+    temp((dir) => {
+      foreign(dir);
+      removeOwned(dir, { probe: true, build: true });
+      expect(existsSync(path.join(dir, probeRouteDir))).toBe(false);
+      expect(existsSync(path.join(dir, "app/.next"))).toBe(false);
+    }));
+
+  it("refuses a foreign probe dir and deletes nothing", () =>
+    temp((dir) => {
+      foreign(dir);
+      expect(() => prepareProbeDir(dir)).toThrow("app/src/app/api/pdf-probe already exists and is not the probe route");
+      expect(readFileSync(path.join(dir, probeRoutePath), "utf8")).toBe("export const mine = 1;\n");
+    }));
+
+  it("refuses a dir with extra files next to the probe route", () =>
+    temp((dir) => {
+      writeProbe(dir);
+      writeFileSync(path.join(dir, probeRouteDir, "other.ts"), "x");
+      expect(() => prepareProbeDir(dir)).toThrow("not the probe route");
+      expect(existsSync(path.join(dir, probeRouteDir, "other.ts"))).toBe(true);
+    }));
+
+  it("cleans a byte-identical leftover of this script", () =>
+    temp((dir) => {
+      writeProbe(dir);
+      prepareProbeDir(dir);
+      expect(existsSync(path.join(dir, probeRouteDir))).toBe(false);
+      expect(() => prepareProbeDir(dir)).not.toThrow();
+    }));
+
+  it("refuses an existing app/.next and deletes nothing", () =>
+    temp((dir) => {
+      foreign(dir);
+      expect(() => assertNoBuildOutput(dir)).toThrow("app/.next already exists: remove it first");
+      expect(existsSync(path.join(dir, "app/.next/keep"))).toBe(true);
+      rmSync(path.join(dir, "app/.next"), { recursive: true });
+      expect(() => assertNoBuildOutput(dir)).not.toThrow();
+    }));
+
+  it("refuses a dangling symlink at pdf-probe and deletes nothing", () =>
+    temp((dir) => {
+      mkdirSync(path.join(dir, "app/src/app/api"), { recursive: true });
+      symlinkSync(path.join(dir, "missing"), path.join(dir, probeRouteDir));
+      expect(() => prepareProbeDir(dir)).toThrow("not the probe route");
+      expect(lstatSync(path.join(dir, probeRouteDir)).isSymbolicLink()).toBe(true);
+    }));
+
+  it("refuses a dangling symlink at app/.next and deletes nothing", () =>
+    temp((dir) => {
+      mkdirSync(path.join(dir, "app"), { recursive: true });
+      symlinkSync(path.join(dir, "missing"), path.join(dir, "app/.next"));
+      expect(() => assertNoBuildOutput(dir)).toThrow("app/.next already exists");
+      expect(lstatSync(path.join(dir, "app/.next")).isSymbolicLink()).toBe(true);
+    }));
+
+  it("refuses a symlinked probe dir and a symlinked route.ts even when the content is identical", () => {
+    temp((dir) => {
+      writeProbe(dir);
+      const real = path.join(dir, "real-probe");
+      renameSync(path.join(dir, probeRouteDir), real);
+      symlinkSync(real, path.join(dir, probeRouteDir));
+      expect(() => prepareProbeDir(dir)).toThrow("not the probe route");
+      expect(existsSync(path.join(real, "route.ts"))).toBe(true);
+    });
+    temp((dir) => {
+      writeProbe(dir);
+      const target = path.join(dir, "elsewhere.ts");
+      renameSync(path.join(dir, probeRoutePath), target);
+      symlinkSync(target, path.join(dir, probeRoutePath));
+      expect(() => prepareProbeDir(dir)).toThrow("not the probe route");
+      expect(existsSync(target)).toBe(true);
+    });
+  });
+
+  it("refuses a regular file at pdf-probe and a dir at route.ts with the ownership error", () => {
+    temp((dir) => {
+      mkdirSync(path.join(dir, "app/src/app/api"), { recursive: true });
+      writeFileSync(path.join(dir, probeRouteDir), "x");
+      expect(() => prepareProbeDir(dir)).toThrow("not the probe route");
+      expect(readFileSync(path.join(dir, probeRouteDir), "utf8")).toBe("x");
+    });
+    temp((dir) => {
+      mkdirSync(path.join(dir, probeRoutePath), { recursive: true });
+      expect(() => prepareProbeDir(dir)).toThrow("not the probe route");
+      expect(existsSync(path.join(dir, probeRoutePath))).toBe(true);
+    });
   });
 });
 
@@ -183,7 +300,10 @@ describe("run wiring", () => {
 
   it.each([
     ["server runs from the temp dir", 'cwd: tmp, stdio: "ignore"'],
-    ["cleanup removes app/.next", 'rmSync(path.join(repo, "app/.next")'],
+    ["cleanup removes only what the run owns", "removeOwned(repo, owned)"],
+    ["probe ownership is set right before the write", "owned.probe = true;\n    writeProbe();"],
+    ["build ownership is set right before the build", "owned.build = true;\n    await runBuild"],
+    ["preconditions run before ownership", "assertNoBuildOutput();\n    prepareProbeDir();\n    owned.probe = true;"],
     ["cleanup kills the build group", "stop(build, true)"],
     ["cleanup kills the server", "stop(server)"],
     ["server env is the allowlist", "env: serverEnv(port)"],

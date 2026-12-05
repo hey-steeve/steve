@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createJourneyRuntime } from "../../journey/runtime.ts";
 import type { JourneyRuntime } from "../../journey/runtime.ts";
 import { buildDemoMail, findScriptedMail } from "../demo/demo-mail.ts";
-import { createScriptedMailIntake } from "./scripted-mail-intake.ts";
+import { createScriptedMailIntake, upsert } from "./scripted-mail-intake.ts";
 
 const mailId = "demo-mail-confirmation-1";
 const message = findScriptedMail(mailId);
@@ -53,6 +53,29 @@ describe("scripted mail intake", () => {
     expect(result.handoffs).toEqual([{ id: mailId, status: "pending" }]);
     expect((await runtime.pendingConfirmations()).items.map((p) => p.id)).toEqual([mailId]);
     expect(outbox()).toEqual([]);
+  });
+
+  it("several outbox rows with the same id as the fresh mail give one pending handoff", async () => {
+    writeFileSync(join(dir, "inbound-confirmation-outbox.json"), JSON.stringify([{ id: mailId, event: {} }, { id: mailId, event: {} }, { id: mailId, event: {} }]));
+    const { runtime, intake } = make();
+    const result = await intake.receive(message);
+    expect(result.handoffs).toEqual([{ id: mailId, status: "pending" }]);
+    expect((await runtime.pendingConfirmations()).items.map((p) => p.id)).toEqual([mailId]);
+    expect(outbox()).toEqual([]);
+  });
+
+  it("several outbox rows with an id that is not in the fresh mail give one handoff", async () => {
+    writeFileSync(join(dir, "inbound-confirmation-outbox.json"), JSON.stringify([{ id: "stale", event: {} }, { id: "stale", event: {} }]));
+    const { intake } = make();
+    const result = await intake.receive(message);
+    expect(result.handoffs.filter((h) => h.id === "stale")).toHaveLength(1);
+    expect(result.handoffs.map((h) => h.id).sort()).toEqual([mailId, "stale"].sort());
+  });
+
+  it("upsert keeps one row per id, at the first position of that id", () => {
+    const row = (id: string, event: unknown = {}) => ({ id, event });
+    expect(upsert([row("a", 1), row("b"), row("a", 2), row("c"), row("a", 3)], row("a", 9))).toEqual([row("a", 9), row("b"), row("c")]);
+    expect(upsert([row("a")], row("b"))).toEqual([row("a"), row("b")]);
   });
 
   it("a corrupt pending file keeps the held row and asks for a retry", async () => {
@@ -179,6 +202,149 @@ describe("scripted mail intake", () => {
     expect(accepted.status).toBe("processed");
     expect(inboundCalls).toBe(1);
     expect(pending().map((p) => p.id)).toEqual([mailId]);
+  });
+
+  describe("write-ahead intents", () => {
+    const intentFile = () => join(dir, "inbound-confirmation-intents.json");
+    const intents = (): unknown[] => (existsSync(intentFile()) ? JSON.parse(readFileSync(intentFile(), "utf8")) : []);
+    const other = findScriptedMail("demo-mail-confirmation-2");
+
+    it("a lost confirmation is delivered by the next receive of any catalog mail, then the files are empty", async () => {
+      // A dead process left its intent: the inbox never committed it, the outbox never got its event.
+      writeFileSync(intentFile(), JSON.stringify([{ id: mailId, message }]));
+      const { runtime, intake } = make();
+      const result = await intake.receive(other);
+      expect(result.handoffs.map((h) => [h.id, h.status]).sort()).toEqual([[mailId, "pending"], ["demo-mail-confirmation-2", "pending"]]);
+      expect((await runtime.pendingConfirmations()).items.map((p) => p.id).sort()).toEqual([mailId, "demo-mail-confirmation-2"]);
+      expect(intents()).toEqual([]);
+      expect(outbox()).toEqual([]);
+    });
+
+    it("recovery twice is idempotent: no second pending record, the second pass is a duplicate", async () => {
+      writeFileSync(intentFile(), JSON.stringify([{ id: mailId, message }]));
+      const { runtime, intake } = make();
+      await intake.receive(other);
+      writeFileSync(intentFile(), JSON.stringify([{ id: mailId, message }]));
+      const again = await intake.receive(other);
+      expect(again.inbound).toBe("duplicate");
+      expect((await runtime.pendingConfirmations()).items.filter((p) => p.id === mailId)).toHaveLength(1);
+      expect(intents()).toEqual([]);
+    });
+
+    it("a normal receive leaves no intent and one pending record", async () => {
+      const { intake } = make();
+      await intake.receive(message);
+      expect(intents()).toEqual([]);
+      expect(pending().map((p) => p.id)).toEqual([mailId]);
+    });
+
+    it("the intent is on disk before the inbox commits", async () => {
+      let seen: unknown[] = [];
+      const { intake } = make((runtime) => ({
+        ...runtime,
+        receiveInboundMessage: (input) => {
+          seen = intents();
+          return runtime.receiveInboundMessage(input);
+        },
+      }));
+      await intake.receive(message);
+      expect(seen).toEqual([{ id: mailId, message }]);
+    });
+
+    it("a crash after the inbox commit and before the outbox write keeps the intent", async () => {
+      const path = join(dir, "inbound-confirmation-outbox.json");
+      const { intake } = make((runtime) => ({
+        ...runtime,
+        receiveInboundMessage: async (input) => {
+          const result = await runtime.receiveInboundMessage(input);
+          mkdirSync(path);
+          return result;
+        },
+      }));
+      await intake.receive(message);
+      expect(intents()).toEqual([{ id: mailId, message }]);
+    });
+
+    it("a corrupt intent file gives outbox-unreadable and the inbox is never called", async () => {
+      writeFileSync(intentFile(), "{bad");
+      const { runtime, intake } = make();
+      const refused = await intake.receive(message);
+      expect(refused).toMatchObject({ status: "error", reason: "outbox-unreadable", inbound: "not-run" });
+      expect(readFileSync(intentFile(), "utf8")).toBe("{bad");
+      expect(pending()).toEqual([]);
+      writeFileSync(intentFile(), "[]");
+      const accepted = await intake.receive(message);
+      expect(accepted).toMatchObject({ status: "processed", inbound: "processed" });
+      expect((await runtime.pendingConfirmations()).items.map((p) => p.id)).toEqual([mailId]);
+    });
+
+    it("a replayed intent stays while its event is not in the outbox file", async () => {
+      writeFileSync(intentFile(), JSON.stringify([{ id: mailId, message }]));
+      const path = join(dir, "inbound-confirmation-outbox.json");
+      let blocked = false;
+      const { intake } = make((runtime) => ({
+        ...runtime,
+        receiveInboundMessage: async (input) => {
+          const result = await runtime.receiveInboundMessage(input);
+          if (!blocked) mkdirSync(path);
+          blocked = true;
+          return result;
+        },
+      }));
+      await intake.receive(other);
+      expect(intents()).toContainEqual({ id: mailId, message });
+    });
+
+    it.each([[[{ id: 1, message: {} }]], [[{ id: "", message: {} }]], [[{ id: "a" }]], [[{ id: "a", message: [] }]], [{}]])("an intent file with a bad shape %j gives outbox-unreadable", async (bad) => {
+      writeFileSync(intentFile(), JSON.stringify(bad));
+      const { intake } = make();
+      expect(await intake.receive(message)).toMatchObject({ status: "error", reason: "outbox-unreadable", inbound: "not-run" });
+    });
+
+    it("an unwritable intent file refuses before the inbox commits", async () => {
+      mkdirSync(intentFile());
+      const { intake } = make();
+      const refused = await intake.receive(message);
+      expect(refused).toMatchObject({ status: "error", reason: "outbox-unreadable", inbound: "not-run" });
+    });
+
+    const counting = () => {
+      const calls = { inbound: 0 };
+      const wrap: Wrap = (runtime) => ({
+        ...runtime,
+        receiveInboundMessage: (input) => {
+          calls.inbound += 1;
+          return runtime.receiveInboundMessage(input);
+        },
+      });
+      return { calls, wrap };
+    };
+
+    it.each([
+      ["oversize", { providerMessageId: "big", pad: "x".repeat(256 * 1024) }, "outbox-full"],
+      ["unserializable", { providerMessageId: "big", pad: 1n }, "invalid-message"],
+    ])("a %s message writes nothing, never reaches the inbox, and does not brick the intake", async (_name, bad, reason) => {
+      const { calls, wrap } = counting();
+      const { intake } = make(wrap);
+      expect(await intake.receive(bad)).toMatchObject({ status: "error", reason, inbound: "not-run" });
+      expect(calls.inbound).toBe(0);
+      expect(existsSync(intentFile())).toBe(false);
+      expect(await intake.receive(message)).toMatchObject({ status: "processed", inbound: "processed" });
+      expect(pending().map((p) => p.id)).toEqual([mailId]);
+    });
+
+    it("an invalid message without an id does not create the intent file", async () => {
+      const { intake } = make();
+      expect(await intake.receive({ nope: 1 })).toMatchObject({ status: "error", inbound: "error" });
+      expect(existsSync(intentFile())).toBe(false);
+    });
+
+    it("an unrecoverable intent is dropped", async () => {
+      writeFileSync(intentFile(), JSON.stringify([{ id: "junk", message: { providerMessageId: "junk" } }]));
+      const { intake } = make();
+      await intake.receive(message);
+      expect(intents()).toEqual([]);
+    });
   });
 
   it.each([undefined, 1, "relative/dir", "/a\0b"])("rejects data dir %j", (bad) => {

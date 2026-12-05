@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createJourneyRuntime } from "../journey/runtime.ts";
-import { parsePendingConfirmation } from "../journey/pending-confirmations.ts";
+import { createFilePendingConfirmationStore, parsePendingConfirmation } from "../journey/pending-confirmations.ts";
 import { createFileReceivedDocumentStore } from "../journey/received-document-store.ts";
 import type { ReceivedMessageRecord } from "../journey/received-document-store.ts";
 import { POST } from "../app/api/mail/scripted/route.ts";
@@ -79,6 +79,7 @@ const rows: readonly (readonly [string, () => Promise<void>])[] = [
     store.add(stored("m1"));
     writeFileSync(spillPath, readFileSync(path, "utf8"));
     expect(store.count()).toBe(1);
+    store.remove("none");
     expect(JSON.parse(readFileSync(spillPath, "utf8"))).toEqual([]);
   }],
   ["PR 299: received store throws on a differing duplicate", async () => {
@@ -140,8 +141,8 @@ const rows: readonly (readonly [string, () => Promise<void>])[] = [
     expect((await base.pendingConfirmations()).items.map((p) => p.id)).toEqual([mailId]);
     expect(JSON.parse(readFileSync(path, "utf8"))).toEqual([]);
   }],
-  ["PR 302: an ignored record with pendingReason is rejected", async () => {
-    expect(() => parsePendingConfirmation({ ...pendingRecord, status: "ignored", pendingReason: "time-mismatch" })).toThrow();
+  ["PR 302: an ignored record with an unknown pendingReason is rejected (a known one is stripped, see PR 306)", async () => {
+    expect(() => parsePendingConfirmation({ ...pendingRecord, status: "ignored", pendingReason: "nope" })).toThrow();
     expect(parsePendingConfirmation({ ...pendingRecord, status: "ignored" })).toMatchObject({ status: "ignored" });
   }],
   ["PR 302: a corrupt pending file gives store-failed and no write", async () => {
@@ -153,6 +154,82 @@ const rows: readonly (readonly [string, () => Promise<void>])[] = [
     await expect(runtime.ignoreEmailConfirmation("m1")).resolves.toEqual(storeFailed);
     await expect(runtime.pendingConfirmations()).rejects.toThrow();
     expect(readFileSync(file, "utf8")).toBe("not json");
+  }],
+  ["PR 306: pending-confirmations.ts:130 an ignored record with a legacy pendingReason loads without it", async () => {
+    const file = join(dir, "pending-confirmations.json");
+    writeFileSync(file, JSON.stringify([{ ...pendingRecord, status: "ignored", pendingReason: "time-mismatch" }]));
+    const runtime = createJourneyRuntime({ dataDir: dir, now: at });
+    await expect(runtime.pendingConfirmations()).resolves.toEqual({ items: [], count: 0 });
+    const [item] = createFilePendingConfirmationStore({ path: file }).list();
+    expect(item).toMatchObject({ id: "m1", status: "ignored" });
+    expect(item).not.toHaveProperty("pendingReason");
+    expect(() => parsePendingConfirmation({ ...pendingRecord, status: "validated", appointmentId: "a", pendingReason: "time-mismatch" })).toThrow();
+    expect(() => parsePendingConfirmation({ ...pendingRecord, status: "ignored", appointmentId: "a" })).toThrow();
+  }],
+  ["PR 306: demo-runtime a task calling its own runtime is rejected, not deadlocked", async () => {
+    const runtime = createDemoRuntime({ dataDir: dir, clock: clock() });
+    await runtime.ready;
+    const outcome = runtime.mutate(() => runtime.read(() => 1)).then(() => "resolved", (error: unknown) => String(error));
+    expect(await Promise.race([outcome, wait(500).then(() => "deadlock")])).toBe("Error: demo runtime: re-entrant call");
+    await expect(runtime.now()).resolves.toBeInstanceOf(Date);
+  }],
+  ["PR 306: scripted-mail-intake same-id replace-all with duplicate outbox rows", async () => {
+    writeFileSync(join(dir, "inbound-confirmation-outbox.json"), JSON.stringify([{ id: mailId, event: {} }, { id: mailId, event: {} }, { id: mailId, event: {} }]));
+    const runtime = createJourneyRuntime({ dataDir: dir, now: at, ...buildDemoMail(at) });
+    const intake = createScriptedMailIntake({ demo: { mutate: (task) => Promise.resolve(task(runtime)) }, dataDir: dir });
+    const result = await intake.receive(findScriptedMail(mailId));
+    expect(result.handoffs).toEqual([{ id: mailId, status: "pending" }]);
+    expect(JSON.parse(readFileSync(join(dir, "inbound-confirmation-outbox.json"), "utf8"))).toEqual([]);
+  }],
+  ["PR 306: received-document-store reads do not write, add heals", async () => {
+    const path = join(dir, "r.json");
+    const spillPath = join(dir, "s.json");
+    const store = createFileReceivedDocumentStore({ path, spillPath });
+    store.add(stored("m1"));
+    writeFileSync(spillPath, readFileSync(path, "utf8"));
+    const before = readFileSync(spillPath, "utf8");
+    expect(store.count()).toBe(1);
+    expect(store.get("m1")).toBeDefined();
+    expect(readFileSync(spillPath, "utf8")).toBe(before);
+    store.add(stored("m2"));
+    expect(JSON.parse(readFileSync(spillPath, "utf8"))).toEqual([]);
+  }],
+  ["PR 306: scripted-mail-intake crash-window replay of a lost confirmation", async () => {
+    const intents = join(dir, "inbound-confirmation-intents.json");
+    writeFileSync(intents, JSON.stringify([{ id: mailId, message: findScriptedMail(mailId) }]));
+    const runtime = createJourneyRuntime({ dataDir: dir, now: at, ...buildDemoMail(at) });
+    const intake = createScriptedMailIntake({ demo: { mutate: (task) => Promise.resolve(task(runtime)) }, dataDir: dir });
+    const result = await intake.receive(findScriptedMail("demo-mail-confirmation-2"));
+    expect(result.handoffs.map((h) => h.id).sort()).toEqual([mailId, "demo-mail-confirmation-2"]);
+    expect((await runtime.pendingConfirmations()).items.map((p) => p.id).sort()).toEqual([mailId, "demo-mail-confirmation-2"]);
+    expect(JSON.parse(readFileSync(intents, "utf8"))).toEqual([]);
+    expect(JSON.parse(readFileSync(join(dir, "inbound-confirmation-outbox.json"), "utf8"))).toEqual([]);
+  }],
+  ["PR 306: scripted-mail-intake an intent held only in memory is never dropped before the outbox write", async () => {
+    const outboxPath = join(dir, "inbound-confirmation-outbox.json");
+    const intentPath = join(dir, "inbound-confirmation-intents.json");
+    const base = createJourneyRuntime({ dataDir: dir, now: at, ...buildDemoMail(at) });
+    let blocked = false;
+    let handoffs = 0;
+    const runtime = {
+      ...base,
+      receiveInboundMessage: async (input: unknown) => {
+        const result = await base.receiveInboundMessage(input);
+        if (!blocked) mkdirSync(outboxPath);
+        blocked = true;
+        return result;
+      },
+      receiveEmailConfirmation: (event: Parameters<typeof base.receiveEmailConfirmation>[0]) =>
+        ++handoffs === 1 ? Promise.resolve({ status: "error", reason: "store-failed" } as const) : base.receiveEmailConfirmation(event),
+    };
+    const intake = createScriptedMailIntake({ demo: { mutate: (task) => Promise.resolve(task(runtime)) }, dataDir: dir });
+    await intake.receive(findScriptedMail(mailId));
+    rmSync(outboxPath, { recursive: true });
+    // The next receive ends early (invalid message): M1 must be in the outbox or still an intent.
+    await intake.receive({ providerMessageId: "bad" });
+    const rows = (path: string): { id: string }[] => JSON.parse(readFileSync(path, "utf8"));
+    const durable = [...rows(outboxPath), ...rows(intentPath)].map((r) => r.id);
+    expect(durable).toContain(mailId);
   }],
 ];
 

@@ -23,7 +23,11 @@ const DEFAULT_MAX_QUEUED = 64;
 const MAX_QUEUED_LIMIT = 1024;
 
 export type DemoRuntime = {
-  /** The task receives the runtime. Do not keep it after the task ends. */
+  /**
+   * The task receives the runtime. Do not keep it after the task ends.
+   * A task must not call read, mutate, now, setTime, or advanceTime on the same runtime: it would wait on itself.
+   * Such a call rejects with "demo runtime: re-entrant call".
+   */
   read<T>(task: (runtime: JourneyRuntime) => T | Promise<T>): Promise<T>;
   mutate<T>(task: (runtime: JourneyRuntime) => T | Promise<T>): Promise<T>;
   now(): Promise<Date>;
@@ -80,6 +84,7 @@ export function createDemoRuntime(options: DemoRuntimeOptions): DemoRuntime {
   let closing: Promise<void> | undefined;
   const inTask = new AsyncLocalStorage<true>();
   const enqueue = <T>(task: () => T | Promise<T>, gated = true): Promise<T> => {
+    if (inTask.getStore() === true) return Promise.reject(new Error("demo runtime: re-entrant call"));
     if (closing !== undefined) return Promise.reject(new Error("demo runtime: closed"));
     if (queued >= maxQueued) return Promise.reject(new RangeError("demo runtime: queue full"));
     queued += 1;

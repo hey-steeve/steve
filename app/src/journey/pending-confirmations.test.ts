@@ -87,9 +87,19 @@ describe("pending confirmation store", () => {
     expect(open().list()).toEqual([input]);
   });
 
+  it("strips a legacy pending reason from an ignored record on read and never writes it back", () => {
+    writeFileSync(path, JSON.stringify([record("m1", { status: "ignored", pendingReason: "time-mismatch" }), record("m2")]));
+    expect(open().list()).toEqual([record("m1", { status: "ignored" }), record("m2")]);
+    expect(open().get("m1")).toEqual(record("m1", { status: "ignored" }));
+    expect(open().add(record("m3"))).toBe("added");
+    expect(readFileSync(path, "utf8")).not.toContain("pendingReason\":\"time-mismatch");
+    expect(JSON.parse(readFileSync(path, "utf8"))[0]).not.toHaveProperty("pendingReason");
+  });
+
   const bad: [string, unknown][] = [
     ["non-array", { id: "m1" }],
-    ["ignored with a pending reason", [record("m1", { status: "ignored", pendingReason: "time-mismatch" })]],
+    ["validated with a pending reason", [record("m1", { status: "validated", appointmentId: "a1", pendingReason: "time-mismatch" })]],
+    ["pending with an appointment", [record("m1", { appointmentId: "a1" })]],
     ["duplicate id", [record("m1"), record("m1")]],
     ["unknown key", [{ ...record("m1"), extra: 1 }]],
     ["unknown nested key", [{ ...record("m1"), confirmation: { ...record("m1").confirmation, extra: 1 } }]],
