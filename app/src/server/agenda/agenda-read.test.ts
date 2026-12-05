@@ -101,3 +101,36 @@ describe("exportAppointmentIcs", () => {
     expect(await exportAppointmentIcs(make(), "demo-apt-unknown")).toEqual({ status: "not-found" });
   });
 });
+
+describe("agenda reads and the demo queue", () => {
+  const added: AppointmentInput = { ...first, id: "demo-apt-queued", confirmation: { status: "confirmed", reference: "DEMO-QUEUED" }, practitioner: { name: "Dr Synthetic Queued" } };
+  const register = (demo: ReturnType<typeof make>) =>
+    demo.mutate((runtime) => {
+      const registered = runtime.agenda.register(added);
+      if (registered.status !== "success") throw new Error("register failed");
+    });
+
+  it("a view requested right after an unawaited booking contains it", async () => {
+    const demo = make();
+    const booking = register(demo);
+    const view = await readAgendaView(demo);
+    await booking;
+    expect(view.appointments.map((item) => item.id)).toContain("demo-apt-queued");
+  });
+
+  it("an export requested right after an unawaited booking finds it", async () => {
+    const demo = make();
+    const booking = register(demo);
+    const result = await exportAppointmentIcs(demo, "demo-apt-queued");
+    await booking;
+    expect(result.status).toBe("ok");
+  });
+
+  it("rejects both reads from inside a queued task, then still serves reads", async () => {
+    const demo = make();
+    await expect(demo.read(() => readAgendaView(demo))).rejects.toThrow("demo runtime: re-entrant call");
+    await expect(demo.read(() => exportAppointmentIcs(demo, first.id))).rejects.toThrow("demo runtime: re-entrant call");
+    const view = await readAgendaView(demo);
+    expect(view.appointments.map((item) => item.id)).toEqual(demoAppointments.map((item) => item.id));
+  });
+});
