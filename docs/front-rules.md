@@ -1,0 +1,32 @@
+# Front rules
+
+## Design system
+
+All layers live in `app/src/ui/`. Choose the layer by its role (judgement).
+
+- `tokens` converts shared design tokens to CSS variables.
+- `atoms` holds the smallest styled elements. Atoms have no domain knowledge.
+- `molecules` holds small groups of atoms.
+- `organisms` holds blocks with domain knowledge.
+- `templates` holds page skeletons with slots. Templates take no data.
+
+Each layer can import from lower layers. Route screens in `app/src/app/**` import UI only from `ui/templates` and `ui/organisms`.
+ESLint `steve/ui-layers` checks these imports (#252).
+
+Use the CSS variables from `app/src/ui/tokens`. Keep raw colors, gradients, and pixel values for radii, shadows, and font sizes in the token layer.
+ESLint `steve/no-raw-style` and the CSS scan check this rule (#253).
+The bridge reads `shared/src/design-tokens.ts`. The test `app/src/ui/tokens/css-variables.test.ts` checks the bridge.
+
+Search `ui/` before you add a component (judgement). Extend an existing component first. Move a component to `ui/` when two routes use it.
+Show each `ui/` export in the `/ui` dev gallery. The gallery test checks this rule (#255).
+
+Get data through `app/src/server/` and `app/src/journey/` (judgement). Keep `@steve/*` feature package imports out of screens and `ui/`.
+ESLint `steve/feature-boundary` guards package boundaries and blocks deep feature imports.
+
+The server sets `source: "scripted"` on data from a scripted adapter. The screen shows the **Demo** tag with the `demoTag.*` tokens.
+The provenance test checks this rule (#258).
+
+Use the `proposal-1` mockups in `docs/assets/front/` for the Brume lavande direction (judgement).
+Use `proposal-2-documents` and `proposal-3-confirmations` for layout. Apply the `proposal-1` direction to those layouts.
+
+See [Mobile screenshots](../app/README.md#mobile-screenshots) for the screenshot command.
