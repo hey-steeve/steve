@@ -7,6 +7,7 @@ import { createDemoClock, demoStartIso } from "./demo-clock.ts";
 import type { DemoClock } from "./demo-clock.ts";
 import { changeAndSaveClock, loadClockFile } from "./demo-clock-file.ts";
 import { seedDemoState } from "./demo-seeds.ts";
+import { buildDemoMail } from "./demo-mail.ts";
 
 const DEFAULT_MAX_QUEUED = 64;
 const MAX_QUEUED_LIMIT = 1024;
@@ -99,7 +100,8 @@ export function getDemoRuntime(): DemoRuntime {
   if (isDemoRuntime(existing)) return existing;
   const fromEnv = process.env["STEVE_DEMO_DATA_DIR"];
   const dataDir = fromEnv ?? join(tmpdir(), "steve-demo");
-  const created = createDemoRuntime({ dataDir, clock: createDemoClock({ start: new Date(demoStartIso) }) });
+  const clock = createDemoClock({ start: new Date(demoStartIso) });
+  const created = createDemoRuntime({ dataDir, clock, ...buildDemoMail(() => clock.now()) });
   Reflect.set(globalThis, slot, created);
   // A failed start frees the slot, if it still holds this instance, so the next call builds a fresh runtime.
   created.ready.catch(() => {
