@@ -35,7 +35,8 @@ const copyProperties = new Set([
   "errorMessage",
   "cta",
 ]);
-const copyCalls = new Set(["alert", "confirm", "prompt", "toast"]);
+const dialogCalls = new Set(["alert", "confirm", "prompt"]);
+const dialogGlobals = new Set(["window", "globalThis", "self"]);
 const copyMessage = "Put user-facing text in app/src/i18n/catalogs and read it with t(key).";
 
 // Keep the English emergency label exemption after chat-page.tsx leaves the legacy list.
@@ -51,55 +52,54 @@ export function isAllowedCopy(file, text) {
   return allowedCopy.some((entry) => entry.path === file && entry.text === text.trim());
 }
 
-function isCopyLiteral(node) {
-  return node?.type === "Literal" && isCopyText(node.value);
-}
-
-function* literalCopyNodes(node) {
-  if (isCopyLiteral(node)) yield node;
-  if (node?.type === "TemplateLiteral") {
-    for (const quasi of node.quasis) {
-      if (isCopyText(quasi.value.cooked)) yield quasi;
-    }
-  }
-}
-
-function isConstAssertion(annotation) {
-  return annotation.type === "TSTypeReference" &&
-    annotation.typeName.type === "Identifier" && annotation.typeName.name === "const";
-}
-
-function* expressionCopyNodes(node, allowConstAssertion = false) {
+function* expressionCopyNodes(node) {
   switch (node.type) {
+    case "Literal":
+      if (isCopyText(node.value)) yield node;
+      break;
+    case "TemplateLiteral":
+      for (const quasi of node.quasis) {
+        if (isCopyText(quasi.value.cooked)) yield quasi;
+      }
+      for (const expression of node.expressions) yield* expressionCopyNodes(expression);
+      break;
     case "ConditionalExpression":
-      yield* expressionCopyNodes(node.consequent, allowConstAssertion);
-      yield* expressionCopyNodes(node.alternate, allowConstAssertion);
+      yield* expressionCopyNodes(node.consequent);
+      yield* expressionCopyNodes(node.alternate);
       break;
     case "LogicalExpression":
       // The left operand of && can only supply a falsy value.
-      if (node.operator !== "&&") yield* expressionCopyNodes(node.left, allowConstAssertion);
-      yield* expressionCopyNodes(node.right, allowConstAssertion);
+      if (node.operator !== "&&") yield* expressionCopyNodes(node.left);
+      yield* expressionCopyNodes(node.right);
       break;
     case "TSAsExpression":
-      if (allowConstAssertion && isConstAssertion(node.typeAnnotation)) {
-        yield* expressionCopyNodes(node.expression, allowConstAssertion);
-      }
+    case "TSSatisfiesExpression":
+    case "TSTypeAssertion":
+    case "TSNonNullExpression":
+      yield* expressionCopyNodes(node.expression);
       break;
-    default:
-      yield* literalCopyNodes(node);
   }
 }
 
-function propertyName({ key, computed }) {
+function propertyName(key, computed) {
   if (key.type === "Identifier" && !computed) return key.name;
   if (key.type === "Literal" && typeof key.value === "string") return key.value;
   return undefined;
 }
 
 function isCopyCall(callee) {
-  if (callee.type === "Identifier") return copyCalls.has(callee.name);
-  return callee.type === "MemberExpression" && !callee.computed &&
-    callee.object.type === "Identifier" && callee.object.name === "toast";
+  if (callee.type === "ChainExpression") return isCopyCall(callee.expression);
+  if (callee.type === "Identifier") return callee.name === "toast" || dialogCalls.has(callee.name);
+  if (callee.type !== "MemberExpression" || callee.object.type !== "Identifier") return false;
+  const { object, property, computed } = callee;
+  if (object.name === "toast") return !computed;
+  return dialogGlobals.has(object.name) && dialogCalls.has(propertyName(property, computed));
+}
+
+function isStyleOrScript(element) {
+  if (element.type !== "JSXElement") return false;
+  const { name } = element.openingElement;
+  return name.type === "JSXIdentifier" && (name.name === "style" || name.name === "script");
 }
 
 export const noHardcodedUiCopy = {
@@ -123,13 +123,14 @@ export const noHardcodedUiCopy = {
 
     return {
       JSXText(node) {
-        if (isCopyText(node.value) && !isAllowedCopy(file, node.value)) {
+        if (!isStyleOrScript(node.parent) && isCopyText(node.value) && !isAllowedCopy(file, node.value)) {
           context.report({ node, messageId: "jsxText" });
         }
       },
       JSXExpressionContainer(node) {
-        if (node.parent.type === "JSXElement" || node.parent.type === "JSXFragment") {
-          report(expressionCopyNodes(node.expression, true), "jsxText");
+        const { parent } = node;
+        if ((parent.type === "JSXElement" && !isStyleOrScript(parent)) || parent.type === "JSXFragment") {
+          report(expressionCopyNodes(node.expression), "jsxText");
         }
       },
       JSXAttribute({ name, value }) {
@@ -138,14 +139,12 @@ export const noHardcodedUiCopy = {
         if (expression) report(expressionCopyNodes(expression), "jsxAttribute");
       },
       Property(node) {
-        if (node.parent.type === "ObjectExpression" && copyProperties.has(propertyName(node))) {
+        if (node.parent.type === "ObjectExpression" && copyProperties.has(propertyName(node.key, node.computed))) {
           report(expressionCopyNodes(node.value), "property");
         }
       },
       CallExpression({ callee, arguments: [first] }) {
-        if (isCopyCall(callee) && isCopyLiteral(first)) {
-          context.report({ node: first, messageId: "call" });
-        }
+        if (first && isCopyCall(callee)) report(expressionCopyNodes(first), "call");
       },
     };
   },
