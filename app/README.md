@@ -2,6 +2,21 @@
 
 `app/` is the Next.js front. `/` redirects to `/chat`, the home.
 
+## Mobile screenshots
+
+Run `pnpm screenshots` from the repository root after `pnpm install`. If Chromium is missing, run `pnpm exec playwright install chromium` first.
+The command uses `next start` with an existing build and `next dev` otherwise. It binds to loopback on port `3240` by default. Set `SCREENSHOT_PORT` to choose another free port.
+
+The browser uses a 390 × 844 CSS pixel viewport at 2×, locale `fr-FR`, and timezone `Europe/Paris`.
+The clock is fixed to 30 November 2026 at 09:00 Paris time. Capture waits for Alan Sans and two identical frames with reduced motion and disabled animations.
+The server skips dotenv files, the browser mocks API requests, and external requests are blocked.
+
+`normal` seeds synthetic storage. `empty` starts with fresh storage. `error` returns mock API failures and reports screens without an API-backed error state.
+The command prints the paths of the `<screen>-<variant>.png` files in the root `.screenshots/` directory.
+To add a screen, add its route, heading, storage fixture, and any variant actions to the screen list in `tooling/screenshots/fixtures.ts`. Update the capture list test.
+
+Attach the mobile screenshots to the body of each UI PR.
+
 ## POST /api/chat
 
 The request body is JSON. `messages` is a non-empty array. Each item has `role` and `content`. `role` is `user` or `assistant`. `content` is a non-empty string after trim. Turns alternate between `user` and `assistant`. The first turn is `user`. The last turn is `user`.
