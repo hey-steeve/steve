@@ -161,7 +161,10 @@ export function createJourneyRuntime(options: JourneyRuntimeOptions): JourneyRun
     now: checkedNow,
   });
 
-  const store = createFileReceivedDocumentStore({ path: join(dataDir, "received-documents.json") });
+  const store = createFileReceivedDocumentStore({
+    path: join(dataDir, "received-documents.json"),
+    spillPath: join(dataDir, "received-documents-spill.json"),
+  });
   const receivedDocuments = createReceivedDocuments({ inbox, vault, actionLog, store, runExclusive, now: checkedNow });
   const requestsPath = join(dataDir, "sent-requests.json");
   const sendDocument = createSendDocument({ vault, inbox, actionLog, runExclusive, now: checkedNow, requestsPath });
