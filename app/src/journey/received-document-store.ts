@@ -110,25 +110,62 @@ function readAll(path: string): ReceivedMessageRecord[] {
   return records;
 }
 
-export function createFileReceivedDocumentStore(options: { readonly path: string }): ReceivedDocumentStore {
-  const { path } = options;
+type WriteJson = (path: string, data: unknown) => void;
+
+export function createFileReceivedDocumentStore(options: {
+  readonly path: string;
+  readonly spillPath: string;
+  readonly writeJson?: WriteJson;
+}): ReceivedDocumentStore {
+  const { path, spillPath, writeJson = writeJsonAtomic } = options;
+  if (path === spillPath) throw new TypeError("received documents: path and spillPath must differ");
+  const readBoth = () => {
+    const primary = readAll(path);
+    const spill = readAll(spillPath);
+    if (spill.some((s) => primary.some((p) => p.providerMessageId === s.providerMessageId))) {
+      throw new TypeError("received documents: duplicate id across files");
+    }
+    return { primary, spill };
+  };
+  const committed = (id: string) => {
+    try {
+      return readAll(path).some((r) => r.providerMessageId === id);
+    } catch {
+      return false;
+    }
+  };
+  const save = (file: string, records: readonly ReceivedMessageRecord[]) => writeJson(file, records.map(toStored));
   return {
-    get: (id) => readAll(path).find((r) => r.providerMessageId === id),
-    count: () => readAll(path).length,
+    get(id) {
+      const { primary, spill } = readBoth();
+      return [...primary, ...spill].find((r) => r.providerMessageId === id);
+    },
+    count() {
+      const { primary, spill } = readBoth();
+      return primary.length + spill.length;
+    },
     add(input) {
       const record = parseStored(toStored(input));
-      const records = readAll(path);
-      if (records.some((r) => r.providerMessageId === record.providerMessageId)) return "exists";
-      if (records.length >= maxReceivedMessages) throw new TypeError("received documents: store is full");
-      writeJsonAtomic(path, [...records, record].map(toStored));
+      const { primary, spill } = readBoth();
+      if ([...primary, ...spill].some((r) => r.providerMessageId === record.providerMessageId)) return "exists";
+      if (primary.length + spill.length >= maxReceivedMessages) throw new TypeError("received documents: store is full");
+      try {
+        save(path, [...primary, record]);
+      } catch {
+        if (committed(record.providerMessageId)) return "added";
+        save(spillPath, [...spill, record]);
+      }
       return "added";
     },
     remove(id) {
-      const records = readAll(path);
-      const kept = records.filter((r) => r.providerMessageId !== id);
-      if (kept.length === records.length) return "not-found";
-      writeJsonAtomic(path, kept.map(toStored));
-      return "removed";
+      const { primary, spill } = readBoth();
+      for (const [file, records] of [[path, primary], [spillPath, spill]] as const) {
+        const kept = records.filter((r) => r.providerMessageId !== id);
+        if (kept.length === records.length) continue;
+        save(file, kept);
+        return "removed";
+      }
+      return "not-found";
     },
   };
 }
