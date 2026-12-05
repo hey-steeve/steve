@@ -187,6 +187,26 @@ export function createEmailConfirmation(deps: EmailConfirmationDeps) {
       if (found.value.length === 0) return { status: "error", reason: "INVALID_REMINDER_TIME" };
       preExisting = found.value;
     }
+    // Reconcile reminders first. Log success and store update only follow a resolved reminders step.
+    let reminders: Planned = [];
+    if (preExisting !== undefined) {
+      reminders = preExisting;
+    } else {
+      const planned = await planFollowUp({ appointmentId, minutesBefore: 60 }, notifications);
+      if (planned.ok) {
+        reminders = planned.value;
+      } else if (planned.error.code === "CLOCK_FAILURE") {
+        throw new TypeError(CLOCK_MESSAGE);
+      } else if (planned.error.code === "INVALID_REMINDER_TIME") {
+        // Clock moved past the cutoff during planning: accept only reminders already planned.
+        const found = await existingReminders(appointmentId);
+        if (!found.ok) return { status: "error", reason: found.code };
+        if (found.value.length === 0) return { status: "error", reason: planned.error.code };
+        reminders = found.value;
+      } else if (planned.error.code !== "DUPLICATE_REMINDER") {
+        return { status: "error", reason: planned.error.code };
+      }
+    }
     const pendingLogFailed = (): ValidateEmailConfirmationResult =>
       update({ ...record, status: "pending", pendingReason: "log-failed" })
         ? { status: "error", reason: "log-failed" }
@@ -208,25 +228,6 @@ export function createEmailConfirmation(deps: EmailConfirmationDeps) {
       }, at))
     ) {
       return pendingLogFailed();
-    }
-    let reminders: Planned = [];
-    if (preExisting !== undefined) {
-      reminders = preExisting;
-    } else {
-      const planned = await planFollowUp({ appointmentId, minutesBefore: 60 }, notifications);
-      if (planned.ok) {
-        reminders = planned.value;
-      } else if (planned.error.code === "CLOCK_FAILURE") {
-        throw new TypeError(CLOCK_MESSAGE);
-      } else if (planned.error.code === "INVALID_REMINDER_TIME") {
-        // Clock moved past the cutoff during planning: accept only reminders already planned.
-        const found = await existingReminders(appointmentId);
-        if (!found.ok) return { status: "error", reason: found.code };
-        if (found.value.length === 0) return { status: "error", reason: planned.error.code };
-        reminders = found.value;
-      } else if (planned.error.code !== "DUPLICATE_REMINDER") {
-        return { status: "error", reason: planned.error.code };
-      }
     }
     const { pendingReason: _cleared, ...rest } = record;
     if (!update({ ...rest, status: "validated", appointmentId })) return { status: "error", reason: "store-failed" };
