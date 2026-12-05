@@ -25,6 +25,8 @@ import { createFileReceivedDocumentStore } from "./received-document-store.ts";
 import { createReceivedDocuments } from "./received-documents.ts";
 import type { ReceiveInboundMessageResult } from "./received-documents.ts";
 import { createSendDocument } from "./send-document.ts";
+import { createRecipientDirectory, syntheticSendRecipients } from "./send-recipients.ts";
+import type { SendRecipient } from "./send-recipients.ts";
 import type { SendStoredDocumentResult } from "./send-document.ts";
 import { registerConfirmedBooking } from "./register-booking.ts";
 import type { RegisterBookingResult } from "./register-booking.ts";
@@ -73,6 +75,7 @@ export type JourneyRuntime = {
   readonly notifications: NotificationService;
   readonly agenda: Agenda;
   sendStoredDocument(input: unknown): Promise<SendStoredDocumentResult>;
+  listSendRecipients(): readonly { id: string; label: string }[];
   propose(observation: unknown): Promise<ProposeResult>;
   acceptProposal(input: AcceptInput): Promise<AcceptResult>;
   receiveEmailConfirmation(event: unknown): Promise<ReceiveEmailConfirmationResult>;
@@ -85,6 +88,7 @@ export type JourneyRuntimeOptions = {
   readonly now: () => Date;
   readonly vault?: Pick<Vault, "get" | "store" | "summarize">;
   readonly inbox?: Pick<Inbox, "ingestMessage" | "sendDocument">;
+  readonly sendRecipients?: readonly SendRecipient[];
 };
 
 const hasFunctions = (value: unknown, keys: readonly string[]): boolean =>
@@ -106,6 +110,12 @@ export function createJourneyRuntime(options: JourneyRuntimeOptions): JourneyRun
     (vault !== undefined && !hasFunctions(vault, ["get", "store", "summarize"])) ||
     (inbox !== undefined && !hasFunctions(inbox, ["ingestMessage", "sendDocument"]))
   ) {
+    throw new TypeError("journey: invalid options");
+  }
+  let recipients: ReturnType<typeof createRecipientDirectory>;
+  try {
+    recipients = createRecipientDirectory(options.sendRecipients === undefined ? syntheticSendRecipients : options.sendRecipients);
+  } catch {
     throw new TypeError("journey: invalid options");
   }
   const readClock = (): Date => {
@@ -164,7 +174,7 @@ export function createJourneyRuntime(options: JourneyRuntimeOptions): JourneyRun
   const store = createFileReceivedDocumentStore({ path: join(dataDir, "received-documents.json") });
   const receivedDocuments = createReceivedDocuments({ inbox, vault, actionLog, store, runExclusive, now: checkedNow });
   const requestsPath = join(dataDir, "sent-requests.json");
-  const sendDocument = createSendDocument({ vault, inbox, actionLog, runExclusive, now: checkedNow, requestsPath });
+  const sendDocument = createSendDocument({ vault, inbox, actionLog, runExclusive, now: checkedNow, requestsPath, recipients });
 
   async function log(
     writer: ActionLogWriter,
@@ -192,6 +202,7 @@ export function createJourneyRuntime(options: JourneyRuntimeOptions): JourneyRun
     notifications,
     agenda,
     sendStoredDocument: sendDocument,
+    listSendRecipients: () => recipients.list(),
     receiveEmailConfirmation: emailConfirmation.receiveEmailConfirmation,
     validateEmailConfirmation: emailConfirmation.validateEmailConfirmation,
     receiveInboundMessage: receivedDocuments.receiveInboundMessage,
