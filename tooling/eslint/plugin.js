@@ -1,11 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { featureProjects } from "../typecheck-projects.js";
-<<<<<<< HEAD
 import { noRawStyle } from "./no-raw-style.js";
-=======
 import uiLayers from "./ui-layers.js";
->>>>>>> origin/main
 
 const featureMessage =
   "Features must not import other features. Put the shared type or helper in shared/ (in its own PR) and import it from @steve/shared.";
