@@ -13,6 +13,7 @@ import { writingField } from "./test-writing.js";
 vi.mock("next/font/local", () => ({
   default: () => ({ variable: "alan-sans" }),
 }));
+vi.mock("../../i18n/server", () => ({ getLocale: async () => "fr" }));
 
 const chatCss = readFileSync(
   path.join(process.cwd(), "app/src/app/chat/chat.css"),
@@ -42,9 +43,7 @@ it("keeps attach and mic as siblings outside the bordered field", async () => {
     ),
   );
   try {
-    const view = await mount(
-      createElement(RootLayout, null, createElement(ChatPage)),
-    );
+    const view = await mount(await RootLayout({ children: createElement(ChatPage) }));
     const field = writingField(view.container);
     if (!(field instanceof HTMLTextAreaElement)) {
       throw new Error("missing composer controls");

@@ -30,3 +30,17 @@ Use the `proposal-1` mockups in `docs/assets/front/` for the Brume lavande direc
 Use `proposal-2-documents` and `proposal-3-confirmations` for layout. Apply the `proposal-1` direction to those layouts.
 
 See [Mobile screenshots](../app/README.md#mobile-screenshots) for the screenshot command.
+
+## Copy and i18n
+
+Put user-facing UI strings in `app/src/i18n/catalogs/`. Get `t(key)` from `useT()` in client components and from `getT()` in `app/src/i18n/server.ts` on the server.
+ESLint `steve/no-hardcoded-ui-copy` (#251) is the planned guard for hardcoded copy. Next.js enforces the server-only import.
+
+Give every key a nonempty French and English value. TypeScript checks `CatalogKey` at call sites and in the English catalog. The catalog tests check parity, blank values, and untranslated English entries.
+Use descriptive dotted keys and plain, everyday language (judgement).
+
+Use `localeCookie()` to persist the locale. The locale tests cover exact matches, the French default, and cookie round trips.
+Use the locale resolved on the server for both `<html lang>` and `LocaleProvider` (judgement).
+
+Keep safety copy, chat emergency labels, the canned reply, and the voice prompt in English outside the catalogs until the French cutover (#289).
+The catalog tests check emergency key prefixes and wording. `app/src/safety-copy-pin.test.ts` pins safety copy, the canned reply, and the voice language instruction.

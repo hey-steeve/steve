@@ -2,6 +2,8 @@ import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import localFont from "next/font/local";
 import { designTokens } from "@steve/shared";
+import { LocaleProvider } from "../i18n";
+import { getLocale } from "../i18n/server";
 import { themeCss } from "../ui/tokens";
 import "./globals.css";
 
@@ -37,12 +39,13 @@ export const viewport: Viewport = {
   themeColor: designTokens.color.page,
 };
 
-export default function RootLayout({ children }: { children: ReactNode }) {
+export default async function RootLayout({ children }: { children: ReactNode }) {
+  const locale = await getLocale();
   return (
-    <html lang="en" className={alanSans.variable}>
+    <html lang={locale} className={alanSans.variable}>
       <body>
         <style>{`:root{${themeCss()}}`}</style>
-        {children}
+        <LocaleProvider locale={locale}>{children}</LocaleProvider>
       </body>
     </html>
   );

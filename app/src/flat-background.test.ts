@@ -12,6 +12,7 @@ import { mascotWebps, syncMascotWebps } from "./sync-mascot-webps.js";
 vi.mock("next/font/local", () => ({
   default: () => ({ variable: "alan-sans" }),
 }));
+vi.mock("./i18n/server", () => ({ getLocale: async () => "fr" }));
 
 const { metadata } = await import("./app/layout.js");
 
