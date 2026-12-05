@@ -1,15 +1,18 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { writeJsonAtomic } from "../server/persistence/atomic-json.ts";
 import { createFileReceivedDocumentStore, maxReceivedMessages } from "./received-document-store.ts";
 import type { ReceivedMessageRecord } from "./received-document-store.ts";
 
 let dir: string;
 let path: string;
+let spillPath: string;
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "received-store-"));
   path = join(dir, "received-documents.json");
+  spillPath = join(dir, "received-documents-spill.json");
 });
 afterEach(() => {
   rmSync(dir, { recursive: true, force: true });
@@ -27,7 +30,7 @@ const stored = (extra: Record<string, unknown> = {}, docExtra: Record<string, un
 
 describe("received document store", () => {
   it("round trips bytes as base64 and returns fresh copies", () => {
-    const store = createFileReceivedDocumentStore({ path });
+    const store = createFileReceivedDocumentStore({ path, spillPath });
     expect(store.get("msg-1")).toBeUndefined();
     expect(store.count()).toBe(0);
     expect(store.add(record())).toBe("added");
@@ -43,7 +46,7 @@ describe("received document store", () => {
   });
 
   it("fails closed on a corrupt file", () => {
-    const store = createFileReceivedDocumentStore({ path });
+    const store = createFileReceivedDocumentStore({ path, spillPath });
     const cases: [string, string][] = [
       ["bad json", "{nope"],
       ["not an array", "{}"],
@@ -69,10 +72,108 @@ describe("received document store", () => {
   });
 
   it("throws at the cap", () => {
-    const store = createFileReceivedDocumentStore({ path });
+    const store = createFileReceivedDocumentStore({ path, spillPath });
     for (let i = 0; i < maxReceivedMessages; i += 1) store.add(record(`m${i}`));
     expect(() => store.add(record("one-more"))).toThrow("received documents: store is full");
     expect(store.add(record("m0"))).toBe("exists");
     expect(store.count()).toBe(maxReceivedMessages);
+  });
+
+  describe("spill file", () => {
+    const failPrimary = (target: string) => (file: string, data: unknown) => {
+      if (file === target) throw new Error("synthetic write failure");
+      writeJsonAtomic(file, data);
+    };
+    const failAll = () => {
+      throw new Error("synthetic write failure");
+    };
+    const ids = (file: string): unknown[] => {
+      const parsed: unknown = JSON.parse(readFileSync(file, "utf8"));
+      return Array.isArray(parsed) ? parsed.map((r: { providerMessageId?: unknown }) => r.providerMessageId) : [];
+    };
+
+    it("spills when the primary write fails, survives a new instance, and remove clears it", () => {
+      const store = createFileReceivedDocumentStore({ path, spillPath, writeJson: failPrimary(path) });
+      expect(store.add(record())).toBe("added");
+      expect(existsSync(path)).toBe(false);
+      expect(ids(spillPath)).toEqual(["msg-1"]);
+      const reopened = createFileReceivedDocumentStore({ path, spillPath });
+      expect(reopened.get("msg-1")).toEqual(record());
+      expect(reopened.count()).toBe(1);
+      expect(reopened.add(record())).toBe("exists");
+      expect(reopened.remove("msg-1")).toBe("removed");
+      expect(JSON.parse(readFileSync(spillPath, "utf8"))).toEqual([]);
+      expect(reopened.get("msg-1")).toBeUndefined();
+      expect(reopened.remove("msg-1")).toBe("not-found");
+    });
+
+    it("keeps records in both files and removes each from its own file", () => {
+      const healthy = createFileReceivedDocumentStore({ path, spillPath });
+      healthy.add(record("in-primary"));
+      const spilling = createFileReceivedDocumentStore({ path, spillPath, writeJson: failPrimary(path) });
+      spilling.add(record("in-spill"));
+      expect(ids(path)).toEqual(["in-primary"]);
+      expect(ids(spillPath)).toEqual(["in-spill"]);
+      expect(healthy.count()).toBe(2);
+      expect(healthy.remove("in-spill")).toBe("removed");
+      expect(ids(path)).toEqual(["in-primary"]);
+      expect(ids(spillPath)).toEqual([]);
+    });
+
+    it("does not spill when the primary write commits and then throws", () => {
+      let armed = true;
+      const commitThenThrow = (file: string, data: unknown) => {
+        writeJsonAtomic(file, data);
+        if (armed && file === path) throw new Error("synthetic fsync failure");
+      };
+      const store = createFileReceivedDocumentStore({ path, spillPath, writeJson: commitThenThrow });
+      expect(store.add(record())).toBe("added");
+      armed = false;
+      expect(existsSync(spillPath)).toBe(false);
+      expect(ids(path)).toEqual(["msg-1"]);
+      expect(store.get("msg-1")).toEqual(record());
+      expect(store.remove("msg-1")).toBe("removed");
+      expect(store.get("msg-1")).toBeUndefined();
+    });
+
+    it("rejects the same path for primary and spill", () => {
+      expect(() => createFileReceivedDocumentStore({ path, spillPath: path })).toThrow(TypeError);
+    });
+
+    it("throws when both writes fail", () => {
+      const store = createFileReceivedDocumentStore({ path, spillPath, writeJson: failAll });
+      expect(() => store.add(record())).toThrow("synthetic write failure");
+      expect(existsSync(path)).toBe(false);
+      expect(existsSync(spillPath)).toBe(false);
+    });
+
+    it("fails closed on a corrupt spill file", () => {
+      const store = createFileReceivedDocumentStore({ path, spillPath });
+      writeFileSync(spillPath, "{nope");
+      expect(() => store.get("msg-1")).toThrow();
+      expect(() => store.count()).toThrow();
+      expect(() => store.add(record())).toThrow();
+      expect(() => store.remove("msg-1")).toThrow();
+    });
+
+    it("fails closed when an id is in both files", () => {
+      const store = createFileReceivedDocumentStore({ path, spillPath });
+      writeFileSync(path, JSON.stringify([stored()]));
+      writeFileSync(spillPath, JSON.stringify([stored()]));
+      expect(() => store.get("msg-1")).toThrow("duplicate id across files");
+      expect(() => store.count()).toThrow("duplicate id across files");
+      expect(() => store.add(record("other"))).toThrow("duplicate id across files");
+      expect(() => store.remove("msg-1")).toThrow("duplicate id across files");
+    });
+
+    it("applies the cap to both files together", () => {
+      const spilling = createFileReceivedDocumentStore({ path, spillPath, writeJson: failPrimary(path) });
+      for (let i = 0; i < 20; i += 1) spilling.add(record(`s${i}`));
+      const store = createFileReceivedDocumentStore({ path, spillPath });
+      for (let i = 0; i < maxReceivedMessages - 20; i += 1) store.add(record(`p${i}`));
+      expect(store.count()).toBe(maxReceivedMessages);
+      expect(() => store.add(record("one-more"))).toThrow("received documents: store is full");
+      expect(store.add(record("s0"))).toBe("exists");
+    });
   });
 });
