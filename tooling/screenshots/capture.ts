@@ -1,8 +1,6 @@
 /// <reference lib="dom" />
 
 import { spawn } from "node:child_process";
-import { once } from "node:events";
-import { existsSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
@@ -11,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import { chromium, type Browser, type Page, type Response } from "playwright";
 import {
   allowUrl,
+  buildCommand,
   fixedInstant,
   fixtureFor,
   host,
@@ -20,6 +19,8 @@ import {
   resolvePort,
   screens,
   screenshotName,
+  startCommand,
+  variantShouldDiffer,
   variants,
 } from "./fixtures.ts";
 
@@ -28,17 +29,17 @@ const appDir = join(root, "app");
 const outputDir = join(root, ".screenshots");
 const timeout = 60_000;
 
-async function prepareState(page: Page, scenario: ReturnType<typeof fixtureFor>["scenario"]) {
-  switch (scenario) {
+async function prepareState(page: Page, action: ReturnType<typeof fixtureFor>["action"]) {
+  switch (action) {
     case "chat-error":
-      await page.getByRole("textbox", { name: "Message for Steve" }).fill("Hello, Steve.");
+      await page.getByRole("textbox", { name: "Message for Steve", exact: true }).fill("Hello, Steve.");
       await page.getByRole("button", { name: "Send", exact: true }).click();
       await page.getByRole("alert").filter({ hasText: mockError }).waitFor();
       await page.locator(".chat-hero").waitFor({ state: "hidden" });
       break;
     case "empty-week":
-      await page.getByRole("button", { name: "Next week" }).click();
-      await page.getByRole("heading", { name: "No confirmed appointment that day" }).waitFor();
+      await page.getByRole("button", { name: "Next week", exact: true }).click();
+      await page.getByRole("heading", { name: "No confirmed appointment that day", exact: true }).waitFor();
       break;
   }
 }
@@ -60,10 +61,7 @@ async function assertAlanSans(page: Page, responses: readonly Response[], expect
 }
 
 async function settledScreenshot(page: Page): Promise<Buffer> {
-  const options = {
-    animations: "disabled",
-    style: "nextjs-portal { display: none !important; }",
-  } as const;
+  const options = { animations: "disabled" } as const;
   let previous = await page.screenshot(options);
   for (let frame = 0; frame < 20; frame += 1) {
     await delay(100);
@@ -80,6 +78,7 @@ async function capture(browser: Browser, port: number, signal: AbortSignal) {
   await mkdir(outputDir, { recursive: true });
 
   for (const screen of screens) {
+    let normal: Buffer | undefined;
     for (const variant of variants) {
       signal.throwIfAborted();
       const fixture = fixtureFor(screen, variant);
@@ -97,7 +96,6 @@ async function capture(browser: Browser, port: number, signal: AbortSignal) {
           if (response.ok() && response.request().resourceType() === "font") fontResponses.push(response);
         });
         await page.clock.setFixedTime(new Date(fixedInstant));
-        await page.routeWebSocket(/.*/, async (socket) => socket.close());
         await page.route("**/*", async (route) => {
           const url = new URL(route.request().url());
           if (!allowUrl(url, port)) {
@@ -115,21 +113,33 @@ async function capture(browser: Browser, port: number, signal: AbortSignal) {
           }
         });
 
-        const response = await page.goto(`${origin}${screen.route}`, { waitUntil: "networkidle" });
-        if (!response?.ok()) throw new Error(`Could not load ${screen.route} (HTTP ${response?.status()}).`);
-        await page.getByRole("heading", { level: 1, name: screen.heading }).waitFor();
-        await prepareState(page, fixture.scenario);
+        const response = await page.goto(new URL(fixture.route, origin).href, { waitUntil: "networkidle" });
+        if (!response?.ok()) throw new Error(`Could not load ${fixture.route} (HTTP ${response?.status()}).`);
+        await page.waitForFunction(
+          () => Object.keys(document.body).some((key) => key.startsWith("__reactFiber$")),
+          undefined, { timeout },
+        ).catch((cause: unknown) => {
+          throw new Error(`Page ${fixture.route} (${screen.name}-${variant.name}) did not hydrate.`, { cause });
+        });
+        await page.getByRole("heading", { level: 1, name: fixture.heading, exact: true }).waitFor();
+        await prepareState(page, fixture.action);
         await assertAlanSans(page, fontResponses, alanSans);
         const png = await settledScreenshot(page);
         if (pageErrors.length > 0) throw new AggregateError(pageErrors, `Page error on ${page.url()}.`);
         signal.throwIfAborted();
 
-        const path = join(outputDir, screenshotName(screen.name, variant.name));
+        const name = screenshotName(screen.name, variant.name);
+        if (variant.name === "normal") {
+          normal = png;
+        } else if (variantShouldDiffer(screen, variant)) {
+          if (normal?.equals(png)) throw new Error(`${name}: fixtures had no effect.`);
+        } else {
+          const state = variant.name === "error" ? "API-driven error" : variant.name;
+          process.stdout.write(`${screen.name} has no ${state} state.\n`);
+        }
+        const path = join(outputDir, name);
         await writeFile(path, png);
         process.stdout.write(`${path}\n`);
-        if (variant.name === "error" && fixture.scenario === undefined) {
-          process.stdout.write(`${screen.name} has no API-driven error state.\n`);
-        }
       } finally {
         await context.close();
       }
@@ -137,10 +147,50 @@ async function capture(browser: Browser, port: number, signal: AbortSignal) {
   }
 }
 
+function spawnNext(args: string[], env: NodeJS.ProcessEnv) {
+  const nextBin = join(appDir, "node_modules/next/dist/bin/next");
+  const child = spawn(process.execPath, [nextBin, ...args], {
+    cwd: appDir,
+    env,
+    detached: process.platform !== "win32",
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  child.stdout.pipe(process.stdout, { end: false });
+  child.stderr.pipe(process.stderr, { end: false });
+  const closed = new Promise<{ code: number | null; reason: string }>((resolve) => {
+    child.once("error", (error) => resolve({ code: null, reason: error.message }));
+    child.once("close", (code, signal) => resolve({ code, reason: `exit ${signal ?? code}` }));
+  });
+
+  function signalProcess(signal: NodeJS.Signals) {
+    if (child.pid === undefined) return;
+    try {
+      if (process.platform === "win32") child.kill(signal);
+      else process.kill(-child.pid, signal);
+    } catch (error) {
+      if (!(error instanceof Error && "code" in error && error.code === "ESRCH")) throw error;
+    }
+  }
+
+  return {
+    stdout: child.stdout,
+    closed,
+    async stop() {
+      signalProcess("SIGTERM");
+      if (!await Promise.race([closed.then(() => true), delay(5000, false, { ref: false })])) {
+        signalProcess("SIGKILL");
+        await closed;
+      }
+    },
+  };
+}
+
+function deadline(ms: number, message: string) {
+  return delay(ms, undefined, { ref: false }).then(() => { throw new Error(message); });
+}
+
 async function main() {
   const port = resolvePort(process.env["SCREENSHOT_PORT"]);
-  const nextBin = join(appDir, "node_modules/next/dist/bin/next");
-  const mode = existsSync(join(appDir, ".next/BUILD_ID")) ? "start" : "dev";
   const preload = new URL("./next-env.mjs", import.meta.url).href;
   const env = {
     PATH: process.env["PATH"],
@@ -153,47 +203,35 @@ async function main() {
     NEXT_TELEMETRY_DISABLED: "1",
     NODE_OPTIONS: `--import=${preload}`,
   };
-  const server = spawn(process.execPath, [nextBin, mode, "--hostname", host, "--port", String(port)], {
-    cwd: appDir,
-    env,
-    detached: process.platform !== "win32",
-    stdio: ["ignore", "pipe", "inherit"],
-  });
-  const closed = new Promise<string>((resolve) => {
-    server.once("error", (error) => resolve(error.message));
-    server.once("close", (code, signal) => resolve(`exit ${signal ?? code}`));
-  });
-  const serverFailure = closed.then((reason) => {
-    throw new Error(`Next.js stopped on ${host}:${port} (${reason}).`);
-  });
-  const ready = new Promise<void>((resolve) => {
-    createInterface({ input: server.stdout }).on("line", (line) => {
-      process.stdout.write(`${line}\n`);
-      if (line.includes("Ready in ")) resolve();
-    });
-  });
-
-  function signalServer(signal: NodeJS.Signals) {
-    if (server.pid === undefined) return;
-    try {
-      if (process.platform === "win32") server.kill(signal);
-      else process.kill(-server.pid, signal);
-    } catch (error) {
-      if (!(error instanceof Error && "code" in error && error.code === "ESRCH")) throw error;
-    }
-  }
-
   const stop = new AbortController();
   const interrupt = () => stop.abort(new Error("Screenshot capture interrupted."));
   process.once("SIGINT", interrupt);
   process.once("SIGTERM", interrupt);
-  const interrupted = once(stop.signal, "abort").then(() => stop.signal.throwIfAborted());
-  const startupTimeout = delay(timeout, undefined, { ref: false }).then(() => {
-    throw new Error(`Next.js did not start on ${host}:${port}.`);
+  const interrupted = new Promise<never>((_, reject) => {
+    stop.signal.addEventListener("abort", () => reject(stop.signal.reason), { once: true });
   });
 
+  let next: ReturnType<typeof spawnNext> | undefined;
   let browser: Browser | undefined;
   try {
+    next = spawnNext(buildCommand(), env);
+    const build = await Promise.race([
+      next.closed, interrupted, deadline(300_000, "Next.js build timed out after 300 seconds."),
+    ]);
+    if (build.code !== 0) throw new Error(`Next.js build failed (${build.reason}).`);
+    stop.signal.throwIfAborted();
+
+    const server = spawnNext(startCommand(port), env);
+    next = server;
+    const serverFailure = server.closed.then(({ reason }) => {
+      throw new Error(`Next.js stopped on ${host}:${port} (${reason}).`);
+    });
+    const ready = new Promise<void>((resolve) => {
+      createInterface({ input: server.stdout }).on("line", (line) => {
+        if (line.includes("Ready in ")) resolve();
+      });
+    });
+    const startupTimeout = deadline(timeout, `Next.js did not start on ${host}:${port}.`);
     await Promise.race([ready, serverFailure, interrupted, startupTimeout]);
     const { NODE_OPTIONS: _preload, ...browserEnv } = env;
     browser = await chromium.launch({ env: browserEnv });
@@ -201,14 +239,9 @@ async function main() {
     process.stdout.write(`Chromium ${browser.version()}\n`);
     await Promise.race([capture(browser, port, stop.signal), serverFailure, interrupted]);
   } finally {
-    signalServer("SIGTERM");
     try {
-      await browser?.close();
+      await Promise.all([next?.stop(), browser?.close()]);
     } finally {
-      if (!await Promise.race([closed.then(() => true), delay(5000, false, { ref: false })])) {
-        signalServer("SIGKILL");
-        await closed;
-      }
       process.removeListener("SIGINT", interrupt);
       process.removeListener("SIGTERM", interrupt);
     }

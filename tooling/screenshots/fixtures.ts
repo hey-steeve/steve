@@ -21,12 +21,18 @@ export const variants = [
 ] as const;
 
 type Variant = (typeof variants)[number];
-type Scenario = "chat-error" | "empty-week";
 
-type Screen = {
-  readonly name: string;
+type ScreenEntry = {
   readonly route: `/${string}`;
   readonly heading: string | RegExp;
+};
+
+type Scenario = Partial<ScreenEntry> & {
+  readonly action: "chat-error" | "empty-week";
+};
+
+type Screen = ScreenEntry & {
+  readonly name: string;
   readonly storage: Readonly<Record<string, string>>;
   readonly scenarios: Partial<Record<Variant["name"], Scenario>>;
 };
@@ -40,23 +46,32 @@ export const screens: readonly Screen[] = [
       "steve.plan.v1": "alan",
       "steve.community.v1": JSON.stringify({ berries: 120, invited: 0, joined: [] }),
     },
-    scenarios: { error: "chat-error" },
+    scenarios: { error: { action: "chat-error", route: "/chat?ecrire=1", heading: "Steve" } },
   },
   {
     name: "agenda",
     route: "/agenda",
     heading: "My calendar",
     storage: { "steve.plan.v1": "alan" },
-    scenarios: { empty: "empty-week" },
+    scenarios: { empty: { action: "empty-week" } },
   },
 ];
 
 export function fixtureFor(screen: Screen, variant: Variant) {
+  const scenario = screen.scenarios[variant.name];
   return {
+    route: scenario?.route ?? screen.route,
+    heading: scenario?.heading ?? screen.heading,
     storage: variant.seedStorage ? screen.storage : {},
     apiStatus: variant.apiStatus,
-    scenario: screen.scenarios[variant.name],
+    action: scenario?.action,
   };
+}
+
+export function variantShouldDiffer(screen: Screen, variant: Variant): boolean {
+  const normal = variants[0];
+  const storageDiffers = variant.seedStorage !== normal.seedStorage && Object.keys(screen.storage).length > 0;
+  return storageDiffers || screen.scenarios[variant.name] !== screen.scenarios[normal.name];
 }
 
 export const mockError = "The screenshot fixture could not send your message.";
@@ -79,6 +94,15 @@ export function resolvePort(value: string | undefined): number {
     throw new Error("SCREENSHOT_PORT must be a port from 1 to 65535 other than 3000.");
   }
   return port;
+}
+
+export function buildCommand(): string[] {
+  return ["build"];
+}
+
+export function startCommand(port: number): string[] {
+  const capturePort = resolvePort(String(port));
+  return ["start", "--hostname", host, "--port", String(capturePort)];
 }
 
 export function allowUrl(url: URL, port: number): boolean {

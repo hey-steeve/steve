@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import {
   allowUrl,
+  buildCommand,
   fixedInstant,
   fixtureFor,
   mobileContext,
@@ -9,6 +10,8 @@ import {
   resolvePort,
   screens,
   screenshotName,
+  startCommand,
+  variantShouldDiffer,
   variants,
 } from "./screenshots/fixtures.ts";
 
@@ -42,10 +45,27 @@ it("maps every screen to its route and provides a fixture for each variant", () 
     expect(fixtures["empty"]?.apiStatus).toBe(200);
     expect(fixtures["error"]?.apiStatus).toBe(503);
   }
-  expect(screens.map(({ scenarios }) => scenarios)).toEqual([
-    { error: "chat-error" },
-    { empty: "empty-week" },
+  expect(screens.map((screen) => variants.map((variant) => fixtureFor(screen, variant).action))).toEqual([
+    [undefined, undefined, "chat-error"],
+    [undefined, "empty-week", undefined],
   ]);
+});
+
+it("uses the composer entry route and Steve heading for Home errors", () => {
+  const home = screens.find(({ name }) => name === "home");
+  expect(home && fixtureFor(home, variants[2])).toMatchObject({
+    route: "/chat?ecrire=1",
+    heading: "Steve",
+  });
+});
+
+it("expects variants to differ when a scenario or seeded storage changes", () => {
+  expect(screens.map((screen) => variants.map((variant) => variantShouldDiffer(screen, variant)))).toEqual([
+    [false, true, true],
+    [false, true, false],
+  ]);
+  const unseeded = { name: "unseeded", route: "/chat", heading: "Steve", storage: {}, scenarios: {} } as const;
+  expect(variantShouldDiffer(unseeded, variants[1])).toBe(false);
 });
 
 it("provides synthetic JSON responses including a chat error", () => {
@@ -72,6 +92,17 @@ it("allows only HTTP requests to the capture server origin", () => {
   }
 });
 
+it("allows every fixture entry route on the capture origin", () => {
+  const port = resolvePort(undefined);
+  const origin = `http://127.0.0.1:${port}`;
+  for (const screen of screens) {
+    for (const variant of variants) {
+      const { route } = fixtureFor(screen, variant);
+      expect(allowUrl(new URL(route, origin), port), `${screen.name}-${variant.name}`).toBe(true);
+    }
+  }
+});
+
 it("uses 3240 by default, accepts another port, and rejects port 3000", () => {
   expect(resolvePort(undefined)).toBe(3240);
   expect(resolvePort("4521")).toBe(4521);
@@ -79,6 +110,16 @@ it("uses 3240 by default, accepts another port, and rejects port 3000", () => {
   for (const value of ["", "0", "65536", "3240junk"]) {
     expect(() => resolvePort(value), value).toThrow(/SCREENSHOT_PORT/);
   }
+});
+
+it("builds Next.js in production mode", () => {
+  expect(buildCommand()).toEqual(["build"]);
+});
+
+it("starts Next.js in production on loopback and rejects port 3000", () => {
+  expect(startCommand(resolvePort(undefined))).toEqual(["start", "--hostname", "127.0.0.1", "--port", "3240"]);
+  expect(startCommand(4521)).toEqual(["start", "--hostname", "127.0.0.1", "--port", "4521"]);
+  expect(() => startCommand(3000)).toThrow(/3000/);
 });
 
 it("pins the Playwright dev dependency to an exact version", () => {
