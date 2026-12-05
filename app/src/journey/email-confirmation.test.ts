@@ -1,4 +1,4 @@
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -6,11 +6,23 @@ import type { AppointmentLocation } from "@steve/agenda";
 import { ScriptedPracticeCaller } from "@steve/booking";
 import type { ScriptedPracticeStep } from "@steve/booking";
 import type { Observation } from "@steve/shared";
+import { writeJsonAtomic } from "../server/persistence/atomic-json.ts";
 import { createEmailConfirmation } from "./email-confirmation.ts";
 import { createFilePendingConfirmationStore } from "./pending-confirmations.ts";
 import type { PendingConfirmation, PendingConfirmationStore } from "./pending-confirmations.ts";
 import { createJourneyRuntime } from "./runtime.ts";
 import type { JourneyRuntime } from "./runtime.ts";
+
+// Passes through to the real writer. A test makes one write fail, as a full disk would, with no file permissions.
+vi.mock("../server/persistence/atomic-json.ts", async (importOriginal) => {
+  const original = await importOriginal<typeof import("../server/persistence/atomic-json.ts")>();
+  return { ...original, writeJsonAtomic: vi.fn(original.writeJsonAtomic) };
+});
+const failNextWrite = (): void => {
+  vi.mocked(writeJsonAtomic).mockImplementationOnce(() => {
+    throw new Error("synthetic write failure");
+  });
+};
 
 const location: AppointmentLocation = { kind: "physical", address: "1 Synthetic Street, Paris" };
 const request = {
@@ -145,9 +157,41 @@ describe("receiveEmailConfirmation", () => {
   it("fails closed on a corrupt pending file", async () => {
     writeFileSync(pendingFile(), "{corrupt");
     const runtime = build();
-    await expect(runtime.receiveEmailConfirmation(event("m1"))).rejects.toThrow();
-    await expect(runtime.validateEmailConfirmation("m1")).rejects.toThrow();
+    await expect(runtime.receiveEmailConfirmation(event("m1"))).resolves.toEqual({ status: "error", reason: "store-failed" });
+    await expect(runtime.validateEmailConfirmation("m1")).resolves.toEqual({ status: "error", reason: "store-failed" });
     expect(readFileSync(pendingFile(), "utf8")).toBe("{corrupt");
+  });
+});
+
+describe("corrupt pending file", () => {
+  const validRecord = { id: "m1", confirmation: { reference: "c", startsAt: "2026-12-02T10:00:00Z", endsAt: "2026-12-02T11:00:00Z" }, status: "pending" };
+  it.each([
+    ["not json", "not json"],
+    ["array with an invalid record", JSON.stringify([validRecord, { id: "m2" }])],
+  ])("%s: receive, validate and ignore return store-failed, list throws, nothing is written", async (_name, content) => {
+    writeFileSync(pendingFile(), content);
+    const runtime = build();
+    const storeFailed = { status: "error", reason: "store-failed" };
+    await expect(runtime.receiveEmailConfirmation(event("m9"))).resolves.toEqual(storeFailed);
+    await expect(runtime.validateEmailConfirmation("m1")).resolves.toEqual(storeFailed);
+    await expect(runtime.ignoreEmailConfirmation("m1")).resolves.toEqual(storeFailed);
+    await expect(runtime.pendingConfirmations()).rejects.toThrow();
+    expect(readFileSync(pendingFile(), "utf8")).toBe(content);
+  });
+});
+
+describe("ignore drops the pending reason", () => {
+  it("ignoring a record with pendingReason writes a clean ignored record", async () => {
+    const runtime = build();
+    await runtime.receiveEmailConfirmation(event("m1", { practitionerName: "Dr Synthetic One" }));
+    expect(await runtime.validateEmailConfirmation("m1")).toEqual({ status: "pending", reason: "missing-location" });
+    expect(stored()).toMatchObject([{ status: "pending", pendingReason: "missing-location" }]);
+    expect(await runtime.ignoreEmailConfirmation("m1")).toEqual({ status: "ignored" });
+    expect(stored()).toEqual([expect.not.objectContaining({ pendingReason: expect.anything() })]);
+    expect(stored()).toMatchObject([{ id: "m1", status: "ignored" }]);
+    await expect(runtime.pendingConfirmations()).resolves.toEqual({ items: [], count: 0 });
+    expect(await runtime.validateEmailConfirmation("m1")).toEqual({ status: "ignored" });
+    expect(await runtime.ignoreEmailConfirmation("m1")).toEqual({ status: "already-ignored" });
   });
 });
 
@@ -263,10 +307,10 @@ describe("validateEmailConfirmation", () => {
     const runtime = build();
     await bookViaJourney(runtime);
     await runtime.receiveEmailConfirmation(event("m1"));
-    chmodSync(join(dir, "action-log.jsonl"), 0o444);
+    const append = vi.spyOn(runtime.actionLog, "append").mockRejectedValue(new Error("synthetic"));
     expect(await runtime.validateEmailConfirmation("m1")).toEqual({ status: "error", reason: "log-failed" });
     expect(stored()).toMatchObject([{ status: "pending", pendingReason: "log-failed" }]);
-    chmodSync(join(dir, "action-log.jsonl"), 0o644);
+    append.mockRestore();
     expect(await runtime.validateEmailConfirmation("m1")).toMatchObject({ status: "validated" });
   });
 
@@ -277,9 +321,9 @@ describe("validateEmailConfirmation", () => {
     await runtime.receiveEmailConfirmation(event("m1"));
     rmSync(join(dir, "notifications.json"), { force: true });
     expect(await notificationCount(runtime)).toBe(0);
-    chmodSync(join(dir, "action-log.jsonl"), 0o444);
+    const append = vi.spyOn(runtime.actionLog, "append").mockRejectedValue(new Error("synthetic"));
     expect(await runtime.validateEmailConfirmation("m1")).toEqual({ status: "error", reason: "log-failed" });
-    chmodSync(join(dir, "action-log.jsonl"), 0o644);
+    append.mockRestore();
     const planned = await notificationCount(runtime);
     expect(planned).toBeGreaterThan(0);
     expect(stored()).toMatchObject([{ status: "pending", pendingReason: "log-failed" }]);
@@ -453,33 +497,28 @@ describe("validateEmailConfirmation", () => {
     expect((await logShape(runtime)).filter((a) => a === "email-confirmation-validated")).toHaveLength(1);
   });
 
-  it.skipIf(process.getuid?.() === 0)("a store write error is an error and the record is unchanged", async () => {
+  it("a store write error is an error and the record is unchanged", async () => {
     const runtime = build();
     await runtime.receiveEmailConfirmation(event("m1"));
     const before = readFileSync(pendingFile(), "utf8");
-    chmodSync(dir, 0o555);
-    try {
-      expect(await runtime.validateEmailConfirmation("m1")).toEqual({ status: "error", reason: "store-failed" });
-    } finally {
-      chmodSync(dir, 0o755);
-    }
+    failNextWrite();
+    expect(await runtime.validateEmailConfirmation("m1")).toEqual({ status: "error", reason: "store-failed" });
     expect(readFileSync(pendingFile(), "utf8")).toBe(before);
   });
 
-  it.skipIf(process.getuid?.() === 0)("a store failure after the validated log is retried without a second validated entry", async () => {
+  it("a store failure after the validated log is retried without a second validated entry", async () => {
     const runtime = build();
     await bookViaJourney(runtime);
     await runtime.receiveEmailConfirmation(event("m1"));
     const realAppend = runtime.actionLog.append.bind(runtime.actionLog);
     const append = vi.spyOn(runtime.actionLog, "append").mockImplementationOnce(async (entry) => {
       const result = await realAppend(entry);
-      chmodSync(dir, 0o555);
+      failNextWrite();
       return result;
     });
     try {
       expect(await runtime.validateEmailConfirmation("m1")).toEqual({ status: "error", reason: "store-failed" });
     } finally {
-      chmodSync(dir, 0o755);
       append.mockRestore();
     }
     expect((await logShape(runtime)).filter((a) => a === "email-confirmation-validated")).toHaveLength(1);
@@ -531,15 +570,11 @@ describe("ignoreEmailConfirmation", () => {
     expect(readFileSync(pendingFile(), "utf8")).toBe(bytes);
   });
 
-  it.skipIf(process.getuid?.() === 0)("a store write error is store-failed and the record stays pending", async () => {
+  it("a store write error is store-failed and the record stays pending", async () => {
     const runtime = build();
     await runtime.receiveEmailConfirmation(event("m1"));
-    chmodSync(dir, 0o555);
-    try {
-      expect(await runtime.ignoreEmailConfirmation("m1")).toEqual({ status: "error", reason: "store-failed" });
-    } finally {
-      chmodSync(dir, 0o755);
-    }
+    failNextWrite();
+    expect(await runtime.ignoreEmailConfirmation("m1")).toEqual({ status: "error", reason: "store-failed" });
     expect(stored()).toMatchObject([{ status: "pending" }]);
   });
 

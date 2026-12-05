@@ -124,3 +124,93 @@ describe("scripted mail route demo gate", () => {
     expect((await post({ mailId: "demo-mail-confirmation-1" })).status).toBe(404);
   });
 });
+
+describe("scripted mail route body deadline", () => {
+  const encoder = new TextEncoder();
+  const bodyOf = (stream: ReadableStream<Uint8Array>) => {
+    const init: RequestInit & { duplex: "half" } = { method: "POST", body: stream, duplex: "half" };
+    return POST(new Request("http://localhost/api/mail/scripted", init));
+  };
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("a body that never closes gives 400 after 5000 ms and cancels the reader", async () => {
+    vi.useFakeTimers();
+    const cancel = vi.fn();
+    const stream = new ReadableStream<Uint8Array>({ start: () => undefined, cancel });
+    const pendingResponse = bodyOf(stream);
+    await vi.advanceTimersByTimeAsync(4999);
+    let settled = false;
+    void pendingResponse.then(() => (settled = true));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    const response = await pendingResponse;
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ source: "scripted", status: "invalid" });
+    expect(cancel).toHaveBeenCalledTimes(1);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("a normal body works and leaves no timer", async () => {
+    vi.useFakeTimers();
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(encoder.encode(JSON.stringify({ mailId: "demo-mail-confirmation-1" })));
+        controller.close();
+      },
+    });
+    const response = await bodyOf(stream);
+    expect(response.status).toBe(200);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("a body in two chunks inside the deadline works", async () => {
+    vi.useFakeTimers();
+    const text = JSON.stringify({ mailId: "demo-mail-confirmation-1" });
+    const stream = new ReadableStream<Uint8Array>({
+      async start(controller) {
+        controller.enqueue(encoder.encode(text.slice(0, 10)));
+        await new Promise<void>((resolve) => setTimeout(resolve, 3000));
+        controller.enqueue(encoder.encode(text.slice(10)));
+        controller.close();
+      },
+    });
+    const pendingResponse = bodyOf(stream);
+    await vi.advanceTimersByTimeAsync(3000);
+    expect((await pendingResponse).status).toBe(200);
+  });
+
+  it("a body over the cap clears the timer", async () => {
+    vi.useFakeTimers();
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new Uint8Array(2048));
+        controller.close();
+      },
+    });
+    expect((await bodyOf(stream)).status).toBe(400);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("a body that is already locked gives 400", async () => {
+    const request = new Request("http://localhost/api/mail/scripted", { method: "POST", body: JSON.stringify({ mailId: "demo-mail-confirmation-1" }) });
+    request.body?.getReader();
+    const response = await POST(request);
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ source: "scripted", status: "invalid" });
+  });
+
+  it("an oversized body whose cancel never settles still gives 400", async () => {
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new Uint8Array(2048));
+      },
+      cancel: () => new Promise<void>(() => undefined),
+    });
+    const response = await Promise.race([bodyOf(stream), new Promise<"hung">((resolve) => setTimeout(() => resolve("hung"), 500))]);
+    if (response === "hung") throw new Error("POST waited for cancel");
+    expect(response.status).toBe(400);
+  });
+});

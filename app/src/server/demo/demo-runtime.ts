@@ -1,4 +1,5 @@
 /** Server only: uses node:fs through the journey runtime. */
+import { AsyncLocalStorage } from "node:async_hooks";
 import { isAbsolute, join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { createJourneyRuntime } from "../../journey/runtime.ts";
@@ -28,7 +29,10 @@ export type DemoRuntime = {
   now(): Promise<Date>;
   setTime(at: Date): Promise<void>;
   advanceTime(ms: number): Promise<void>;
-  /** Rejects new tasks with "demo runtime: closed". Resolves when every task queued before it has settled. */
+  /**
+   * Rejects new tasks with "demo runtime: closed". Resolves when every task queued before it has settled.
+   * Called from inside a queued task, it rejects with "demo runtime: close inside task": waiting would deadlock.
+   */
   close(): Promise<void>;
   readonly ready: Promise<void>;
   /** The normalized data dir this runtime uses. */
@@ -74,13 +78,14 @@ export function createDemoRuntime(options: DemoRuntimeOptions): DemoRuntime {
   let queued = 0;
   let startFailure: { readonly error: unknown } | undefined;
   let closing: Promise<void> | undefined;
+  const inTask = new AsyncLocalStorage<true>();
   const enqueue = <T>(task: () => T | Promise<T>, gated = true): Promise<T> => {
     if (closing !== undefined) return Promise.reject(new Error("demo runtime: closed"));
     if (queued >= maxQueued) return Promise.reject(new RangeError("demo runtime: queue full"));
     queued += 1;
     const run = tail.then(() => {
       if (gated && startFailure !== undefined) throw startFailure.error;
-      return task();
+      return inTask.run(true, task);
     });
     const release = (): void => {
       queued -= 1;
@@ -107,7 +112,7 @@ export function createDemoRuntime(options: DemoRuntimeOptions): DemoRuntime {
     now: () => enqueue(() => clock.now()),
     setTime: (at) => enqueue(() => changeAndSaveClock(clock, dataDir, () => clock.set(at))),
     advanceTime: (ms) => enqueue(() => changeAndSaveClock(clock, dataDir, () => clock.advance(ms))),
-    close: () => (closing ??= tail.then(noop)),
+    close: () => (inTask.getStore() === true ? Promise.reject(new Error("demo runtime: close inside task")) : (closing ??= tail.then(noop))),
     ready,
     dataDir,
   };

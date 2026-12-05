@@ -46,6 +46,25 @@ describe("scripted mail intake", () => {
     expect(outbox()).toEqual([]);
   });
 
+  it("a corrupt outbox row with the same id is replaced by the fresh event", async () => {
+    writeFileSync(join(dir, "inbound-confirmation-outbox.json"), JSON.stringify([{ id: mailId, event: {} }]));
+    const { runtime, intake } = make();
+    const result = await intake.receive(message);
+    expect(result.handoffs).toEqual([{ id: mailId, status: "pending" }]);
+    expect((await runtime.pendingConfirmations()).items.map((p) => p.id)).toEqual([mailId]);
+    expect(outbox()).toEqual([]);
+  });
+
+  it("a corrupt pending file keeps the held row and asks for a retry", async () => {
+    writeFileSync(join(dir, "pending-confirmations.json"), "not json");
+    const { intake } = make();
+    const result = await intake.receive(message);
+    expect(result.status).toBe("retry-needed");
+    expect(result.handoffs).toEqual([{ id: mailId, status: "retry-needed", reason: "store-failed" }]);
+    expect(outbox()).toHaveLength(1);
+    expect(readFileSync(join(dir, "pending-confirmations.json"), "utf8")).toBe("not json");
+  });
+
   it("failure then retry of the same mail gives exactly one pending confirmation", async () => {
     const { intake } = make(failOnce);
     const first = await intake.receive(message);
@@ -110,6 +129,34 @@ describe("scripted mail intake", () => {
     const second = await intake.receive(message);
     expect(second.status).toBe("duplicate-finished");
     expect(pending().map((p) => p.id)).toEqual([mailId]);
+    expect(outbox()).toEqual([]);
+  });
+
+  it("memory beats a stale disk row with the same id after a failed outbox write", async () => {
+    const path = join(dir, "inbound-confirmation-outbox.json");
+    const stale = JSON.stringify([{ id: mailId, event: {} }]);
+    writeFileSync(path, stale);
+    let blocked = false;
+    const { runtime, intake } = make((r) => {
+      const wrapped = failOnce(r);
+      return {
+        ...wrapped,
+        receiveInboundMessage: async (input) => {
+          const result = await wrapped.receiveInboundMessage(input);
+          if (!blocked) {
+            blocked = true;
+            rmSync(path);
+            mkdirSync(path);
+          }
+          return result;
+        },
+      };
+    });
+    expect((await intake.receive(message)).status).toBe("retry-needed");
+    rmSync(path, { recursive: true });
+    writeFileSync(path, stale);
+    expect((await intake.receive(message)).status).toBe("duplicate-finished");
+    expect((await runtime.pendingConfirmations()).items.map((p) => p.id)).toEqual([mailId]);
     expect(outbox()).toEqual([]);
   });
 

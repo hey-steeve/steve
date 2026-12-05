@@ -608,6 +608,19 @@ describe("close", () => {
     await expect(runtime.read(() => 1)).rejects.toThrow("demo runtime: closed");
   });
 
+  it("a task that awaits close() rejects instead of deadlocking, and the runtime still works", async () => {
+    const runtime = make();
+    const outcome = runtime.mutate(() => runtime.close()).then(
+      () => "resolved",
+      (error: unknown) => (error instanceof Error ? error.message : "other"),
+    );
+    const timeout = wait(500).then(() => "deadlock");
+    expect(await Promise.race([outcome, timeout])).toBe("demo runtime: close inside task");
+    expect(await runtime.read(() => 1)).toBe(1);
+    await expect(runtime.close()).resolves.toBeUndefined();
+    await expect(runtime.read(() => 1)).rejects.toThrow("demo runtime: closed");
+  });
+
   it("a rejected task is not run after close", async () => {
     const runtime = make();
     await runtime.ready;

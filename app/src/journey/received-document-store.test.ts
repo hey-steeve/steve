@@ -1,7 +1,7 @@
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { writeJsonAtomic } from "../server/persistence/atomic-json.ts";
 import { createFileReceivedDocumentStore, maxReceivedMessages } from "./received-document-store.ts";
 import type { ReceivedMessageRecord } from "./received-document-store.ts";
@@ -26,6 +26,21 @@ const stored = (extra: Record<string, unknown> = {}, docExtra: Record<string, un
   providerMessageId: "msg-1",
   documents: [{ attachmentId: "att-1", fileName: "a.txt", mimeType: "text/plain", bytes: "AQI=", ...docExtra }],
   ...extra,
+});
+
+describe("readBoth serialization", () => {
+  it("does not serialize primary records when the spill file is empty", () => {
+    const store = createFileReceivedDocumentStore({ path, spillPath });
+    for (const id of ["a", "b", "c"]) store.add(record(id));
+    const stringify = vi.spyOn(JSON, "stringify");
+    try {
+      expect(store.count()).toBe(3);
+      expect(store.get("b")).toEqual(record("b"));
+      expect(stringify).not.toHaveBeenCalled();
+    } finally {
+      stringify.mockRestore();
+    }
+  });
 });
 
 describe("received document store", () => {
@@ -181,7 +196,9 @@ describe("received document store", () => {
       const commitThenBreak = (file: string, data: unknown) => {
         writeJsonAtomic(file, data);
         if (armed && file === path) {
-          chmodSync(path, 0o000);
+          // A directory at `path` makes the reread fail with EISDIR, whatever the user.
+          renameSync(path, `${path}.held`);
+          mkdirSync(path);
           throw new Error("synthetic fsync failure");
         }
       };
@@ -190,7 +207,8 @@ describe("received document store", () => {
         expect(store.add(record())).toBe("added");
       } finally {
         armed = false;
-        chmodSync(path, 0o600);
+        rmSync(path, { recursive: true, force: true });
+        renameSync(`${path}.held`, path);
       }
       expect(ids(path)).toEqual(["msg-1"]);
       expect(ids(spillPath)).toEqual(["msg-1"]);
