@@ -174,14 +174,16 @@ describe("received document store", () => {
     const other = (id: string) => ({ ...stored({ providerMessageId: id }) });
     const bytesOf = (file: string) => readFileSync(file);
 
-    it("heals an equal duplicate by dropping the spill copy", () => {
+    it("reads an equal duplicate without writing, and add and remove heal the spill file", () => {
       const store = createFileReceivedDocumentStore({ path, spillPath });
       writeFileSync(path, JSON.stringify([stored()]));
       writeFileSync(spillPath, JSON.stringify([stored(), other("keep")]));
+      const [p0, s0] = [bytesOf(path), bytesOf(spillPath)];
       expect(store.get("msg-1")).toBeDefined();
-      expect(ids(path)).toEqual(["msg-1"]);
-      expect(ids(spillPath)).toEqual(["keep"]);
+      expect(store.get("keep")).toBeDefined();
       expect(store.count()).toBe(2);
+      expect(bytesOf(path).equals(p0)).toBe(true);
+      expect(bytesOf(spillPath).equals(s0)).toBe(true);
       writeFileSync(spillPath, JSON.stringify([stored()]));
       expect(store.add(record("other"))).toBe("added");
       expect(ids(spillPath)).toEqual([]);
@@ -213,10 +215,11 @@ describe("received document store", () => {
       expect(ids(path)).toEqual(["msg-1"]);
       expect(ids(spillPath)).toEqual(["msg-1"]);
       expect(store.get("msg-1")).toEqual(record());
-      expect(ids(spillPath)).toEqual([]);
-      expect(ids(path)).toEqual(["msg-1"]);
       expect(store.count()).toBe(1);
+      expect(ids(spillPath)).toEqual(["msg-1"]);
+      expect(ids(path)).toEqual(["msg-1"]);
       expect(store.add(record("later"))).toBe("added");
+      expect(ids(spillPath)).toEqual([]);
       expect(store.count()).toBe(2);
       expect(ids(path)).toEqual(["msg-1", "later"]);
     });
@@ -237,13 +240,13 @@ describe("received document store", () => {
       }
     });
 
-    it("fails closed when the heal write fails", () => {
+    it("fails closed when the heal write fails: add and remove throw, reads do not write", () => {
       const store = createFileReceivedDocumentStore({ path, spillPath, writeJson: failAll });
       writeFileSync(path, JSON.stringify([stored()]));
       writeFileSync(spillPath, JSON.stringify([stored()]));
       const [p0, s0] = [bytesOf(path), bytesOf(spillPath)];
-      expect(() => store.get("msg-1")).toThrow("synthetic write failure");
-      expect(() => store.count()).toThrow("synthetic write failure");
+      expect(store.get("msg-1")).toBeDefined();
+      expect(store.count()).toBe(1);
       expect(() => store.add(record("other"))).toThrow("synthetic write failure");
       expect(() => store.remove("msg-1")).toThrow("synthetic write failure");
       expect(bytesOf(path).equals(p0)).toBe(true);
