@@ -80,6 +80,14 @@ it("shows a plain list row when it has no click handler", () => {
   expect(screen.queryByRole("link")).toBeNull();
 });
 
+it("only renders a list row subtitle when it contains text", () => {
+  const props = { icon: "calendar", tone: "lavender", title: "Appointments" } as const;
+  const { rerender } = render(<ListRow {...props} subtitle="   " />);
+  expect(screen.getByText("Appointments").nextElementSibling).toBeNull();
+  rerender(<ListRow {...props} subtitle="Upcoming visits" />);
+  expect(screen.getByText("Upcoming visits")).toBeDefined();
+});
+
 const emptyState = { icon: "folder", title: "No documents", description: "Your documents will appear here." } as const;
 
 it("renders the empty-state heading at the given level, its description, and a working action", () => {
@@ -147,6 +155,14 @@ it("submits on Enter and ignores other keys, repeated Enter, and composition", (
 });
 
 const confirmationLabels = { confirmLabel: "Accept", declineLabel: "Decline" };
+
+it("only labels the action group when the label contains text", () => {
+  const props = { ...confirmationLabels, onConfirm: vi.fn(), onDecline: vi.fn() };
+  const { rerender } = render(<ConfirmationActions {...props} label="   " />);
+  expect(screen.getByRole("group").hasAttribute("aria-label")).toBe(false);
+  rerender(<ConfirmationActions {...props} label="File permissions" />);
+  expect(screen.getByRole("group").getAttribute("aria-label")).toBe("File permissions");
+});
 
 it("labels the action group and uses the matching handler for each button", () => {
   const onConfirm = vi.fn();

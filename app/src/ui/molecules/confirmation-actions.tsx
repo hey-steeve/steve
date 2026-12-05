@@ -14,7 +14,7 @@ export function ConfirmationActions({
   confirmLabel, declineLabel, onConfirm, onDecline, loading = false, disabled = false, label,
 }: ConfirmationActionsProps) {
   return (
-    <div className="ui-confirmation-actions" role="group" aria-label={label}>
+    <div className="ui-confirmation-actions" role="group" aria-label={label?.trim() ? label : undefined}>
       <Button variant="secondary" onClick={onDecline} disabled={disabled || loading}>{declineLabel}</Button>
       <Button onClick={onConfirm} loading={loading} disabled={disabled}>{confirmLabel}</Button>
     </div>

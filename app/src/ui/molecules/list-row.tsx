@@ -15,7 +15,7 @@ export function ListRow({ icon, tone, title, subtitle, onClick }: ListRowProps) 
       <IconChip name={icon} tone={tone} />
       <span className="ui-list-row__text">
         <Text variant="label">{title}</Text>
-        {subtitle && <>{" "}<Text variant="caption">{subtitle}</Text></>}
+        {subtitle?.trim() && <>{" "}<Text variant="caption">{subtitle}</Text></>}
       </span>
       <Icon name="chevron-right" />
     </>
