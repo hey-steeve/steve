@@ -35,6 +35,7 @@ export default [
     },
     rules: {
       "steve/feature-boundary": "error",
+      "steve/ui-layers": "error",
       "steve/no-console": "error",
     },
   },
