@@ -1,13 +1,7 @@
 "use client";
 
-import {
-  createAgenda,
-  InMemoryAppointmentStorage,
-  type ConfirmedAppointment,
-} from "@steve/agenda";
-import type { Reminder, ReminderChannel } from "@steve/reminders";
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useState } from "react";
 import {
   BackChevronIcon,
   CalendarIcon,
@@ -20,7 +14,7 @@ import {
 import { pageMascots } from "../../chat/faces";
 import { isMember, usePlan } from "../../community/plan";
 import { PremiumTag } from "../challenges/community-ui";
-import { appointmentId, listDemoReminders } from "./demo-reminder-schedule";
+import type { AgendaAppointment, AgendaData, AgendaReminder } from "./agenda-data";
 import "./agenda.css";
 
 const weekdayInitials = ["M", "T", "W", "T", "F", "S", "S"] as const;
@@ -30,30 +24,6 @@ const demoSpecialties: Readonly<Record<string, string>> = {
   "Noé Brumelac": "General practice",
 };
 
-function createDemoAgenda() {
-  const agenda = createAgenda({
-    storage: new InMemoryAppointmentStorage(),
-    clock: { now: () => new Date("2026-11-27T10:00:00Z") },
-  });
-  agenda.register({
-    id: appointmentId,
-    confirmation: {
-      status: "confirmed",
-      reference: "CONF-0001",
-    },
-    practitioner: {
-      name: "Camille Lunéval",
-    },
-    startsAt: "2026-12-02T10:00:00+01:00",
-    endsAt: "2026-12-02T10:30:00+01:00",
-    location: {
-      kind: "physical",
-      address: "1 rue des Nuages Mauves\n75011 Paris",
-    },
-  });
-  return agenda;
-}
-
 function toDayKey(date: Date): string {
   const year = date.getUTCFullYear();
   const month = String(date.getUTCMonth() + 1).padStart(2, "0");
@@ -62,7 +32,8 @@ function toDayKey(date: Date): string {
 }
 
 function isoDayKey(iso: string): string {
-  return iso.slice(0, 10);
+  const date = new Date(iso);
+  return Number.isNaN(date.valueOf()) ? iso.slice(0, 10) : reminderDayKey(date);
 }
 
 function addDays(dayKey: string, delta: number): string {
@@ -98,6 +69,10 @@ function formatMonthYear(dayKey: string): string {
   }).format(date);
 }
 
+function formatDayMonth(dayKey: string): string {
+  return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(`${dayKey}T12:00:00Z`));
+}
+
 function formatAppointmentSlot(iso: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.valueOf())) return iso;
@@ -123,7 +98,7 @@ function formatAppointmentSlot(iso: string): string {
   return `${capitalized} ${dayMonth} · ${timeText}`;
 }
 
-function splitAddress(appointment: ConfirmedAppointment): {
+function splitAddress(appointment: AgendaAppointment): {
   readonly line1: string;
   readonly line2?: string;
 } {
@@ -147,15 +122,10 @@ function downloadIcs(id: string, content: string): void {
   URL.revokeObjectURL(url);
 }
 
-export default function AgendaClient() {
-  const agenda = useMemo(() => createDemoAgenda(), []);
-  const appointments = useMemo(() => {
-    const listed = agenda.list();
-    return listed.status === "success" ? listed.value : [];
-  }, [agenda]);
-
-  const [selectedDay, setSelectedDay] = useState("2026-12-02");
-  const [weekStart, setWeekStart] = useState(() => weekStartFor("2026-12-02"));
+export default function AgendaClient({ data }: { readonly data: AgendaData }) {
+  const { appointments, reminders, initialDay } = data;
+  const [selectedDay, setSelectedDay] = useState(initialDay);
+  const [weekStart, setWeekStart] = useState(() => weekStartFor(initialDay));
   const [exportedIcs, setExportedIcs] = useState<string | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
 
@@ -172,16 +142,22 @@ export default function AgendaClient() {
     setExportError(null);
   }
 
-  function handleExport(appointment: ConfirmedAppointment) {
-    const exported = agenda.exportIcs(appointment.id);
-    if (exported.status === "error") {
+  async function handleExport(appointment: AgendaAppointment) {
+    let content: string | null = null;
+    try {
+      const response = await fetch(`/api/agenda/${encodeURIComponent(appointment.id)}/ics`);
+      if (response.status === 200) content = await response.text();
+    } catch {
+      content = null;
+    }
+    if (content === null) {
       setExportError("Can’t create the .ics file right now.");
       setExportedIcs(null);
       return;
     }
     setExportError(null);
-    setExportedIcs(exported.value);
-    downloadIcs(appointment.id, exported.value);
+    setExportedIcs(content);
+    downloadIcs(appointment.id, content);
   }
 
   return (
@@ -259,10 +235,10 @@ export default function AgendaClient() {
                 </span>
                 <div className="steve-detail-copy">
                   <span className="steve-detail-primary">
-                    {selectedAppointment.practitioner.name}
+                    {selectedAppointment.practitionerName}
                   </span>
                   <span className="steve-detail-secondary">
-                    {demoSpecialties[selectedAppointment.practitioner.name] ?? "Consultation"}
+                    {demoSpecialties[selectedAppointment.practitionerName] ?? "Consultation"}
                   </span>
                 </div>
               </li>
@@ -297,7 +273,7 @@ export default function AgendaClient() {
           <button
             type="button"
             className="steve-btn-action"
-            onClick={() => handleExport(selectedAppointment)}
+            onClick={() => void handleExport(selectedAppointment)}
           >
             <span className="steve-icon-circle" aria-hidden="true">
               <CalendarIcon />
@@ -305,7 +281,7 @@ export default function AgendaClient() {
             <span>Add to calendar</span>
           </button>
 
-          <AgendaWatch appointmentId={selectedAppointment.id} startsAt={selectedAppointment.startsAt} />
+          <AgendaWatch reminders={reminders} appointmentId={selectedAppointment.id} startsAt={selectedAppointment.startsAt} />
 
           {exportError === null ? null : (
             <p className="steve-alert" role="alert">{exportError}</p>
@@ -332,11 +308,11 @@ export default function AgendaClient() {
             type="button"
             className="steve-btn-secondary"
             onClick={() => {
-              setSelectedDay("2026-12-02");
-              setWeekStart(weekStartFor("2026-12-02"));
+              setSelectedDay(initialDay);
+              setWeekStart(weekStartFor(initialDay));
             }}
           >
-            See 2 December
+            See {formatDayMonth(initialDay)}
           </button>
           <Link className="steve-btn-primary" href="/booking">
             Book an appointment
@@ -389,7 +365,7 @@ function formatReminderOffset(remindAt: Date, startsAt: Date): string {
   return `${duration} before`;
 }
 
-function formatScheduledReminder(reminder: Reminder | undefined, startsAt: string) {
+function formatScheduledReminder(reminder: AgendaReminder | undefined, startsAt: string) {
   if (reminder === undefined) return undefined;
 
   const date = new Date(reminder.remindAt);
@@ -406,30 +382,20 @@ function formatScheduledReminder(reminder: Reminder | undefined, startsAt: strin
 // How Steve follows up on the appointment. The phone call is a member
 // feature; the SMS reminder stays free.
 function AgendaWatch({
+  reminders,
   appointmentId,
   startsAt,
 }: {
+  readonly reminders: readonly AgendaReminder[];
   readonly appointmentId: string;
   readonly startsAt: string;
 }) {
   const member = isMember(usePlan());
-  const [reminders, setReminders] = useState<readonly Reminder[]>([]);
 
-  useEffect(() => {
-    let mounted = true;
-    void listDemoReminders().then((scheduled) => {
-      if (mounted) setReminders(scheduled);
-    });
-    return () => {
-      mounted = false;
-    };
-  }, []);
-
-  function scheduledReminder(channel: ReminderChannel) {
+  function scheduledReminder(channel: AgendaReminder["channel"]) {
     const reminder = reminders.find(
       (reminder) =>
         reminder.appointmentId === appointmentId &&
-        reminder.details.type === "appointment" &&
         reminder.channel === channel &&
         reminder.status === "scheduled",
     );

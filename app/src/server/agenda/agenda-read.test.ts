@@ -1,0 +1,103 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { AppointmentInput } from "@steve/agenda";
+import { createDemoClock, demoStartIso } from "../demo/demo-clock.ts";
+import { createDemoRuntime } from "../demo/demo-runtime.ts";
+import { demoAppointments } from "../demo/demo-seeds.ts";
+import { demoTagRequired } from "../view-models/index.ts";
+import { exportAppointmentIcs, readAgendaView } from "./agenda-read.ts";
+
+let dir: string;
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), "agenda-read-"));
+});
+afterEach(() => {
+  rmSync(dir, { recursive: true, force: true });
+});
+
+const make = () => createDemoRuntime({ dataDir: dir, clock: createDemoClock({ start: new Date(demoStartIso) }) });
+const [first, second, third] = demoAppointments;
+if (first === undefined || second === undefined || third === undefined) throw new Error("no seed");
+
+describe("readAgendaView", () => {
+  it("lists the seeded appointments in order, all scripted", async () => {
+    const view = await readAgendaView(make());
+    expect(view.appointments.map((item) => item.id)).toEqual(demoAppointments.map((item) => item.id));
+    expect(view.appointments.map((item) => item.practitionerName)).toEqual(["Dr Synthetic Alpha", "Dr Synthetic Beta", "Dr Synthetic Gamma"]);
+    expect(view.appointments[0]).toMatchObject({ startsAt: first.startsAt, endsAt: first.endsAt, location: { kind: "physical", address: "1 Synthetic Street, 75011 Paris" } });
+    for (const item of view.appointments) {
+      expect(item.source).toBe("scripted");
+      expect(demoTagRequired(item)).toBe(true);
+    }
+  });
+
+  it("carries a scripted calendar sync status", async () => {
+    const { calendarSync } = await readAgendaView(make());
+    expect(calendarSync).toMatchObject({ source: "scripted", state: "not-connected" });
+    expect(demoTagRequired(calendarSync)).toBe(true);
+  });
+
+  it("maps the follow-up reminders to scheduled text reminders", async () => {
+    const view = await readAgendaView(make());
+    expect(view.reminders.map((item) => item.appointmentId).sort()).toEqual(demoAppointments.map((item) => item.id).sort());
+    for (const reminder of view.reminders) {
+      expect(reminder).toMatchObject({ channel: "sms", status: "scheduled" });
+      const seed = demoAppointments.find((item) => item.id === reminder.appointmentId);
+      expect(Date.parse(reminder.remindAt)).toBe(Date.parse(seed?.startsAt ?? "") - 3_600_000);
+    }
+  });
+
+  it("a fresh read after a booking shows it, an earlier snapshot does not", async () => {
+    const demo = make();
+    const before = await readAgendaView(demo);
+    const added: AppointmentInput = { ...first, id: "demo-apt-new", confirmation: { status: "confirmed", reference: "DEMO-NEW" }, practitioner: { name: "Dr Synthetic New" } };
+    await demo.mutate((runtime) => {
+      const registered = runtime.agenda.register(added);
+      if (registered.status !== "success") throw new Error("register failed");
+    });
+    const after = await readAgendaView(demo);
+    expect(before.appointments.map((item) => item.id)).not.toContain("demo-apt-new");
+    expect(after.appointments.map((item) => item.id)).toContain("demo-apt-new");
+    expect(after.appointments.find((item) => item.id === "demo-apt-new")?.source).toBe("scripted");
+  });
+
+  it("starts on the Paris day of the first appointment at or after now", async () => {
+    const view = await readAgendaView(make());
+    expect(view.initialDay).toBe("2026-12-04");
+  });
+
+  it("skips past appointments, and uses today when none is left", async () => {
+    const demo = make();
+    await demo.ready;
+    await demo.setTime(new Date(Date.parse(second.startsAt) - 1000));
+    expect((await readAgendaView(demo)).initialDay).toBe("2026-12-08");
+    await demo.setTime(new Date(Date.parse(third.startsAt) + 3_600_000 * 24));
+    expect((await readAgendaView(demo)).initialDay).toBe("2026-12-10");
+  });
+
+  it("uses the Paris day, not the UTC day, near midnight", async () => {
+    const demo = make();
+    await demo.ready;
+    await demo.mutate((runtime) => {
+      runtime.agenda.register({ ...first, id: "demo-apt-late", confirmation: { status: "confirmed", reference: "DEMO-LATE" }, startsAt: "2026-12-03T23:30:00Z", endsAt: "2026-12-04T00:00:00Z" });
+    });
+    await demo.setTime(new Date("2026-12-03T22:00:00Z"));
+    expect((await readAgendaView(demo)).initialDay).toBe("2026-12-04");
+  });
+});
+
+describe("exportAppointmentIcs", () => {
+  it("returns a calendar with the practitioner for a seeded id", async () => {
+    const result = await exportAppointmentIcs(make(), first.id);
+    expect(result.status).toBe("ok");
+    if (result.status !== "ok") return;
+    expect(result.ics).toContain("BEGIN:VCALENDAR");
+    expect(result.ics).toContain("Dr Synthetic Alpha");
+  });
+
+  it("returns not-found for an unknown id", async () => {
+    expect(await exportAppointmentIcs(make(), "demo-apt-unknown")).toEqual({ status: "not-found" });
+  });
+});

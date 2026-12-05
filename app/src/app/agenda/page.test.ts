@@ -1,17 +1,47 @@
 // @vitest-environment happy-dom
 
-import type { Reminder } from "@steve/reminders";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, expect, it, vi } from "vitest";
-import * as demoSchedule from "./demo-reminder-schedule.js";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import AgendaClient from "./agenda-client.js";
+import type { AgendaData, AgendaReminder } from "./agenda-data.js";
 import AgendaPage from "./page.js";
 
 Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
 
 const roots: Root[] = [];
 
+const slot = Symbol.for("steve.demo-runtime");
+const icsBody = "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nSUMMARY:Camille Lunéval\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+const smsReminder: AgendaReminder = { appointmentId: "appt-demo-1", channel: "sms", remindAt: "2026-12-01T18:00:00+01:00", status: "scheduled" };
+const fixture = (reminders: readonly AgendaReminder[] = [smsReminder]): AgendaData => ({
+  appointments: [
+    {
+      id: "appt-demo-1",
+      startsAt: "2026-12-02T10:00:00+01:00",
+      endsAt: "2026-12-02T10:30:00+01:00",
+      practitionerName: "Camille Lunéval",
+      location: { kind: "physical", address: "1 rue des Nuages Mauves\n75011 Paris" },
+      source: "scripted",
+    },
+  ],
+  reminders,
+  initialDay: "2026-12-02",
+  calendarSync: { source: "scripted", state: "not-connected" },
+});
+const fetchMock = vi.fn<typeof fetch>();
+
+beforeEach(() => {
+  fetchMock.mockReset();
+  fetchMock.mockImplementation(async () => new Response(icsBody, { status: 200 }));
+  vi.stubGlobal("fetch", fetchMock);
+});
+
 afterEach(() => {
+  vi.unstubAllGlobals();
   for (const root of roots.splice(0)) {
     act(() => {
       root.unmount();
@@ -21,13 +51,13 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-async function mount(): Promise<HTMLDivElement> {
+async function mount(data: AgendaData = fixture()): Promise<HTMLDivElement> {
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
   roots.push(root);
   await act(async () => {
-    root.render(createElement(AgendaPage));
+    root.render(createElement(AgendaClient, { data }));
   });
   return container;
 }
@@ -51,9 +81,7 @@ it("renders the confirmed appointment for December 2 and week calendar", async (
 });
 
 it("shows both reminders as Off when nothing is scheduled", async () => {
-  vi.spyOn(demoSchedule, "listDemoReminders").mockResolvedValue([]);
-
-  const container = await mount();
+  const container = await mount(fixture([]));
   const [textRow, callRow] = container.querySelectorAll(".agenda-watch-list li");
 
   expect(textRow?.querySelector("strong")?.textContent).toBe("Text the day before");
@@ -62,16 +90,7 @@ it("shows both reminders as Off when nothing is scheduled", async () => {
   expect(callRow?.lastElementChild?.textContent).toBe("Off");
 });
 
-const morningReminder: Reminder = {
-  id: "rem-test-1",
-  appointmentId: "appt-demo-1",
-  remindAt: "2026-12-02T08:00:00+01:00",
-  channel: "call",
-  details: { type: "appointment" },
-  createdAt: "2026-11-27T10:00:00.000Z",
-  attemptCount: 0,
-  status: "scheduled",
-};
+const morningReminder: AgendaReminder = { ...smsReminder, remindAt: "2026-12-02T08:00:00+01:00", channel: "call" };
 
 it.each([
   {
@@ -82,7 +101,7 @@ it.each([
   },
   {
     name: "a scheduled text",
-    reminders: [{ ...morningReminder, channel: "sms" }] satisfies Reminder[],
+    reminders: [{ ...morningReminder, channel: "sms" }] satisfies AgendaReminder[],
     statuses: ["On", "Off"],
     scheduledRow: { index: 0, label: "Text 2 h before", staleCopy: ["6 pm", "the day before"] },
   },
@@ -93,9 +112,7 @@ it.each([
     scheduledRow: null,
   },
 ])("shows the reminder schedule for $name", async ({ reminders, statuses, scheduledRow }) => {
-  vi.spyOn(demoSchedule, "listDemoReminders").mockResolvedValue(reminders);
-
-  const container = await mount();
+  const container = await mount(fixture(reminders));
   const rows = [...container.querySelectorAll(".agenda-watch-list li")];
   expect(rows.map((row) => row.lastElementChild?.textContent)).toEqual(statuses);
 
@@ -109,7 +126,7 @@ it.each([
   }
 });
 
-it("exports a valid VCALENDAR .ics payload via @steve/agenda", async () => {
+it("exports the .ics payload served by the server route", async () => {
   const container = await mount();
   const exportButton = [...container.querySelectorAll("button")].find((button) =>
     button.textContent?.includes("Add to calendar"),
@@ -120,6 +137,7 @@ it("exports a valid VCALENDAR .ics payload via @steve/agenda", async () => {
   await act(async () => {
     exportButton.click();
   });
+  expect(fetchMock).toHaveBeenCalledWith("/api/agenda/appt-demo-1/ics");
   const preview = container.querySelector(".agenda-ics-preview")?.textContent ?? "";
   expect(preview).toContain("BEGIN:VCALENDAR");
   expect(preview).toContain("BEGIN:VEVENT");
@@ -149,4 +167,51 @@ it("shows the empty day state when another day is selected and jumps back to Dec
     backToDec2.click();
   });
   expect(container.textContent).toContain("Camille Lunéval");
+});
+
+it.each([
+  ["a failing status", () => fetchMock.mockResolvedValue(new Response("", { status: 503 }))],
+  ["a network failure", () => fetchMock.mockRejectedValue(new Error("offline"))],
+])("shows the export error on %s", async (_name, arrange) => {
+  arrange();
+  const container = await mount();
+  const exportButton = [...container.querySelectorAll("button")].find((button) => button.textContent?.includes("Add to calendar"));
+  if (!(exportButton instanceof HTMLButtonElement)) throw new Error("Missing export button");
+  await act(async () => {
+    exportButton.click();
+  });
+  expect(container.querySelector("[role=alert]")?.textContent).toBe("Can’t create the .ics file right now.");
+  expect(container.querySelector(".agenda-ics-preview")).toBeNull();
+});
+
+it("labels the empty day shortcut with the initial day", async () => {
+  const container = await mount({ ...fixture(), initialDay: "2026-12-02" });
+  const dayThree = [...container.querySelectorAll(".agenda-day-btn")].find((button) => button.textContent?.trim() === "3");
+  if (!(dayThree instanceof HTMLButtonElement)) throw new Error("Missing day 3 button");
+  await act(async () => {
+    dayThree.click();
+  });
+  expect([...container.querySelectorAll("button")].map((button) => button.textContent)).toContain("See 2 December");
+});
+
+it("the server page passes the demo runtime data to the client", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "agenda-page-"));
+  process.env["STEVE_DEMO_DATA_DIR"] = dir;
+  Reflect.deleteProperty(globalThis, slot);
+  try {
+    const element = await AgendaPage();
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+    roots.push(root);
+    await act(async () => {
+      root.render(element);
+    });
+    expect(container.textContent).toContain("Dr Synthetic Alpha");
+    expect(container.textContent).not.toContain("Camille Lunéval");
+  } finally {
+    Reflect.deleteProperty(globalThis, slot);
+    delete process.env["STEVE_DEMO_DATA_DIR"];
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
