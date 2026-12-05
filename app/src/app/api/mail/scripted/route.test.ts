@@ -1,7 +1,7 @@
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getDemoRuntime } from "../../../../server/demo/demo-runtime.ts";
 import { POST } from "./route.ts";
 
@@ -11,8 +11,10 @@ beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "scripted-route-"));
   process.env["STEVE_DEMO_DATA_DIR"] = dir;
   Reflect.deleteProperty(globalThis, slot);
+  vi.stubEnv("STEVE_DEMO_MODE", "1");
 });
 afterEach(() => {
+  vi.unstubAllEnvs();
   Reflect.deleteProperty(globalThis, slot);
   delete process.env["STEVE_DEMO_DATA_DIR"];
   rmSync(dir, { recursive: true, force: true });
@@ -69,5 +71,56 @@ describe("scripted mail route POST", () => {
       Reflect.deleteProperty(globalThis, slot);
       rmSync(other, { recursive: true, force: true });
     }
+  });
+
+  it("returns 202 retry-needed when the handoff fails, then 200 after the fix", async () => {
+    mkdirSync(join(dir, "pending-confirmations.json"));
+    const first = await post({ mailId: "demo-mail-confirmation-1" });
+    expect(first.status).toBe(202);
+    expect(await first.json()).toMatchObject({ source: "scripted", status: "retry-needed" });
+    rmSync(join(dir, "pending-confirmations.json"), { recursive: true });
+    const second = await post({ mailId: "demo-mail-confirmation-1" });
+    expect(second.status).toBe(200);
+    const pending: { id: string }[] = JSON.parse(readFileSync(join(dir, "pending-confirmations.json"), "utf8"));
+    expect(pending.map((p) => p.id)).toEqual(["demo-mail-confirmation-1"]);
+  });
+
+  it("accepts a body of exactly 1024 bytes and rejects 1025", async () => {
+    const base = JSON.stringify({ mailId: "demo-mail-confirmation-1" });
+    const exact = base + " ".repeat(1024 - Buffer.byteLength(base));
+    expect(Buffer.byteLength(exact)).toBe(1024);
+    expect((await post(exact)).status).toBe(200);
+    const over = exact + " ";
+    expect(Buffer.byteLength(over)).toBe(1025);
+    expect((await post(over)).status).toBe(400);
+  });
+});
+
+describe("scripted mail route demo gate", () => {
+  const expectNoState = () => {
+    expect(Reflect.has(globalThis, slot)).toBe(false);
+    expect(existsSync(join(dir, "inbound-confirmation-outbox.json"))).toBe(false);
+    expect(existsSync(join(dir, "pending-confirmations.json"))).toBe(false);
+  };
+
+  it("flag unset gives 404 and no state change", async () => {
+    vi.stubEnv("STEVE_DEMO_MODE", undefined);
+    const response = await post({ mailId: "demo-mail-confirmation-1" });
+    expect(response.status).toBe(404);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(await response.text()).toBe("");
+    expectNoState();
+  });
+
+  it.each(["", "0", "true", "TRUE", " 1", "1 ", "01", "yes"])("flag %j gives 404 and no state change", async (value) => {
+    vi.stubEnv("STEVE_DEMO_MODE", value);
+    expect((await post({ mailId: "demo-mail-confirmation-1" })).status).toBe(404);
+    expectNoState();
+  });
+
+  it("reads the flag on every request", async () => {
+    expect((await post({ mailId: "demo-mail-confirmation-1" })).status).toBe(200);
+    vi.stubEnv("STEVE_DEMO_MODE", undefined);
+    expect((await post({ mailId: "demo-mail-confirmation-1" })).status).toBe(404);
   });
 });

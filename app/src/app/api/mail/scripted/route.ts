@@ -64,7 +64,12 @@ function parseBody(text: string): Readonly<Record<string, unknown>> | undefined 
   return findScriptedMail(mailId);
 }
 
+/** Demo only. Read on every request. Exactly "1" turns it on. */
+const demoModeOn = (): boolean => process.env["STEVE_DEMO_MODE"] === "1";
+const notFound = (): Response => new Response(null, { status: 404, headers: { "cache-control": "no-store" } });
+
 export async function POST(request: Request): Promise<Response> {
+  if (!demoModeOn()) return notFound();
   const text = await readCapped(request);
   if (text === undefined) return invalid();
   const message = parseBody(text);
