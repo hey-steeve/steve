@@ -134,10 +134,24 @@ describe("@steve/shared entry", () => {
 });
 
 describe("design tokens", () => {
-  it("keeps the Soft Companion groups and the primary color", () => {
-    expect(Object.keys(designTokens).sort()).toEqual(
-      ["color", "font", "radius", "shadow", "space"],
-    );
+  it("keeps the exact top-level groups and the primary color", () => {
+    expect(Object.keys(designTokens).sort()).toEqual([
+      "chip",
+      "color",
+      "contrastPairs",
+      "demoTag",
+      "elevation",
+      "font",
+      "frost",
+      "hero",
+      "motion",
+      "radius",
+      "radiusScale",
+      "shadow",
+      "space",
+      "spaceScale",
+      "typeScale",
+    ]);
     expect(designTokens.color.primary).toBe("#5c59f3");
   });
 
