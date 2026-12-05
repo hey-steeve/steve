@@ -8,6 +8,7 @@ import type { AppointmentConfirmationReceivedEvent, DocumentReceivedEvent, Inbox
 import type { ActionSubject } from "@steve/shared";
 import { InMemoryDocumentStorage, ScriptedSummarizer, createVault } from "@steve/vault";
 import type { StoredDocument } from "@steve/vault";
+import { writeJsonAtomic } from "../server/persistence/atomic-json.ts";
 import { createFileReceivedDocumentStore, maxReceivedMessages } from "./received-document-store.ts";
 import type { ReceivedDocumentStore } from "./received-document-store.ts";
 import { createReceivedDocuments } from "./received-documents.ts";
@@ -83,6 +84,7 @@ const noSend: Inbox["sendDocument"] = async () => {
   throw new Error("unused");
 };
 const receivedFile = () => join(dir, "received-documents.json");
+const spillFile = () => join(dir, "received-documents-spill.json");
 const recordsOnDisk = (): unknown[] => {
   const parsed: unknown = JSON.parse(readFileSync(receivedFile(), "utf8"));
   return Array.isArray(parsed) ? parsed : [];
@@ -202,7 +204,7 @@ describe("received documents journey", () => {
       inbox: { ingestMessage: ingest },
       vault,
       actionLog: flaky,
-      store: createFileReceivedDocumentStore({ path: receivedFile() }),
+      store: createFileReceivedDocumentStore({ path: receivedFile(), spillPath: spillFile() }),
       runExclusive: (_id, task) => task(),
       now,
     });
@@ -341,7 +343,7 @@ describe("received documents journey", () => {
 
   it("returns store-full without ingesting at the cap", async () => {
     const { runtime, ingest } = setup();
-    const store = createFileReceivedDocumentStore({ path: receivedFile() });
+    const store = createFileReceivedDocumentStore({ path: receivedFile(), spillPath: spillFile() });
     for (let i = 0; i < maxReceivedMessages; i += 1) {
       store.add({ providerMessageId: `held-${i}`, documents: [{ attachmentId: "a", fileName: "a.txt", mimeType: "text/plain", bytes: new Uint8Array([1]) }] });
     }
@@ -383,7 +385,7 @@ describe("received documents journey", () => {
   });
 
   it("shares one lock so two messages cannot both pass the store cap", async () => {
-    const store = createFileReceivedDocumentStore({ path: receivedFile() });
+    const store = createFileReceivedDocumentStore({ path: receivedFile(), spillPath: spillFile() });
     for (let i = 0; i < maxReceivedMessages - 1; i += 1) {
       store.add({ providerMessageId: `held-${i}`, documents: [{ attachmentId: "a", fileName: "a.txt", mimeType: "text/plain", bytes: new Uint8Array([1]) }] });
     }
@@ -426,7 +428,7 @@ describe("received documents journey", () => {
   describe("staging write failure", () => {
     function flow(options: { storage: InMemoryDocumentStorage; documentIds: string[] }) {
       const { runtime, vault, ingest, entries } = setup(options);
-      const inner = createFileReceivedDocumentStore({ path: receivedFile() });
+      const inner = createFileReceivedDocumentStore({ path: receivedFile(), spillPath: spillFile() });
       let addFailures = 1;
       const store: ReceivedDocumentStore = {
         ...inner,
@@ -479,7 +481,7 @@ describe("received documents journey", () => {
   describe("memory-held messages", () => {
     function held(options: { storage: InMemoryDocumentStorage; documentIds?: string[]; getFails?: () => boolean }) {
       const { runtime, vault, ingest } = setup({ storage: options.storage, documentIds: options.documentIds ?? [] });
-      const inner = createFileReceivedDocumentStore({ path: receivedFile() });
+      const inner = createFileReceivedDocumentStore({ path: receivedFile(), spillPath: spillFile() });
       const store: ReceivedDocumentStore = {
         ...inner,
         add: () => {
@@ -552,5 +554,53 @@ describe("received documents journey", () => {
     const given = store.mock.calls[0]?.[0].content;
     expect(given).toEqual(event.document.bytes);
     expect(given).not.toBe(event.document.bytes);
+  });
+
+  it("recovers an attachment after a restart when the primary staging write fails", async () => {
+    const id = stableId("msg-1", "att-1");
+    const inboxStorage = new InMemoryInboxStorage();
+    const storage = new FlakyStorage();
+    storage.failures = 1;
+    const classify = vi.fn(async (m: { attachments: readonly { id: string }[] }) => ({
+      type: "report" as const,
+      attachmentIds: m.attachments.map((a) => a.id),
+    }));
+    const boot = () => {
+      const vault = createVault({
+        storage,
+        summarizer: new ScriptedSummarizer([
+          { documentId: id, output: { assertions: [{ text: "The report has synthetic text.", evidence: ["Synthetic report text"] }] } },
+        ]),
+      });
+      const inbox = createInbox({ classifier: { classify }, storage: inboxStorage, clock: { now: () => "2026-12-01T07:00:00.000Z" } });
+      const runtime = createJourneyRuntime({ dataDir: dir, now, vault, inbox: { ingestMessage: inbox.ingestMessage, sendDocument: noSend } });
+      const failPrimary = (file: string, data: unknown) => {
+        if (file === receivedFile()) throw new Error("synthetic write failure");
+        writeJsonAtomic(file, data);
+      };
+      const received = createReceivedDocuments({
+        inbox,
+        vault,
+        actionLog: runtime.actionLog,
+        store: createFileReceivedDocumentStore({ path: receivedFile(), spillPath: spillFile(), writeJson: failPrimary }),
+        runExclusive: (_key, task) => task(),
+        now,
+      });
+      return { vault, runtime, received };
+    };
+    const first = boot();
+    expect(await first.received.receiveInboundMessage(message())).toMatchObject({ status: "retry-needed" });
+    expect(classify).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(readFileSync(spillFile(), "utf8"))).toHaveLength(1);
+
+    const second = boot();
+    const retried = await second.received.receiveInboundMessage(message());
+    expect(retried).toMatchObject({ status: "processed", documents: [{ documentId: id, status: "stored", complete: true }] });
+    expect(classify).toHaveBeenCalledTimes(1);
+    const listed = await second.vault.list();
+    expect(listed.ok && listed.value.map((d) => d.id)).toEqual([id]);
+    const log = await second.runtime.actionLog.read({ subject: subjectOf(id) });
+    expect(log.filter((e) => e.action === "document-stored" && e.outcome.status === "success")).toHaveLength(1);
+    expect(JSON.parse(readFileSync(spillFile(), "utf8"))).toEqual([]);
   });
 });
