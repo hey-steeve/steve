@@ -5,7 +5,7 @@ import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
 const appSrc = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
-const forbidden = ["server/demo", "server/persistence", "journey/"];
+const forbidden = ["server/demo", "server/persistence", "server/mail-intake", "journey/"];
 
 const sourceFiles = (dir: string): string[] =>
   readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -58,6 +58,7 @@ describe("client boundary", () => {
   it.each([
     ['"use client";\nimport { x } from "../server/demo/demo-runtime.ts";', ["../server/demo/demo-runtime.ts"]],
     ["'use client'\nimport x from '../../server/persistence/atomic-json';", ["../../server/persistence/atomic-json"]],
+    ['"use client";\nimport { m } from "../server/mail-intake/scripted-mail-intake.ts";', ["../server/mail-intake/scripted-mail-intake.ts"]],
     ['"use client";\nimport { y } from "../journey/runtime.ts";', ["../journey/runtime.ts"]],
     ['"use client";\nexport * from "../journey/follow-up.ts";', ["../journey/follow-up.ts"]],
     ['"use client";\nconst m = await import("../server/demo/demo-seeds.ts");', ["../server/demo/demo-seeds.ts"]],
