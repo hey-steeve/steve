@@ -1,0 +1,13 @@
+export const probeRouteDir: string;
+export const probeRoutePath: string;
+export const expectedText: string;
+export const probeRouteSource: string;
+export function compareExtraction(status: number, body: string): { ok: boolean; detail: string };
+export function removeProbe(root?: string): void;
+export function writeProbe(root?: string): void;
+export function dockerfileShipsStandalone(text: string): boolean;
+export function configTracesPdfWorker(text: string): boolean;
+export function stripComments(text: string): string;
+export function serverEnv(port: number, env?: Record<string, string | undefined>): Record<string, string>;
+export function freePort(): Promise<number>;
+export function entryPointResult(realpath?: (p: string) => string): "run" | "skip" | "fs-error";
