@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { getT } from "../../i18n/server";
-import { Avatar, BigNumber, Button, CardSurface, Heading, Icon, IconChip, Skeleton, Tag, Text, TimePill } from "../../ui/atoms";
+import { Avatar, BigNumber, Button, CardSurface, Heading, Icon, IconChip, ProvenanceTag, Skeleton, Tag, Text, TimePill } from "../../ui/atoms";
 import { galleryEnabled } from "./gallery-enabled";
 import { MoleculeDemos } from "./molecule-demos";
 
@@ -83,6 +83,10 @@ export default async function GalleryPage() {
           <Tag tone="peach">{t("gallery.tag.toCheck")}</Tag>
           <Tag tone="mint">{t("gallery.tag.available")}</Tag>
           <Tag variant="demo" />
+        </div>
+        <div className="ui-gallery-row" data-ui-preview="atoms/ProvenanceTag">
+          <ProvenanceTag source="scripted" />
+          <ProvenanceTag source="live" />
         </div>
       </CardSurface>
       <CardSurface>
