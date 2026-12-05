@@ -1,4 +1,5 @@
 import type { BrowserContextOptions } from "playwright";
+import { fr } from "../../app/src/i18n/catalogs/fr.ts";
 
 export const host = "127.0.0.1";
 export const fixedInstant = "2026-11-30T08:00:00.000Z";
@@ -55,6 +56,7 @@ export const screens: readonly Screen[] = [
     storage: { "steve.plan.v1": "alan" },
     scenarios: { empty: { action: "empty-week" } },
   },
+  { name: "ui-gallery", route: "/ui", heading: fr["gallery.title"], storage: {}, scenarios: {} },
 ];
 
 export function fixtureFor(screen: Screen, variant: Variant) {

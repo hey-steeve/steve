@@ -31,14 +31,21 @@ it("names each file after its screen and variant", () => {
   expect(screens.flatMap(({ name }) => variants.map((variant) => screenshotName(name, variant.name)))).toEqual([
     "home-normal.png", "home-empty.png", "home-error.png",
     "agenda-normal.png", "agenda-empty.png", "agenda-error.png",
+    "ui-gallery-normal.png", "ui-gallery-empty.png", "ui-gallery-error.png",
   ]);
 });
 
 it("maps every screen to its route and provides a fixture for each variant", () => {
-  expect(screens.map(({ name, route }) => [name, route])).toEqual([["home", "/chat"], ["agenda", "/agenda"]]);
+  expect(screens.map(({ name, route }) => [name, route])).toEqual([
+    ["home", "/chat"], ["agenda", "/agenda"], ["ui-gallery", "/ui"],
+  ]);
   for (const screen of screens) {
     const fixtures = Object.fromEntries(variants.map((variant) => [variant.name, fixtureFor(screen, variant)]));
-    expect(fixtures["normal"]?.storage).toHaveProperty(["steve.plan.v1"], "alan");
+    if (screen.name === "ui-gallery") {
+      expect(fixtures["normal"]?.storage).toEqual({});
+    } else {
+      expect(fixtures["normal"]?.storage).toHaveProperty(["steve.plan.v1"], "alan");
+    }
     expect(fixtures["empty"]?.storage).toEqual({});
     expect(fixtures["error"]?.storage).toEqual(fixtures["normal"]?.storage);
     expect(fixtures["normal"]?.apiStatus).toBe(200);
@@ -48,6 +55,7 @@ it("maps every screen to its route and provides a fixture for each variant", () 
   expect(screens.map((screen) => variants.map((variant) => fixtureFor(screen, variant).action))).toEqual([
     [undefined, undefined, "chat-error"],
     [undefined, "empty-week", undefined],
+    [undefined, undefined, undefined],
   ]);
 });
 
@@ -63,6 +71,7 @@ it("expects variants to differ when a scenario or seeded storage changes", () =>
   expect(screens.map((screen) => variants.map((variant) => variantShouldDiffer(screen, variant)))).toEqual([
     [false, true, true],
     [false, true, false],
+    [false, false, false],
   ]);
   const unseeded = { name: "unseeded", route: "/chat", heading: "Steve", storage: {}, scenarios: {} } as const;
   expect(variantShouldDiffer(unseeded, variants[1])).toBe(false);

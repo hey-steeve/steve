@@ -151,7 +151,7 @@ function spawnNext(args: string[], env: NodeJS.ProcessEnv) {
   const nextBin = join(appDir, "node_modules/next/dist/bin/next");
   const child = spawn(process.execPath, [nextBin, ...args], {
     cwd: appDir,
-    env,
+    env: { ...env, STEVE_UI_GALLERY: "1" },
     detached: process.platform !== "win32",
     stdio: ["ignore", "pipe", "pipe"],
   });
