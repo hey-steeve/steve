@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { featureProjects } from "../typecheck-projects.js";
+import { noHardcodedUiCopy } from "./no-hardcoded-ui-copy.js";
 import { noRawStyle } from "./no-raw-style.js";
 import uiLayers from "./ui-layers.js";
 
@@ -263,6 +264,7 @@ const plugin = {
     "ui-layers": uiLayers,
     "no-console": noConsole,
     "no-raw-style": noRawStyle,
+    "no-hardcoded-ui-copy": noHardcodedUiCopy,
   },
 };
 

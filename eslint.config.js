@@ -1,4 +1,5 @@
 import tseslint from "typescript-eslint";
+import { legacyHardcodedCopySources } from "./tooling/eslint/hardcoded-copy-legacy.js";
 import steve from "./tooling/eslint/plugin.js";
 import { legacyRawStyleSources } from "./tooling/eslint/raw-style-legacy.js";
 
@@ -121,5 +122,18 @@ export default [
     files: ["app/src/ui/**/*.{ts,tsx}", "app/src/app/**/*.{ts,tsx}"],
     ignores: ["app/src/app/api/**", "app/src/ui/tokens/**", "**/*.test.{ts,tsx}", ...legacyRawStyleSources],
     rules: { "steve/no-raw-style": "error" },
+  },
+  {
+    files: ["app/src/ui/**/*.{ts,tsx}", "app/src/app/**/*.{ts,tsx}"],
+    ignores: [
+      "app/src/app/api/**",
+      "app/src/app/api/chat/emergency-templates.ts",
+      "app/src/app/api/chat/system-prompt.ts",
+      "app/src/app/api/chat/prompt-base.ts",
+      "app/src/i18n/**",
+      "**/*.test.{ts,tsx}",
+      ...legacyHardcodedCopySources,
+    ],
+    rules: { "steve/no-hardcoded-ui-copy": "error" },
   },
 ];
