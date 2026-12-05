@@ -5,5 +5,5 @@ type AvatarProps = {
 };
 
 export function Avatar({ src, alt, size = "md" }: AvatarProps) {
-  return <img className={`ui-avatar ui-avatar--${size}`} src={src} alt={alt} />;
+  return <img className={`ui-avatar ui-avatar--${size}`} src={src} alt={alt.trim() ? alt : ""} />;
 }
