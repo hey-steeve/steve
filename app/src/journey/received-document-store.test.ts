@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -156,14 +156,91 @@ describe("received document store", () => {
       expect(() => store.remove("msg-1")).toThrow();
     });
 
-    it("fails closed when an id is in both files", () => {
+    const other = (id: string) => ({ ...stored({ providerMessageId: id }) });
+    const bytesOf = (file: string) => readFileSync(file);
+
+    it("heals an equal duplicate by dropping the spill copy", () => {
       const store = createFileReceivedDocumentStore({ path, spillPath });
       writeFileSync(path, JSON.stringify([stored()]));
+      writeFileSync(spillPath, JSON.stringify([stored(), other("keep")]));
+      expect(store.get("msg-1")).toBeDefined();
+      expect(ids(path)).toEqual(["msg-1"]);
+      expect(ids(spillPath)).toEqual(["keep"]);
+      expect(store.count()).toBe(2);
       writeFileSync(spillPath, JSON.stringify([stored()]));
+      expect(store.add(record("other"))).toBe("added");
+      expect(ids(spillPath)).toEqual([]);
+      writeFileSync(spillPath, JSON.stringify([stored()]));
+      expect(store.remove("msg-1")).toBe("removed");
+      expect(ids(path)).toEqual(["other"]);
+      expect(ids(spillPath)).toEqual([]);
+    });
+
+    it("heals after commit, failed reread and spill write", () => {
+      let armed = true;
+      const commitThenBreak = (file: string, data: unknown) => {
+        writeJsonAtomic(file, data);
+        if (armed && file === path) {
+          chmodSync(path, 0o000);
+          throw new Error("synthetic fsync failure");
+        }
+      };
+      const store = createFileReceivedDocumentStore({ path, spillPath, writeJson: commitThenBreak });
+      try {
+        expect(store.add(record())).toBe("added");
+      } finally {
+        armed = false;
+        chmodSync(path, 0o600);
+      }
+      expect(ids(path)).toEqual(["msg-1"]);
+      expect(ids(spillPath)).toEqual(["msg-1"]);
+      expect(store.get("msg-1")).toEqual(record());
+      expect(ids(spillPath)).toEqual([]);
+      expect(ids(path)).toEqual(["msg-1"]);
+      expect(store.count()).toBe(1);
+      expect(store.add(record("later"))).toBe("added");
+      expect(store.count()).toBe(2);
+      expect(ids(path)).toEqual(["msg-1", "later"]);
+    });
+
+    it("fails closed on differing duplicates and writes nothing", () => {
+      const store = createFileReceivedDocumentStore({ path, spillPath });
+      const variants = [{ bytes: "AQID" }, { fileName: "b.txt" }, { attachmentId: "att-2" }, { mimeType: "text/csv" }];
+      for (const variant of variants) {
+        writeFileSync(path, JSON.stringify([stored()]));
+        writeFileSync(spillPath, JSON.stringify([stored({}, variant)]));
+        const [p0, s0] = [bytesOf(path), bytesOf(spillPath)];
+        expect(() => store.get("msg-1"), JSON.stringify(variant)).toThrow("duplicate id across files");
+        expect(() => store.count()).toThrow("duplicate id across files");
+        expect(() => store.add(record("other"))).toThrow("duplicate id across files");
+        expect(() => store.remove("msg-1")).toThrow("duplicate id across files");
+        expect(bytesOf(path).equals(p0)).toBe(true);
+        expect(bytesOf(spillPath).equals(s0)).toBe(true);
+      }
+    });
+
+    it("fails closed when the heal write fails", () => {
+      const store = createFileReceivedDocumentStore({ path, spillPath, writeJson: failAll });
+      writeFileSync(path, JSON.stringify([stored()]));
+      writeFileSync(spillPath, JSON.stringify([stored()]));
+      const [p0, s0] = [bytesOf(path), bytesOf(spillPath)];
+      expect(() => store.get("msg-1")).toThrow("synthetic write failure");
+      expect(() => store.count()).toThrow("synthetic write failure");
+      expect(() => store.add(record("other"))).toThrow("synthetic write failure");
+      expect(() => store.remove("msg-1")).toThrow("synthetic write failure");
+      expect(bytesOf(path).equals(p0)).toBe(true);
+      expect(bytesOf(spillPath).equals(s0)).toBe(true);
+    });
+
+    it("writes nothing when one duplicate is equal and another differs", () => {
+      const store = createFileReceivedDocumentStore({ path, spillPath });
+      writeFileSync(path, JSON.stringify([stored(), other("m2")]));
+      writeFileSync(spillPath, JSON.stringify([stored(), { ...other("m2"), documents: [{ ...stored().documents[0], fileName: "z.txt" }] }]));
+      const [p0, s0] = [bytesOf(path), bytesOf(spillPath)];
       expect(() => store.get("msg-1")).toThrow("duplicate id across files");
       expect(() => store.count()).toThrow("duplicate id across files");
-      expect(() => store.add(record("other"))).toThrow("duplicate id across files");
-      expect(() => store.remove("msg-1")).toThrow("duplicate id across files");
+      expect(bytesOf(path).equals(p0)).toBe(true);
+      expect(bytesOf(spillPath).equals(s0)).toBe(true);
     });
 
     it("applies the cap to both files together", () => {
