@@ -36,7 +36,7 @@ See [Mobile screenshots](../app/README.md#mobile-screenshots) for the screenshot
 ## Copy and i18n
 
 Put user-facing UI strings in `app/src/i18n/catalogs/`. Get `t(key)` from `useT()` in client components and from `getT()` in `app/src/i18n/server.ts` on the server.
-ESLint `steve/no-hardcoded-ui-copy` (#251) is the planned guard for hardcoded copy. Next.js enforces the server-only import.
+ESLint `steve/no-hardcoded-ui-copy` blocks user-facing string literals in `app/src/ui/` and screens. It checks JSX text, user-facing JSX attributes, label-like object properties, and the first arguments of `alert`, `confirm`, `prompt`, and `toast` calls. It skips `app/src/i18n/`, API routes, tests, and the exact English chat emergency label. `tooling/eslint/hardcoded-copy-legacy.js` lists the exempt legacy files. Only remove entries from this list. Strings in plain variables still require judgement. Next.js enforces the server-only import.
 
 Give every key a nonempty French and English value. TypeScript checks `CatalogKey` at call sites and in the English catalog. The catalog tests check parity, blank values, and untranslated English entries.
 Use descriptive dotted keys and plain, everyday language (judgement).
