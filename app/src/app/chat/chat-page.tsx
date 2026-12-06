@@ -7,7 +7,7 @@ import { composerControl, type ComposerControl } from "../../chat/composer-contr
 import { demoUserAvatarSrc } from "../../chat/demo-user-avatar";
 import { parseDirectoryFilters, type DirectoryFilters } from "../../chat/directory-query";
 import type { ExchangeKind } from "../../chat/exchange";
-import { headerAvatarSrc, heroSrc, replyAvatarSrc, steveFace } from "../../chat/faces";
+import { heroSrc, replyAvatarSrc, steveFace } from "../../chat/faces";
 import { homeGreeting } from "../../chat/home-greeting";
 import { ChatMarkdown } from "../../chat/markdown";
 import { newMessageId } from "../../chat/message-id";
@@ -23,6 +23,7 @@ import {
 import { chatRequestLimits, parseChatCalls, parseChatReply, toProviderMessages } from "../../chat/request";
 import { useDictation } from "../../chat/speech";
 import { useT } from "../../i18n";
+import { DetailTemplate } from "../../ui/templates";
 import type { CallDeps, ThreadMessage } from "../../voice/live-call";
 import { createBrowserCallDeps } from "../../voice/mock-call";
 import { useLiveCall, type ThreadEvent } from "../../voice/use-live-call";
@@ -645,69 +646,9 @@ function ChatScreen(props: ChatPageProps & {
     return callOpen ? showTranscript : message.transcript === "final";
   });
 
-  return (
-    <main
-      ref={pageRef}
-      className={home ? "chat-page chat-page-home" : "chat-page"}
-    >
-      <div
-        ref={columnRef}
-        className={leaving ? "chat-column chat-column-leave" : "chat-column"}
-      >
-        <header className={home ? "chat-header chat-header-home" : "chat-header"}>
-          {home ? (
-            <HomeTopBar firstName={props.patientFirstName} />
-          ) : (
-            <button
-              type="button"
-              className="chat-back"
-              aria-label={t("common.close")}
-              onClick={closeConversation}
-            >
-              <span className="chat-back-face">
-                <CloseIcon />
-              </span>
-            </button>
-          )}
-          {!home && (
-            <div className="chat-title">
-              <img src={headerAvatarSrc} alt="" width={36} height={36} />
-              <h1>Steve</h1>
-            </div>
-          )}
-          {!home && (
-            <span className="chat-header-spacer">
-              {callOpen || ended ? null : (
-                <>
-                  <button
-                    type="button"
-                    className="chat-thread-call"
-                    aria-label="Call Steve"
-                    title="Call Steve"
-                    onClick={startCall}
-                  >
-                    <PhoneIcon />
-                  </button>
-                  <button
-                    type="button"
-                    className="chat-finish"
-                    aria-label="End the conversation"
-                    title="End the conversation"
-                    disabled={exchange === "awaiting"}
-                    onClick={finishConversation}
-                  >
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                      <path d="M11 4H5v16h6m-1-8h10m-4-4 4 4-4 4" />
-                    </svg>
-                  </button>
-                </>
-              )}
-            </span>
-          )}
-          {demo && (
-            <p className="chat-badge">Demo mode: simulated replies</p>
-          )}
-        </header>
+  function renderBody() {
+    return (
+      <>
         <AgentCallBar
           call={call}
           showTranscript={showTranscript}
@@ -860,6 +801,67 @@ function ChatScreen(props: ChatPageProps & {
             {footnote}
           </div>
         )}
+      </>
+    );
+  }
+
+  const demoBadge = demo ? <p className="chat-badge">{t("chat.demoReplies")}</p> : null;
+  const callLabel = t("chat.callSteve");
+  const finishLabel = t("chat.endConversation");
+
+  return (
+    <main
+      ref={pageRef}
+      className={home ? "chat-page chat-page-home" : "chat-page"}
+    >
+      <div
+        ref={columnRef}
+        className={leaving ? "chat-column chat-column-leave" : "chat-column"}
+      >
+        {home ? (
+          <>
+            <header className="chat-header chat-header-home">
+              <HomeTopBar firstName={props.patientFirstName} />
+              {demoBadge}
+            </header>
+            {renderBody()}
+          </>
+        ) : (
+          <DetailTemplate
+            title={t("app.name")}
+            backHref={returnHref}
+            backLabel={t("common.close")}
+            onBack={closeConversation}
+            trailing={callOpen || ended ? demoBadge : (
+              <>
+                <button
+                  type="button"
+                  className="chat-thread-call"
+                  aria-label={callLabel}
+                  title={callLabel}
+                  onClick={startCall}
+                >
+                  <PhoneIcon />
+                </button>
+                <button
+                  type="button"
+                  className="chat-finish"
+                  aria-label={finishLabel}
+                  title={finishLabel}
+                  disabled={exchange === "awaiting"}
+                  onClick={finishConversation}
+                >
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M11 4H5v16h6m-1-8h10m-4-4 4 4-4 4" />
+                  </svg>
+                </button>
+                {demoBadge}
+              </>
+            )}
+          >
+            {renderBody()}
+          </DetailTemplate>
+        )}
       </div>
     </main>
   );
@@ -921,14 +923,6 @@ function ActionIcon(props: { readonly send: boolean }) {
     <span className="chat-action-icon" key={props.send ? "send" : "mic"} aria-hidden="true">
       {props.send ? <SendIcon /> : <MicIcon />}
     </span>
-  );
-}
-
-function CloseIcon() {
-  return (
-    <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-    </svg>
   );
 }
 

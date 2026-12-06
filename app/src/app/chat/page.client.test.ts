@@ -309,11 +309,11 @@ it("keeps the transcript after finishing and clears it for the next conversation
     200,
   );
 
-  const finish = container.querySelector('header button[aria-label="End the conversation"]');
+  const finish = container.querySelector("header .chat-finish");
   if (!(finish instanceof HTMLButtonElement)) {
     throw new Error("Missing finish action in the chat header");
   }
-  expect(container.querySelector('.chat-dock button[aria-label="End the conversation"]')).toBeNull();
+  expect(container.querySelector(".chat-dock .chat-finish")).toBeNull();
 
   await act(async () => finish.click());
 
