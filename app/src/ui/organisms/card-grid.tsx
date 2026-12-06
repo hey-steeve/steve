@@ -1,7 +1,19 @@
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
+import { ListRow, StatCard } from "../molecules";
 
-export function CardGrid({ children }: { children: ReactNode }) {
-  return <div className="ui-card-grid">{children}</div>;
+type CardGridProps = { children: ReactNode } | {
+  cards: readonly (ComponentProps<typeof StatCard> & { href: string })[];
+  row: Omit<ComponentProps<typeof ListRow>, "onClick"> & { href: string };
+};
+
+export function CardGrid(props: CardGridProps) {
+  const content = "children" in props ? props.children : (
+    <>
+      {props.cards.map((card) => <StatCard key={card.href} {...card} />)}
+      <CardGridItem span="full"><ListRow {...props.row} /></CardGridItem>
+    </>
+  );
+  return <div className="ui-card-grid">{content}</div>;
 }
 
 /** Use span="full" on a direct CardGrid child to occupy both columns. */
