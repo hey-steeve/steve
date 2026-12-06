@@ -11,7 +11,7 @@ import ChatPage from "./chat/chat-page.js";
 import { writingField } from "./chat/test-writing.js";
 import { createTranslator, LocaleProvider } from "../i18n";
 import { HomeScreen } from "./home-screen.js";
-import { homeFixture, homeStyles } from "./home-fixture.test.js";
+import { homeFixture, homeStyles } from "./home-test-fixture.js";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({}) }));
 

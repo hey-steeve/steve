@@ -1,4 +1,3 @@
-import { expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { createTranslator } from "../i18n";
 import type { HomeData } from "./home-data";
@@ -29,11 +28,3 @@ export const homeStyles = [
   "../ui/organisms/organisms.css",
   "../ui/templates/templates.css",
 ].map((file) => readFileSync(new URL(file, import.meta.url), "utf8")).join("\n");
-
-it("provides non-zero counts for week, documents and inbox", () => {
-  expect([homeFixture.week, homeFixture.documents, homeFixture.inbox]).toEqual([
-    { status: "ok", count: 2 },
-    { status: "ok", count: 3 },
-    { status: "ok", count: 1 },
-  ]);
-});

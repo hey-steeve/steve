@@ -17,7 +17,7 @@ import RootLayout from "../layout.js";
 import ChatPage from "./chat-page.js";
 import { sleepDiscussPrompt } from "./discuss-prompts.js";
 import { HomeScreen } from "../home-screen.js";
-import { homeTestProps } from "../home-fixture.test.js";
+import { homeTestProps } from "../home-test-fixture.js";
 import Page from "./page.js";
 import { writingField } from "./test-writing.js";
 

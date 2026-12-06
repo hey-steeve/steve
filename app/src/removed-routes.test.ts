@@ -6,7 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
 import { featureNavItems } from "./app/feature-shell";
 import { HomeScreen } from "./app/home-screen";
-import { homeTestProps } from "./app/home-fixture.test";
+import { homeTestProps } from "./app/home-test-fixture";
 import { appTabs } from "./app/tabs";
 import { premiumFeatures } from "./community/plan";
 import { baseSearchEntries, searchApp } from "./search/search";
