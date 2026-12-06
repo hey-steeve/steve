@@ -30,9 +30,9 @@ export function expectDemoTags(
       (el) => el.getAttribute("data-item-id") === item.id,
     );
     if (container === undefined) throw new Error(`Item "${item.id}": no [data-item-id] container rendered`);
-    const hasLabel = (container.textContent ?? "").includes(label);
+    const tag = container.querySelector("[data-demo-tag]");
     const required = demoTagRequired(item);
-    if (required && !hasLabel) throw new Error(`Item "${item.id}" is scripted but has no "${label}" tag`);
-    if (!required && hasLabel) throw new Error(`Item "${item.id}" is live but shows the "${label}" tag`);
+    if (required && tag?.textContent !== label) throw new Error(`Item "${item.id}" is scripted but has no "${label}" tag`);
+    if (!required && tag) throw new Error(`Item "${item.id}" is live but shows the "${label}" tag`);
   }
 }

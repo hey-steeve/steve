@@ -162,3 +162,62 @@
   align-items: center;
   gap: var(--space-scale-sm);
 }
+
+.ui-confirmation { display: grid; gap: var(--space-scale-sm); }
+.ui-confirmation > p { margin: 0; text-align: center; }
+
+.ui-confirmation-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-scale-sm);
+  padding: var(--space-scale-lg);
+  border: calc(var(--space-scale-xs) / 4) solid var(--color-border);
+  border-radius: var(--radius-scale-card-large);
+  background-color: var(--color-canvas);
+  box-shadow: var(--elevation-faint);
+  overflow-wrap: anywhere;
+}
+
+.ui-confirmation-card > :not(.ui-tag) { flex: 0 0 100%; }
+.ui-confirmation-card .ui-heading { font-size: var(--type-scale-size-section-heading); letter-spacing: var(--type-scale-letter-spacing-section-heading); }
+.ui-confirmation-card > .ui-tag--lavender {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-scale-xs);
+  background-color: var(--color-lavender-100);
+}
+
+.ui-confirmation-card > .ui-tag .ui-icon,
+.ui-confirmation-card__reason > .ui-icon {
+  flex: none;
+  inline-size: var(--space-scale-lg);
+  block-size: var(--space-scale-lg);
+}
+
+.ui-confirmation-card__proposed,
+.ui-confirmation-card__reason,
+.ui-confirmation-card__linked {
+  box-sizing: border-box;
+  display: flex;
+  gap: var(--space-scale-sm);
+  padding: var(--space-scale-sm);
+  border-radius: var(--radius-scale-sm);
+}
+
+.ui-confirmation-card__proposed { align-items: center; background-color: var(--color-surface); }
+.ui-confirmation-card__proposed > div, .ui-confirmation-card__linked { display: grid; gap: var(--space-scale-xs); }
+.ui-confirmation-card__reason { align-items: baseline; background-color: var(--color-cream-card); }
+.ui-confirmation-card__linked { background-color: var(--color-indigo-50); }
+
+.ui-confirmation-card .ui-confirmation-actions {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(var(--space-scale-4xl) * 3)), 1fr));
+}
+
+.ui-document-list {
+  display: grid;
+  gap: var(--space-scale-sm);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
