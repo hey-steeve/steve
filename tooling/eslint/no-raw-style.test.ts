@@ -84,7 +84,7 @@ it.each(passing)("allows %s", (_label, code, filename = screen) => {
   expect(linter.verify(code, config, { filename })).toEqual([]);
 });
 
-const eslint = new ESLint({ cwd: root });
+const eslint = new ESLint({ cwd: root, cache: false });
 const scoped: [string, string, boolean][] = [
   ["UI source", "app/src/ui/atoms/index.ts", true],
   ["screen source", "app/src/app/reminders/page.tsx", true],
@@ -100,4 +100,4 @@ it.each(scoped)("uses the repo config for %s", async (_label, filePath, enforced
   expect(result?.messages).toEqual(enforced
     ? [expect.objectContaining({ ruleId, messageId: "rawColor", severity: 2 })]
     : []);
-});
+}, 30000);

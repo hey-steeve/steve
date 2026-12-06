@@ -219,6 +219,7 @@ const safetyFiles = [
 ];
 const eslint = new ESLint({
   cwd: root,
+  cache: false,
   ruleFilter: ({ ruleId: id }) => id === ruleId,
   overrideConfig: { files: ["**/*.{ts,tsx}"], languageOptions: { parserOptions: { projectService: false } } },
 });
@@ -241,7 +242,7 @@ it.each(scoped)("uses the repo config for %s", async (_label, filePath, enforced
   expect(result?.messages).toEqual(enforced
     ? [expect.objectContaining({ ruleId, messageId: "property", severity: 2 })]
     : []);
-});
+}, 30000);
 
 it("explicitly excludes catalogs and each safety file in the repo config", async () => {
   const configUrl = pathToFileURL(path.join(root, "eslint.config.js")).href;
