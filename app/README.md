@@ -1,6 +1,6 @@
 # App
 
-`app/` is the Next.js front. `/` redirects to `/chat`, the home.
+`app/` is the Next.js front. `/` opens Home and `/chat` opens the conversation with Steve.
 
 ## Mobile screenshots
 

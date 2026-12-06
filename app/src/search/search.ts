@@ -22,7 +22,7 @@ export const searchKindLabels: Record<SearchKind, string> = {
 };
 
 const pages: readonly SearchEntry[] = [
-  { kind: "page", title: "Home", detail: "Your day at a glance", href: "/chat", keywords: "home" },
+  { kind: "page", title: "Home", detail: "Your day at a glance", href: "/", keywords: "home" },
   { kind: "page", title: "Challenges", detail: "My challenges, discover, friends", href: "/challenges", keywords: "défis berries friends" },
   { kind: "page", title: "Calendar", detail: "Your confirmed appointments", href: "/agenda", keywords: "calendar appointment" },
   { kind: "page", title: "My profile", detail: "Identity, preferences", href: "/profile", keywords: "account" },

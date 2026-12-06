@@ -14,6 +14,7 @@ vi.mock("next/font/local", () => ({
   default: () => ({ variable: "alan-sans" }),
 }));
 vi.mock("../../i18n/server", () => ({ getLocale: async () => "fr" }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({}) }));
 
 const chatCss = readFileSync(
   path.join(process.cwd(), "app/src/app/chat/chat.css"),
@@ -37,7 +38,7 @@ it("puts the profile, Berries and notifications in the home header and Steve in 
   document.head.append(style);
   try {
     const view = await mount(
-      await RootLayout({ children: createElement(ChatPage, { patientFirstName: "Peter" }) }),
+      await RootLayout({ children: createElement(ChatPage, { mode: "home", patientFirstName: "Peter" }) }),
     );
     const page = view.container.querySelector(".chat-page");
     const header = view.container.querySelector(".chat-header-home");
@@ -53,7 +54,7 @@ it("puts the profile, Berries and notifications in the home header and Steve in 
     expect(header.querySelector(".chat-greeting")).toBeNull();
     expect(header.querySelector(".chat-profile")).toBeNull();
     expect(header.querySelector("img")).toBeNull();
-    expect(view.container.querySelector(".app-tab-steve")?.getAttribute("aria-label")).toBe("Talk to Steve");
+    expect(view.container.querySelector(".ui-pill-nav__steve")?.getAttribute("aria-label")).toBe("Steve");
     expect(header.firstElementChild?.getAttribute("aria-label")).toBe("My account");
     expect(header.querySelector(".app-search-pill")?.textContent).toBe("Search");
     expect([...header.querySelectorAll("a")].map((link) => link.getAttribute("href"))).toEqual([
@@ -96,19 +97,19 @@ it("reads the first name from the page seam and falls back to Hello", async () =
   expect(empty.container.querySelector(".chat-greeting")?.textContent).toBe("Hello");
   expect(empty.container.querySelector(".chat-header-home .chat-profile")).toBeNull();
 
-  const named = await mount(createElement(ChatPage, { patientFirstName: "Maximilien" }));
+  const named = await mount(createElement(ChatPage, { mode: "home", patientFirstName: "Maximilien" }));
   expect(named.container.querySelector(".chat-greeting")?.textContent).toBe(
     "Hello Maximilien,",
   );
-  expect(named.container.querySelector('[aria-label="Back"]')).toBeNull();
-  const peter = await mount(createElement(ChatPage, { patientFirstName: "Peter" }));
+  expect(named.container.querySelector('[aria-label="Fermer"]')).toBeNull();
+  const peter = await mount(createElement(ChatPage, { mode: "home", patientFirstName: "Peter" }));
   expect(peter.container.querySelector(".chat-greeting")?.textContent).toBe(
     "Hello Peter,",
   );
 });
 
 async function mount(
-  node: ReturnType<typeof createElement> = createElement(ChatPage),
+  node: ReturnType<typeof createElement> = createElement(ChatPage, { mode: "home" }),
 ): Promise<{ container: HTMLDivElement }> {
   const container = document.createElement("div");
   document.body.appendChild(container);

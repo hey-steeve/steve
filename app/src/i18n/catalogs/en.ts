@@ -131,4 +131,9 @@ export const en: Record<CatalogKey, string> = {
   "gallery.template.step.reason": "Choose a reason for the appointment.",
   "gallery.template.step.time": "Choose a time that works for you.",
   "gallery.template.step.review": "Review your appointment details.",
+  "documents.empty.title": "No documents",
+  "documents.empty.description": "Your documents will appear here.",
+  "inbox.title": "Inbox",
+  "inbox.empty.title": "No messages",
+  "inbox.empty.description": "Your messages will appear here.",
 };

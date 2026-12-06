@@ -7,6 +7,8 @@ import { demoUserAvatarSrc } from "../../chat/demo-user-avatar.js";
 import ChatPage from "./chat-page.js";
 import { writingField } from "./test-writing.js";
 
+vi.mock("next/navigation", () => ({ useRouter: () => ({}) }));
+
 Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
 
 afterEach(() => {
@@ -20,11 +22,11 @@ afterEach(() => {
 
 it("does not render the user's photo in the home header", async () => {
   expect(demoUserAvatarSrc).toBe("/demo/user-avatar.webp");
-  const view = await mount();
+  const view = await mount("home");
   expect(view.container.querySelector(".chat-header-home .chat-profile")).toBeNull();
   const photos = [...view.container.querySelectorAll(".chat-header-home img")];
   expect(photos).toEqual([]);
-  expect(view.container.querySelector(".app-tab-steve img")?.getAttribute("src")).toBe(
+  expect(view.container.querySelector(".ui-pill-nav__steve img")?.getAttribute("src")).toBe(
     "/mascot/pfp-lavender-profile.webp",
   );
 });
@@ -57,13 +59,13 @@ it("shows the demo photo on the user message avatar", async () => {
   expect(avatar.querySelector("svg")).toBeNull();
 });
 
-async function mount(): Promise<{ container: HTMLDivElement }> {
+async function mount(mode: "home" | "conversation" = "conversation"): Promise<{ container: HTMLDivElement }> {
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container);
   roots.push(root);
   await act(async () => {
-    root.render(createElement(ChatPage));
+    root.render(createElement(ChatPage, { mode }));
   });
   return { container };
 }

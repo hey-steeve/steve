@@ -1,6 +1,7 @@
 "use client";
 
 import type { EmergencyCalls } from "@steve/triage";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { composerControl, type ComposerControl } from "../../chat/composer-control";
 import { demoUserAvatarSrc } from "../../chat/demo-user-avatar";
@@ -21,10 +22,12 @@ import {
 } from "../../chat/thinking-trace";
 import { chatRequestLimits, parseChatCalls, parseChatReply, toProviderMessages } from "../../chat/request";
 import { useDictation } from "../../chat/speech";
+import { useT } from "../../i18n";
 import type { CallDeps, ThreadMessage } from "../../voice/live-call";
 import { createBrowserCallDeps } from "../../voice/mock-call";
 import { useLiveCall, type ThreadEvent } from "../../voice/use-live-call";
-import { AppTabBar } from "../tab-bar";
+import { AppNav } from "../app-nav";
+import { steveHrefFor, tabIdFor, type returnHrefFor } from "../tabs";
 import { AgentCallBar, PhoneIcon } from "./agent-call-bar";
 import { DirectoryWidget } from "./directory-widget";
 import { LiveTrace, TraceSummary } from "./thinking-trace";
@@ -39,7 +42,7 @@ const disclaimer = "Steve is not a doctor and does not diagnose.";
 
 const fallbackReply = "I couldn’t answer. Please try again.";
 const clientTimeoutMs = 35_000;
-const homeLeaveMs = 240;
+const closeAnimationMs = 240;
 const keyboardOpenGap = 120;
 const nearBottomGap = 80;
 
@@ -61,12 +64,36 @@ type UiMessage = { readonly voice?: true } & (
     }
 );
 
-type BackExit = "idle" | "playing" | "done";
+type ChatPageProps =
+  | { readonly mode: "home"; readonly patientFirstName?: string }
+  | {
+      readonly mode: "conversation";
+      readonly returnHref?: ReturnType<typeof returnHrefFor>;
+      readonly discussSleep?: boolean;
+      readonly callDeps?: CallDeps;
+    };
 
-export default function ChatPage(props: {
-  readonly patientFirstName?: string;
-  readonly callDeps?: CallDeps;
+export default function ChatPage(props: ChatPageProps) {
+  const [session, setSession] = useState(0);
+  return (
+    <ChatScreen
+      {...props}
+      key={session}
+      startDiscussion={session === 0 && props.mode === "conversation" && props.discussSleep === true}
+      onNewConversation={() => setSession((current) => current + 1)}
+    />
+  );
+}
+
+function ChatScreen(props: ChatPageProps & {
+  readonly startDiscussion: boolean;
+  readonly onNewConversation: () => void;
 }) {
+  const router = useRouter();
+  const t = useT();
+  const home = props.mode === "home";
+  const returnHref = props.mode === "conversation" ? props.returnHref ?? "/" : "/";
+  const discussionPending = useRef(props.startDiscussion);
   const [messages, setMessages] = useState<readonly UiMessage[]>([]);
   const [draft, setDraft] = useState("");
   const [exchange, setExchange] = useState<ExchangeKind>("idle");
@@ -81,14 +108,13 @@ export default function ChatPage(props: {
   const [ended, setEnded] = useState(false);
   const newConversationRef = useRef<HTMLButtonElement>(null);
   const [showTranscript, setShowTranscript] = useState(true);
-  const [callDeps] = useState(() => props.callDeps ?? createBrowserCallDeps());
+  const [callDeps] = useState(() => (props.mode === "conversation" ? props.callDeps : undefined) ?? createBrowserCallDeps());
   const callNumber = useRef(0);
   const draftRef = useRef(draft);
   const busy = useRef(false);
   const conversation = useRef(0);
   const pageRef = useRef<HTMLElement>(null);
   const columnRef = useRef<HTMLDivElement>(null);
-  const heroRef = useRef<HTMLDivElement>(null);
   const threadRef = useRef<HTMLDivElement>(null);
   const pinned = useRef(true);
   const [unseenReply, setUnseenReply] = useState(false);
@@ -102,13 +128,8 @@ export default function ChatPage(props: {
   });
   const call = useLiveCall(onThreadEvent, callDeps);
   const callOpen = call.phase === "connecting" || call.phase === "active";
-  const [composing, setComposing] = useState(false);
-  const empty = messages.length === 0 && !callOpen && !composing;
-  const emptyRef = useRef(empty);
-  const [homeMounted, setHomeMounted] = useState(true);
   const [leaving, setLeaving] = useState(false);
-  const backExit = useRef<BackExit>("idle");
-  emptyRef.current = empty;
+  const closing = useRef(false);
   const control = composerControl({
     draft,
     listening: dictation.listening,
@@ -121,19 +142,18 @@ export default function ChatPage(props: {
     }
   }, [ended]);
 
-  // The Steve button on the other tabs lands here with the chat bar open.
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    if (params.get("ecrire") !== "1") return;
-    window.history.replaceState(null, "", "/chat");
-    setComposing(true);
-  }, []);
-
-  useEffect(() => {
-    if (composing && messages.length === 0) {
+    if (!home && !props.startDiscussion) {
       fieldRef.current?.focus();
     }
-  }, [composing, messages.length]);
+  }, [home, props.startDiscussion]);
+
+  useEffect(() => {
+    if (!discussionPending.current) return;
+    discussionPending.current = false;
+    window.history.replaceState(null, "", steveHrefFor(tabIdFor(returnHref) ?? "home"));
+    send(sleepDiscussPrompt, false);
+  }, [returnHref]);
 
   useEffect(() => {
     if (call.phase === "ended") {
@@ -216,69 +236,17 @@ export default function ChatPage(props: {
   }, [messages]);
 
   useEffect(() => {
-    if (empty || !homeMounted) {
-      return;
-    }
-    const hero = heroRef.current;
-    const timer = window.setTimeout(() => {
-      if (emptyRef.current || backExit.current !== "idle") {
-        return;
-      }
-      setHomeMounted(false);
-    }, homeLeaveMs);
-    const finish = (event: globalThis.AnimationEvent) => {
-      if (
-        event.target !== hero ||
-        event.animationName !== "chat-home-out" ||
-        emptyRef.current ||
-        backExit.current !== "idle"
-      ) {
-        return;
-      }
-      setHomeMounted(false);
-    };
-    hero?.addEventListener("animationend", finish);
-    hero?.addEventListener("animationcancel", finish);
-    return () => {
-      window.clearTimeout(timer);
-      hero?.removeEventListener("animationend", finish);
-      hero?.removeEventListener("animationcancel", finish);
-    };
-  }, [empty, homeMounted]);
-
-  function finishExit() {
-    if (backExit.current !== "playing") {
-      return;
-    }
-    backExit.current = "done";
-    busy.current = false;
-    setLeaving(false);
-    pinned.current = true;
-    setUnseenReply(false);
-    setMessages([]);
-    setDraft("");
-    setDemo(false);
-    setEnded(false);
-    setPendingDirectory(undefined);
-    setLiveTrace(undefined);
-    setRefining(false);
-    setShowTranscript(true);
-    setExchange("idle");
-    setComposing(false);
-    setHomeMounted(true);
-    queueMicrotask(() => {
-      if (backExit.current === "done") {
-        backExit.current = "idle";
-      }
-    });
-  }
-
-  useEffect(() => {
     if (!leaving) {
       return;
     }
     const column = columnRef.current;
-    const timer = window.setTimeout(finishExit, homeLeaveMs);
+    let finished = false;
+    const finishExit = () => {
+      if (finished) return;
+      finished = true;
+      router.replace(returnHref);
+    };
+    const timer = window.setTimeout(finishExit, closeAnimationMs);
     const finish = (event: globalThis.AnimationEvent) => {
       if (
         event.target !== column ||
@@ -295,7 +263,7 @@ export default function ChatPage(props: {
       column?.removeEventListener("animationend", finish);
       column?.removeEventListener("animationcancel", finish);
     };
-  }, [leaving]);
+  }, [leaving, returnHref, router]);
 
   useEffect(() => {
     const viewport = window.visualViewport;
@@ -382,7 +350,7 @@ export default function ChatPage(props: {
       ended ||
       content.length === 0 ||
       busy.current ||
-      backExit.current !== "idle" ||
+      closing.current ||
       exchange === "awaiting" ||
       exchange === "rendering"
     ) {
@@ -407,38 +375,32 @@ export default function ChatPage(props: {
     void post(history, ticket);
   }
 
-  function leaveToHome() {
-    if (backExit.current !== "idle") {
+  function closeConversation() {
+    if (closing.current) {
       return;
     }
-    backExit.current = "playing";
+    closing.current = true;
     conversation.current += 1;
     dictation.stop();
     if (callOpen) call.end("hang-up");
+    setUnseenReply(false);
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      finishExit();
+      router.replace(returnHref);
       return;
     }
-    setUnseenReply(false);
     setLeaving(true);
   }
 
-  function startWriting() {
-    if (ended || callOpen || backExit.current !== "idle") return;
-    setComposing(true);
-  }
-
   function finishConversation() {
-    if (busy.current || callOpen || backExit.current !== "idle") return;
+    if (busy.current || callOpen || closing.current) return;
     dictation.stop();
     setEnded(true);
   }
 
   function startCall() {
-    if (ended || callOpen || backExit.current !== "idle") return;
+    if (ended || callOpen || closing.current) return;
     dictation.stop();
     callNumber.current += 1;
-    if (empty) setHomeMounted(true);
     const history: ThreadMessage[] = [];
     for (const message of messages) {
       if (message.role === "error" || isPartialTranscript(message) || message.content.trim() === "") {
@@ -611,16 +573,9 @@ export default function ChatPage(props: {
 
   const composer = (
     <div className="chat-composer">
-      {empty ? null : (
-        <button
-          type="button"
-          className="chat-plus"
-          aria-label="Add an attachment"
-          disabled
-        >
-          +
-        </button>
-      )}
+      <button type="button" className="chat-plus" aria-label="Add an attachment" disabled>
+        +
+      </button>
       <textarea
         ref={fieldRef}
         className="chat-field"
@@ -647,7 +602,7 @@ export default function ChatPage(props: {
         control={control}
         pending={exchange === "awaiting"}
         onDictate={() => {
-          if (backExit.current !== "idle") {
+          if (closing.current) {
             return;
           }
           if (!dictation.supported) {
@@ -693,34 +648,34 @@ export default function ChatPage(props: {
   return (
     <main
       ref={pageRef}
-      className={empty ? "chat-page chat-page-home" : "chat-page"}
+      className={home ? "chat-page chat-page-home" : "chat-page"}
     >
       <div
         ref={columnRef}
         className={leaving ? "chat-column chat-column-leave" : "chat-column"}
       >
-        <header className={empty ? "chat-header chat-header-home" : "chat-header"}>
-          {empty ? (
+        <header className={home ? "chat-header chat-header-home" : "chat-header"}>
+          {home ? (
             <HomeTopBar firstName={props.patientFirstName} />
           ) : (
             <button
               type="button"
               className="chat-back"
-              aria-label="Back"
-              onClick={leaveToHome}
+              aria-label={t("common.close")}
+              onClick={closeConversation}
             >
               <span className="chat-back-face">
-                <BackIcon />
+                <CloseIcon />
               </span>
             </button>
           )}
-          {empty ? null : (
+          {!home && (
             <div className="chat-title">
               <img src={headerAvatarSrc} alt="" width={36} height={36} />
               <h1>Steve</h1>
             </div>
           )}
-          {empty ? null : (
+          {!home && (
             <span className="chat-header-spacer">
               {callOpen || ended ? null : (
                 <>
@@ -749,7 +704,7 @@ export default function ChatPage(props: {
               )}
             </span>
           )}
-          {empty || !demo ? null : (
+          {demo && (
             <p className="chat-badge">Demo mode: simulated replies</p>
           )}
         </header>
@@ -760,24 +715,17 @@ export default function ChatPage(props: {
           onRetry={startCall}
         />
         <div className="chat-scroll" ref={threadRef}>
-          {homeMounted || empty ? (
-            <div
-              ref={heroRef}
-              className={empty ? "chat-hero" : "chat-hero chat-hero-leave"}
-              aria-hidden={empty ? undefined : true}
-              inert={empty ? undefined : true}
-            >
+          {home && (
+            <div className="chat-hero">
               <div className="chat-home-hero">
-                {empty ? (
-                  <div className="chat-home-brand">
-                    <h1 className="chat-greeting">
-                      {homeGreeting(props.patientFirstName)}
-                    </h1>
-                    <p className="chat-home-subtitle">
-                      I’ll help you organise your care.
-                    </p>
-                  </div>
-                ) : null}
+                <div className="chat-home-brand">
+                  <h1 className="chat-greeting">
+                    {homeGreeting(props.patientFirstName)}
+                  </h1>
+                  <p className="chat-home-subtitle">
+                    I’ll help you organise your care.
+                  </p>
+                </div>
                 <img
                   className="chat-hero-mascot"
                   src={heroSrc}
@@ -786,14 +734,12 @@ export default function ChatPage(props: {
                   height={1078}
                 />
               </div>
-              {empty ? (
-                <div className="chat-home-actions">
-                  <HomeBlocks onDiscuss={() => send(sleepDiscussPrompt, false)} />
-                </div>
-              ) : null}
+              <div className="chat-home-actions">
+                <HomeBlocks onDiscuss={() => router.push(`${steveHrefFor("home")}&discuss=sleep`)} />
+              </div>
             </div>
-          ) : null}
-          {empty ? null : (
+          )}
+          {!home && (messages.length > 0 || callOpen) && (
             <ol className="chat-thread" aria-live="polite">
               {visibleMessages.map((message) =>
                 message.role === "user" ? (
@@ -874,11 +820,7 @@ export default function ChatPage(props: {
             </ol>
           )}
         </div>
-        {empty ? <AppTabBar
-            current="/chat"
-            floating
-            steve={{ onWrite: startWriting }}
-          /> : null}
+        {home && <AppNav current="/" />}
         {unseenReply ? (
           <div className="chat-new-message-row">
             <button
@@ -891,7 +833,7 @@ export default function ChatPage(props: {
             </button>
           </div>
         ) : null}
-        {empty ? null : (
+        {!home && (
           <div className="chat-dock chat-dock-enter">
             {ended ? (
               <section className="chat-ended" aria-labelledby="chat-ended-title">
@@ -903,7 +845,9 @@ export default function ChatPage(props: {
                   height={84}
                 />
                 <h2 id="chat-ended-title">Conversation ended</h2>
-                <button ref={newConversationRef} type="button" onClick={leaveToHome}>
+                <button ref={newConversationRef} type="button" onClick={() => {
+                  if (!closing.current) props.onNewConversation();
+                }}>
                   New conversation
                 </button>
               </section>
@@ -980,13 +924,10 @@ function ActionIcon(props: { readonly send: boolean }) {
   );
 }
 
-function BackIcon() {
+function CloseIcon() {
   return (
     <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
-      <path
-        fill="currentColor"
-        d="M15.4 5.4 14 4l-8 8 8 8 1.4-1.4L8.8 12l6.6-6.6z"
-      />
+      <path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
     </svg>
   );
 }

@@ -129,6 +129,11 @@ export const fr = {
   "gallery.template.step.reason": "Choisis le motif du rendez-vous.",
   "gallery.template.step.time": "Choisis un créneau qui te convient.",
   "gallery.template.step.review": "Vérifie les détails de ton rendez-vous.",
+  "documents.empty.title": "Aucun document",
+  "documents.empty.description": "Tes documents apparaîtront ici.",
+  "inbox.title": "Boîte de réception",
+  "inbox.empty.title": "Aucun message",
+  "inbox.empty.description": "Tes messages apparaîtront ici.",
 } as const satisfies Record<string, string>;
 
 export type CatalogKey = keyof typeof fr;

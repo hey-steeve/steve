@@ -15,6 +15,7 @@ vi.mock("next/font/local", () => ({
   default: () => ({ variable: "alan-sans" }),
 }));
 vi.mock("../i18n/server", () => ({ getLocale: async () => "fr" }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({}) }));
 
 Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
 
@@ -68,7 +69,7 @@ it("matches the installed app to the flat page background", async () => {
     ),
   );
 
-  await mount(await RootLayout({ children: createElement(ChatPage) }));
+  await mount(await RootLayout({ children: createElement(ChatPage, { mode: "home" }) }));
 
   const screen = document.querySelector(".chat-page");
   if (!(screen instanceof HTMLElement)) {

@@ -7,6 +7,7 @@ import { afterEach, expect, it, vi } from "vitest";
 vi.mock("../../chat/demo-user-avatar.js", () => ({
   demoUserAvatarSrc: undefined,
 }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({}) }));
 
 import ChatPage from "./chat-page.js";
 import { writingField } from "./test-writing.js";
@@ -23,7 +24,8 @@ afterEach(() => {
 });
 
 it("keeps the home header clear when no profile action is part of the layout", async () => {
-  const view = await mount();
+  const view = await mount("home");
+  expect(view.container.querySelector(".chat-header-home")).not.toBeNull();
   expect(view.container.querySelector(".chat-header-home .chat-profile")).toBeNull();
 });
 
@@ -58,13 +60,13 @@ it("keeps the message glyph when no demo avatar is set", async () => {
   expect(avatar.querySelector("svg")).not.toBeNull();
 });
 
-async function mount(): Promise<{ container: HTMLDivElement }> {
+async function mount(mode: "home" | "conversation" = "conversation"): Promise<{ container: HTMLDivElement }> {
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container);
   roots.push(root);
   await act(async () => {
-    root.render(createElement(ChatPage));
+    root.render(createElement(ChatPage, { mode }));
   });
   return { container };
 }

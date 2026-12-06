@@ -41,7 +41,7 @@ type Screen = ScreenEntry & {
 export const screens: readonly Screen[] = [
   {
     name: "home",
-    route: "/chat",
+    route: "/",
     heading: /^Hello/,
     storage: {
       "steve.plan.v1": "alan",

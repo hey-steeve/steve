@@ -1,12 +1,13 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { AppNav } from "./app-nav";
 import { SearchBar } from "./search-bar";
 import { AppTabBar } from "./tab-bar";
 import { isTabRoute } from "./tabs";
 import "./feature-shell.css";
 
 export const featureNavItems = [
-  { href: "/chat", label: "Home" },
+  { href: "/", label: "Home" },
   { href: "/challenges", label: "Challenges" },
   { href: "/directory", label: "Directory" },
   { href: "/booking", label: "Appointments" },
@@ -33,7 +34,7 @@ export function FeatureShell(props: {
       {back || props.badge !== undefined ? (
         <div className="steve-topbar">
           {back ? (
-            <Link className="steve-back" href="/chat">
+            <Link className="steve-back" href="/">
               <BackChevronIcon />
               Back
             </Link>
@@ -58,7 +59,7 @@ export function FeatureShell(props: {
         <img className="steve-hero-mascot" src={props.heroMascot.src} alt="" width={props.heroMascot.width} height={props.heroMascot.height} />
       )}
       {props.children}
-      <AppTabBar current={props.current} floating />
+      {back ? <AppTabBar current={props.current} floating /> : <AppNav current={props.current} />}
     </main>
   );
 }

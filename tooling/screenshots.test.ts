@@ -37,7 +37,7 @@ it("names each file after its screen and variant", () => {
 
 it("maps every screen to its route and provides a fixture for each variant", () => {
   expect(screens.map(({ name, route }) => [name, route])).toEqual([
-    ["home", "/chat"], ["agenda", "/agenda"], ["ui-gallery", "/ui"],
+    ["home", "/"], ["agenda", "/agenda"], ["ui-gallery", "/ui"],
   ]);
   for (const screen of screens) {
     const fixtures = Object.fromEntries(variants.map((variant) => [variant.name, fixtureFor(screen, variant)]));
