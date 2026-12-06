@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
 const headingLevels = [3, 4, 5, 6] as const;
 const iconNames = [
   "home", "calendar", "folder", "mail", "phone", "search", "chevron-right", "chevron-left",
-  "arrow-right", "trophy", "clock", "info", "mic", "mic-off", "transcript", "plus",
+  "arrow-right", "trophy", "bell", "clock", "info", "mic", "mic-off", "transcript", "plus",
 ] as const;
 const mascotAvatar = "/mascot/pfp-lavender-profile.webp";
 

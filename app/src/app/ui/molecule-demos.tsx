@@ -1,9 +1,10 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { useT } from "../../i18n";
+import { useLocale, useT } from "../../i18n";
 import { CardSurface, Heading } from "../../ui/atoms";
-import { ConfirmationActions, DayChip, EmptyState, ListRow, SearchField, StatCard } from "../../ui/molecules";
+import { ConfirmationActions, DayChip, EmptyState, ListRow, SearchField, StatCard, AppointmentCard, ReminderLine } from "../../ui/molecules";
+import { agendaAppointments } from "./agenda-fixtures";
 
 function demoAction() {}
 
@@ -29,6 +30,7 @@ export function MoleculeDemos() {
     confirmLabel: t("gallery.confirm.confirm"), declineLabel: t("gallery.confirm.decline"),
     onConfirm: demoAction, onDecline: demoAction,
   };
+  const [scripted, live] = agendaAppointments(t, useLocale());
 
   return (
     <>
@@ -57,6 +59,14 @@ export function MoleculeDemos() {
         <ConfirmationActions {...actions} />
         <ConfirmationActions {...actions} loading />
         <ConfirmationActions {...actions} disabled />
+      </DemoSection>
+      <DemoSection title={t("gallery.agenda.reminder")} data-ui-preview="molecules/ReminderLine">
+        <ReminderLine {...scripted.reminder} />
+      </DemoSection>
+      <DemoSection title={t("gallery.agenda.card")} data-ui-preview="molecules/AppointmentCard">
+        <AppointmentCard {...scripted} headingLevel={3} />
+        <AppointmentCard {...live} headingLevel={3} />
+        <AppointmentCard id="minimal" source="live" title={live.title} time={live.time} />
       </DemoSection>
     </>
   );

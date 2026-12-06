@@ -1,9 +1,11 @@
 "use client";
 
-import { useT } from "../../i18n";
+import { useState } from "react";
+import { useLocale, useT } from "../../i18n";
 import { Avatar, CardSurface, Heading, Icon, IconChip, Text, TimePill } from "../../ui/atoms";
 import { ListRow, StatCard } from "../../ui/molecules";
-import { CardGrid, CardGridItem, HeroHeader, PillNav, Sheet } from "../../ui/organisms";
+import { CardGrid, CardGridItem, HeroHeader, PillNav, Sheet, AppointmentList, WeekStrip } from "../../ui/organisms";
+import { agendaAppointments } from "./agenda-fixtures";
 
 const mascotAvatar = "/mascot/pfp-lavender-profile.webp";
 const items = [
@@ -14,6 +16,7 @@ const items = [
 ] as const;
 const center = { href: "#gallery-nav-steve" };
 const activeStates = ["home", "agenda", "steve", "documents", "challenges", undefined] as const;
+const weekDays = [7, 8, 9, 10, 11, 12, 13] as const;
 
 function demoAction() {}
 
@@ -36,6 +39,22 @@ export function OrganismDemos() {
       </CardGridItem>
     </CardGrid>
   );
+  const [selectedDay, setSelectedDay] = useState("7");
+  const [doctor, dentist] = agendaAppointments(t, useLocale());
+  const weekLabel = t("gallery.agenda.week");
+  const appointmentLabel = t("gallery.agenda.appointments");
+  const days = weekDays.map((day) => {
+    const hasAppointments = day === 8 || day === 10;
+    const count = t(hasAppointments ? "gallery.agenda.one" : "gallery.agenda.none");
+    return {
+      id: String(day), day: String(day), weekday: t(`gallery.agenda.weekday.${day}`),
+      label: `${t(`gallery.agenda.day.${day}`)}, ${count}`, hasAppointments,
+    };
+  });
+  const groups = [
+    { id: "8", heading: t("gallery.agenda.day.8"), appointments: [doctor] },
+    { id: "10", heading: t("gallery.agenda.day.10"), appointments: [dentist] },
+  ];
 
   return (
     <>
@@ -83,6 +102,37 @@ export function OrganismDemos() {
             {cards}
           </Sheet>
           <PillNav items={items} center={center} active="home" />
+        </div>
+      </section>
+      <CardSurface>
+        <Heading level={2}>{weekLabel}</Heading>
+        <div className="ui-gallery-stack" data-ui-preview="organisms/WeekStrip">
+          <WeekStrip days={days} selectedId={selectedDay} onSelect={setSelectedDay} label={weekLabel} />
+          <WeekStrip days={days} label={weekLabel} />
+        </div>
+      </CardSurface>
+      <CardSurface>
+        <Heading level={2}>{appointmentLabel}</Heading>
+        <div className="ui-gallery-stack" data-ui-preview="organisms/AppointmentList">
+          <AppointmentList groups={groups} headingLevel={3} />
+          <AppointmentList groups={[]} headingLevel={3} empty={{
+            icon: "calendar", title: t("gallery.agenda.empty.title"), description: t("gallery.agenda.empty.description"),
+          }} />
+        </div>
+      </CardSurface>
+      <section className="ui-gallery-stack">
+        <Heading level={2}>{t("gallery.agenda.composition")}</Heading>
+        <div className="ui-gallery-shell ui-gallery-agenda" id="agenda">
+          <HeroHeader headingLevel={3} title={t("gallery.agenda.title")} date={t("gallery.agenda.range")}
+            bigNumber={{ value: String(2), caption: t("gallery.agenda.count") }}>
+            <WeekStrip days={days} selectedId="7" label={weekLabel} />
+          </HeroHeader>
+          <Sheet label={appointmentLabel}>
+            <Heading level={3}>{appointmentLabel}</Heading>
+            <AppointmentList groups={groups} headingLevel={4} />
+            <ListRow icon="phone" tone="mint" title={t("gallery.agenda.book")} subtitle={t("gallery.agenda.bookSubtitle")} onClick={demoAction} />
+          </Sheet>
+          <PillNav items={[items[0], { ...items[1], href: "#agenda" }, items[2], items[3]]} center={center} active="agenda" />
         </div>
       </section>
     </>

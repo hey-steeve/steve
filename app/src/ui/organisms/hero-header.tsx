@@ -9,9 +9,10 @@ type HeroHeaderProps = {
   action?: ReactNode;
   mascot?: ReactNode;
   trailing?: ReactNode;
+  children?: ReactNode;
 };
 
-export function HeroHeader({ title, headingLevel = 1, date, bigNumber, action, mascot, trailing }: HeroHeaderProps) {
+export function HeroHeader({ title, headingLevel = 1, date, bigNumber, action, mascot, trailing, children }: HeroHeaderProps) {
   const heading = title.trim();
   const formattedDate = date?.trim();
 
@@ -35,6 +36,7 @@ export function HeroHeader({ title, headingLevel = 1, date, bigNumber, action, m
           {mascot && <div className="ui-hero-header__mascot" aria-hidden="true">{mascot}</div>}
         </div>
       )}
+      {children}
     </header>
   );
 }

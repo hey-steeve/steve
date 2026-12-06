@@ -9,5 +9,7 @@ export { DocumentList } from "./document-list";
 export { HeroHeader } from "./hero-header";
 export { PillNav } from "./pill-nav";
 export { Sheet } from "./sheet";
+export { AppointmentList } from "./appointment-list";
 export { Transcript } from "./transcript";
+export { WeekStrip } from "./week-strip";
 export { TrendChart, type InsightSource } from "./trend-chart";
