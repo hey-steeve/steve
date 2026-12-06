@@ -7,7 +7,6 @@ export const legacyRawStyleSources = [
 ];
 
 export const legacyRawStyleCss = [
-  "app/src/app/agenda/agenda.css",
   "app/src/app/booking/booking.css",
   "app/src/app/challenges/challenges.css",
   "app/src/app/challenges/community-ui.css",
