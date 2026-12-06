@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 
-import { cleanup, render, screen, within } from "@testing-library/react";
-import { afterEach, expect, it } from "vitest";
-import { PractitionerDetail, PractitionerSearch } from "./index";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
+import { BookingCallButton, PractitionerDetail, PractitionerSearch } from "./index";
 
 afterEach(cleanup);
 
@@ -25,4 +25,18 @@ it("shows a clean address when the street and phone are unavailable", () => {
   expect(card.getByText("75011 Paris")).toBeDefined();
   expect(card.getByText("Secteur non renseigné")).toBeDefined();
   expect(card.queryByText("Démo")).toBeNull();
+});
+
+it("keeps the booking call button inert while pending and live otherwise", () => {
+  const onClick = vi.fn();
+  const { rerender } = render(<BookingCallButton label="Call" onClick={onClick} pending />);
+  const pendingButton = screen.getByRole("button", { name: /Call/ });
+  expect(pendingButton.hasAttribute("disabled")).toBe(true);
+  fireEvent.click(pendingButton);
+  expect(onClick).not.toHaveBeenCalled();
+  rerender(<BookingCallButton label="Call" onClick={onClick} />);
+  const idle = screen.getByRole("button", { name: "Call" });
+  expect(idle.hasAttribute("disabled")).toBe(false);
+  fireEvent.click(idle);
+  expect(onClick).toHaveBeenCalledTimes(1);
 });
