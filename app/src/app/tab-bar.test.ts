@@ -45,6 +45,7 @@ it("starts the indicator on the previous tab, then slides to the current one", a
   await nextFrame();
   expect(indicator(second)).toContain("1 * var(--app-tab-step)");
   expect(second.querySelector('.app-tab[aria-current="page"]')?.getAttribute("href")).toBe("/agenda");
+  expect(second.querySelector(".app-tab-fab")?.getAttribute("href")).toBe("/chat?from=agenda");
 });
 
 it("hides the indicator on pages outside the tabs and links the button to Steve", async () => {
@@ -52,7 +53,8 @@ it("hides the indicator on pages outside the tabs and links the button to Steve"
   await nextFrame();
   expect(view.querySelector(".app-tab-indicator")?.hasAttribute("data-hidden")).toBe(true);
   expect(view.querySelector('.app-tab[aria-current="page"]')).toBeNull();
-  expect(view.querySelector(".app-tab-fab")?.getAttribute("href")).toBe("/chat?ecrire=1");
+  expect(view.querySelector('.app-tab[aria-label="Accueil"]')?.getAttribute("href")).toBe("/");
+  expect(view.querySelector(".app-tab-fab")?.getAttribute("href")).toBe("/chat?from=home");
 });
 
 it("opens the chat bar straight from the round button on the home", async () => {

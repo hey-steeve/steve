@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
-import { cleanup, render, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { LocaleProvider } from "../../i18n";
 import { PillNav } from "../organisms";
 import { DetailTemplate, FlowTemplate, TabTemplate } from "./index";
@@ -81,6 +81,16 @@ describe("DetailTemplate", () => {
 
     expect(screen.getByRole("heading", { level: 2, name: "Appointment details" })).toBeDefined();
     expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("keeps the back href and runs the supplied handler instead of following it", () => {
+    const onBack = vi.fn();
+    render(<DetailTemplate title="Appointment details" backHref="#appointments" backLabel="Close" onBack={onBack}>Content</DetailTemplate>);
+
+    const back = screen.getByRole("link", { name: "Close" });
+    expect(back.getAttribute("href")).toBe("#appointments");
+    expect(fireEvent.click(back)).toBe(false);
+    expect(onBack).toHaveBeenCalledTimes(1);
   });
 
   it("omits the heading and back link for blank text", () => {

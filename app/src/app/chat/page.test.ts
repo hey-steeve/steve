@@ -3,11 +3,13 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { designTokens } from "@steve/shared";
+import { within } from "@testing-library/react";
 import { act, createElement, StrictMode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { chatRequestLimits } from "../../chat/request.js";
+import { createTranslator, LocaleProvider } from "../../i18n";
 import * as liveCall from "../../voice/live-call.js";
 import { createBrowserCallDeps } from "../../voice/mock-call.js";
 import type { RealtimeSocketOptions } from "../../voice/realtime-socket.js";
@@ -33,6 +35,10 @@ const pillNavCss = readFileSync(
   path.join(process.cwd(), "app/src/ui/organisms/organisms.css"),
   "utf8",
 );
+const templatesCss = readFileSync(
+  path.join(process.cwd(), "app/src/ui/templates/templates.css"),
+  "utf8",
+);
 
 Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
 
@@ -53,28 +59,30 @@ it("limits the composer to the user message cap", async () => {
   );
 });
 
-it("keeps the profile action out of the conversation header and shows the message avatars", async () => {
+it.each(["fr", "en"] as const)("shows the conversation header actions and message avatars in %s", async (locale) => {
   vi.stubGlobal(
     "fetch",
     vi.fn<typeof fetch>(async () =>
       Response.json({ reply: "D'accord.", mocked: true, model: "mock" }),
     ),
   );
-  const view = await mount();
-  expect(view.container.querySelector('.chat-header [aria-label="Profil"]')).toBeNull();
+  const page = createElement(ChatPage, { mode: "conversation" });
+  const view = await mount(createElement(LocaleProvider, { locale, children: page }));
   await openConversation(view);
 
-  const header = view.container.querySelector(".chat-header");
-  expect(header?.querySelector('[aria-label="Profil"]')).toBeNull();
-  expect(header?.querySelector('[aria-label="Fermer"]')).not.toBeNull();
-  expect(header?.querySelector(".chat-title")?.textContent).toContain("Steve");
-  expect(header?.querySelector(".chat-title img")?.getAttribute("src")).toBe(
-    "/mascot/pfp-lavender-profile.webp",
-  );
+  const t = createTranslator(locale);
+  const header = view.container.querySelector<HTMLElement>(".ui-template-header");
+  const trailing = header?.querySelector<HTMLElement>(".ui-template-header__trailing");
+  if (!header || !trailing) throw new Error("missing conversation header or trailing slot");
+  expect(header.querySelector('[aria-label="Profil"]')).toBeNull();
+  expect(within(header).getByRole("heading", { level: 1, name: "Steve" })).toBeDefined();
+  expect(within(header).getByRole("link", { name: t("common.close") })).toBeDefined();
+  expect(within(trailing).getByRole("button", { name: t("chat.callSteve") })).toBeDefined();
+  expect(within(trailing).getByRole("button", { name: t("chat.endConversation") })).toBeDefined();
+  expect(within(trailing).getByText(t("chat.demoReplies"))).toBeDefined();
   expect(
     view.container.querySelector(".chat-avatar-agent img")?.getAttribute("src"),
   ).toBe("/mascot/pfp-lavender-profile.webp");
-  expect(header?.querySelector(".chat-header-spacer")).not.toBeNull();
   expect(view.container.querySelector(".chat-avatar-user")).not.toBeNull();
   expect(view.container.querySelector(".chat-avatar-agent")).not.toBeNull();
 });
@@ -89,23 +97,30 @@ it("renders the home greeting", async () => {
 it.each([{}, { ecrire: "1" }])("opens a focused conversation without Home or navigation for %j", async (query) => {
   const { container } = await mount(await Page({ searchParams: Promise.resolve(query) }));
   expect(container.querySelector(".chat-home-hero, .chat-greeting, .chat-header-home")).toBeNull();
-  expect(container.querySelector('nav, [role="navigation"]')).toBeNull();
+  expect(container.querySelector('nav, [role="navigation"], .app-nav, .app-tabbar, .ui-pill-nav')).toBeNull();
   expect(container.querySelector("h1")?.textContent).toBe("Steve");
+  expect(container.querySelector("main .ui-detail-template > .ui-sheet > .chat-scroll")).not.toBeNull();
   expect(document.activeElement).toBe(composerField(container));
 });
 
+// tabs.test.ts covers the origin mapping. This exercises the href and close action on the route.
 it.each([
+  ["home", "/"],
   ["agenda", "/agenda"],
   ["documents", "/documents"],
+  ["challenges", "/challenges"],
   [undefined, "/"],
   ["unknown", "/"],
-  ["//evil.example", "/"],
-  ["https://evil.example/", "/"],
+  ["//evil", "/"],
+  ["https://x", "/"],
+  ["/" + "vault", "/"],
   [["agenda", "documents"], "/"],
 ])("closes a conversation with origin %j to %s", async (from, href) => {
   stubReducedMotion();
-  const { container } = await mount(await Page({ searchParams: Promise.resolve({ from }) }));
-  await act(async () => closeButton(container).click());
+  const { container } = await mount(await Page({ searchParams: Promise.resolve(from === undefined ? {} : { from }) }));
+  const close = closeLink(container);
+  expect(close.getAttribute("href")).toBe(href);
+  await act(async () => close.click());
   expect(router.replace).toHaveBeenCalledExactlyOnceWith(href);
 });
 
@@ -120,7 +135,7 @@ it("submits the sleep discussion once and preserves the close destination", asyn
   }));
   expect(container.querySelector(".chat-user")?.textContent).toBe(sleepDiscussPrompt);
   expect(window.location.search).toBe("?from=home");
-  await act(async () => closeButton(container).click());
+  await act(async () => closeLink(container).click());
   expect(router.replace).toHaveBeenCalledExactlyOnceWith("/");
 });
 
@@ -208,7 +223,7 @@ it("anchors the mascot beside the greeting, behind the home cards", () => {
 it("paints the Steve link on Home and the field in chat", async () => {
   const canvas = designTokens.color.canvas;
   const style = document.createElement("style");
-  style.textContent = chatCss + pillNavCss;
+  style.textContent = pillNavCss + templatesCss + chatCss;
   document.head.append(style);
   vi.stubGlobal(
     "fetch",
@@ -228,14 +243,20 @@ it("paints the Steve link on Home and the field in chat", async () => {
     await act(async () => home.root.unmount());
     const view = await mount(await RootLayout({ children: createElement(ChatPage, { mode: "conversation" }) }));
     const field = composerField(view.container);
+    const sheet = field.closest(".ui-detail-template > .ui-sheet");
+    if (!(sheet instanceof HTMLElement)) throw new Error("missing conversation sheet");
+    const sheetStyle = getComputedStyle(sheet);
+    expect(sheetStyle.display).toBe("flex");
+    expect(sheetStyle.minBlockSize).toMatch(/^0(?:px)?$/);
+    expect(sheetStyle.padding).toBe("0px");
     expect(view.container.querySelectorAll(".chat-chip")).toHaveLength(0);
-    expect(view.container.querySelector('.chat-header [aria-label="Profil"]')).toBeNull();
+    expect(view.container.querySelector('.ui-template-header [aria-label="Profil"]')).toBeNull();
     await act(async () => setField(field, "Hello"));
     const send = view.container.querySelector('button[aria-label="Send"]');
     if (!(send instanceof HTMLButtonElement)) throw new Error("missing send button");
     await act(async () => send.click());
     const dock = view.container.querySelector(
-      ".chat-column > .chat-dock .chat-composer .chat-field",
+      ".ui-detail-template > .ui-sheet > .chat-dock .chat-composer .chat-field",
     );
     if (!(dock instanceof HTMLElement)) {
       throw new Error("missing chat composer");
@@ -315,7 +336,7 @@ it("hangs up an active call before leaving the conversation", async () => {
   const call = await mountCall();
   await clickCallControl(call.container, ".chat-thread-call");
   await call.connect();
-  await act(async () => closeButton(call.container).click());
+  await act(async () => closeLink(call.container).click());
   expect(call.end).toHaveBeenCalledExactlyOnceWith("hang-up");
   expect(call.container.querySelector(".chat-call-bar")).toBeNull();
   expect(router.replace).toHaveBeenCalledExactlyOnceWith("/");
@@ -756,7 +777,7 @@ it("closes once without an animation when motion is reduced", async () => {
   expect(router.replace).toHaveBeenCalledExactlyOnceWith("/");
 });
 
-it("closes once when the close button is pressed twice", async () => {
+it("closes once when the close link is activated twice", async () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   stubReply();
   const view = await mount();
@@ -890,12 +911,12 @@ it("does not send when Enter is pressed during the column exit", async () => {
 it("clears the pending exit timeout when the route unmounts", async () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   const first = await mount();
-  await act(async () => closeButton(first.container).click());
+  await act(async () => closeLink(first.container).click());
   await act(async () => first.root.unmount());
   await act(async () => { vi.advanceTimersByTime(100); });
 
   const second = await mount(await Page({ searchParams: Promise.resolve({ from: "agenda" }) }));
-  await act(async () => closeButton(second.container).click());
+  await act(async () => closeLink(second.container).click());
   await act(async () => { vi.advanceTimersByTime(140); });
   expect(router.replace).not.toHaveBeenCalled();
 
@@ -920,7 +941,7 @@ it("stops dictation when closing starts", async () => {
   );
 
   await act(async () => {
-    closeButton(view.container).click();
+    closeLink(view.container).click();
   });
 
   expect(dictateButton(view.container).getAttribute("aria-label")).toBe(
@@ -1079,7 +1100,7 @@ it("pins the chat page to the visual viewport when the keyboard resizes it", asy
     const page = view.container.querySelector(".chat-page");
     const thread = view.container.querySelector(".chat-scroll");
     const disclaimer = view.container.querySelector(
-      ".chat-column > .chat-dock .chat-disclaimer",
+      ".ui-detail-template > .ui-sheet > .chat-dock .chat-disclaimer",
     );
     if (
       !(page instanceof HTMLElement) ||
@@ -1487,7 +1508,7 @@ it("keeps the scroll position and shows a new-message pill when a reply arrives 
     session.thread.dispatchEvent(new Event("scroll"));
     await session.release("Voici la suite.");
     const pill = newMessagePill(session.container);
-    const dock = session.container.querySelector(".chat-column > .chat-dock");
+    const dock = session.container.querySelector(".ui-detail-template > .ui-sheet > .chat-dock");
     expect(dock instanceof HTMLElement).toBe(true);
     expect({
       text: pill?.textContent ?? null,
@@ -1832,7 +1853,7 @@ it.each([false, true])("hides the unread pill when closing (reduced motion: %s)"
     await session.release("Voici la suite.");
     expect(newMessagePill(session.container)).not.toBeNull();
 
-    await act(async () => closeButton(session.container).click());
+    await act(async () => closeLink(session.container).click());
     expect(newMessagePill(session.container)).toBeNull();
     if (!reduced) {
       expect(session.container.querySelector(".chat-column-leave")).not.toBeNull();
@@ -1868,7 +1889,7 @@ function stubReducedMotion(matches = true): () => void {
 
 async function openConversation(view: {
   container: ParentNode;
-}): Promise<HTMLButtonElement> {
+}): Promise<HTMLAnchorElement> {
   const field = writingField(view.container);
   if (!(field instanceof HTMLTextAreaElement)) {
     throw new Error("missing composer");
@@ -1883,12 +1904,12 @@ async function openConversation(view: {
   await act(async () => {
     send.click();
   });
-  return closeButton(view.container);
+  return closeLink(view.container);
 }
 
-function closeButton(container: ParentNode): HTMLButtonElement {
-  const close = container.querySelector('[aria-label="Fermer"]');
-  if (!(close instanceof HTMLButtonElement)) {
+function closeLink(container: ParentNode): HTMLAnchorElement {
+  const close = container.querySelector(".ui-template-header__back");
+  if (!(close instanceof HTMLAnchorElement)) {
     throw new Error("missing close control");
   }
   return close;
