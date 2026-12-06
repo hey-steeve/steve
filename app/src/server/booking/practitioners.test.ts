@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { demoPractitioners } from "../../app/directory/demo-practitioners";
+import { demoPractitioners } from "../../chat/demo-practitioners";
+import { runPractitionerSearch } from "../../app/chat/search-practitioners";
 import { resolvePractitionerSelection, searchBookingPractitioners } from "./practitioners";
 
 function bundle(rpps: string, specialty = "SM54") {
@@ -123,6 +124,27 @@ describe("resolvePractitionerSelection", () => {
     expect(out.kind === "selected" && out.practitioner.source).toBe("scripted");
     expect(out.kind === "selected" && out.practitioner.rpps).toBe(first?.rpps);
   });
+
+  it.each([["généraliste", "75011"], ["dermatologue", "75011"], ["ophtalmologue", "75018"], ["pédiatre", "75012"], ["dentiste", "75011"]])(
+    "resolves every chat demo search result for %s in %s",
+    async (specialty, postalCode) => {
+      vi.stubEnv("ESANTE_API_KEY", "");
+      vi.stubGlobal("fetch", vi.fn(() => Promise.reject(new Error("network call"))));
+      try {
+        const found = await runPractitionerSearch({ specialty, postalCode });
+        expect(found.kind).toBe("found");
+        const list = found.kind === "found" ? found.practitioners : [];
+        expect(list.length).toBeGreaterThan(0);
+        for (const item of list) {
+          const out = await resolvePractitionerSelection(item.rpps, demoDeps);
+          expect(out.kind).toBe("selected");
+        }
+      } finally {
+        vi.unstubAllEnvs();
+        vi.unstubAllGlobals();
+      }
+    },
+  );
 
   it("never falls back to the first demo practitioner", async () => {
     const out = await resolvePractitionerSelection("10000000099", demoDeps);

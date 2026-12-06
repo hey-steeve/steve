@@ -2,7 +2,7 @@
 // Plain data in, ranked results out, so the overlay stays a thin view.
 
 import { demoChallenges, demoInitialFriends, demoPeople } from "../community/demo";
-import { demoPractitioners } from "../app/directory/demo-practitioners";
+import { demoPractitioners } from "../chat/demo-practitioners";
 
 export type SearchKind = "page" | "challenge" | "friend" | "practitioner";
 

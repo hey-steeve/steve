@@ -7,7 +7,7 @@ import {
 import type { Practitioner } from "@steve/shared";
 import { parseDirectoryFilters } from "../../chat/directory-query";
 import { envString } from "../../app/api/env";
-import { demoPractitioners } from "../../app/directory/demo-practitioners";
+import { demoPractitioners } from "../../chat/demo-practitioners";
 import { live, scripted, type Sourced } from "../view-models/provenance";
 
 export type BookingPractitioner = Sourced<Practitioner>;

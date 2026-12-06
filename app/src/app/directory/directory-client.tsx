@@ -4,7 +4,7 @@ import { filterAndRankPractitioners, resolveSpecialty, validateDirectoryQuery } 
 import { conventionnements, type Conventionnement, type DirectoryQuery, type Practitioner } from "@steve/shared";
 import Link from "next/link";
 import { useState } from "react";
-import { demoPractitioners, parisOrigin } from "./demo-practitioners";
+import { demoPractitioners, parisOrigin } from "../../chat/demo-practitioners";
 
 // The directory matches French specialty names (Annuaire Santé). The form
 // speaks English, so each English name maps to the French term it searches.
