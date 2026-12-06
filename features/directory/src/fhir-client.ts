@@ -11,11 +11,13 @@ const CONTRACTED_EXT_URL =
 const GEOLOCATION_EXT_URL = "http://hl7.org/fhir/StructureDefinition/geolocation";
 const RPPS_OID_FRAGMENT = "1.2.250.1.71.4.2.1";
 const RPPS_RE = /^\d{11}$/;
+const BY_RPPS_COUNT = 10;
 
 export type PractitionerSourceFailureReason =
   | "missing-api-key"
   | "timeout"
   | "http"
+  | "rate-limited"
   | "network"
   | "malformed";
 
@@ -27,6 +29,10 @@ export type PractitionerSource = {
   readonly fetchPractitioners: (
     query: ValidatedDirectoryQuery,
   ) => Promise<PractitionerSourceOutcome>;
+};
+
+export type AnnuaireSanteClient = PractitionerSource & {
+  readonly fetchPractitionerByRpps: (rpps: string) => Promise<PractitionerSourceOutcome>;
 };
 
 export type AnnuaireSanteConfig = {
@@ -125,8 +131,8 @@ function extractName(practitioner: JsonObject): { firstName: string; lastName: s
 
 function extractSpecialty(
   role: JsonObject,
-  fallback: ValidatedDirectoryQuery["specialty"],
-): { code: string; label: string } {
+  fallback: ValidatedDirectoryQuery["specialty"] | undefined,
+): { code: string; label: string } | undefined {
   const fields = [role["specialty"], role["code"]];
   for (const field of fields) {
     for (const concept of asArray(field)) {
@@ -139,7 +145,7 @@ function extractSpecialty(
       }
     }
   }
-  return { code: fallback.code, label: fallback.label };
+  return fallback === undefined ? undefined : { code: fallback.code, label: fallback.label };
 }
 
 function normalizeResourceRef(reference: string, expectedType: "Practitioner" | "Organization"): string | undefined {
@@ -153,7 +159,7 @@ function normalizeResourceRef(reference: string, expectedType: "Practitioner" | 
 
 function parseBundle(
   raw: unknown,
-  query: ValidatedDirectoryQuery,
+  fallbackSpecialty: ValidatedDirectoryQuery["specialty"] | undefined,
 ): readonly Practitioner[] | null {
   if (!isRecord(raw) || raw["resourceType"] !== "Bundle") return null;
   if (raw["entry"] !== undefined && !Array.isArray(raw["entry"])) return null;
@@ -203,7 +209,8 @@ function parseBundle(
     const location = extractGeoPoint(addrRaw);
     const phone = extractPhone(role) ?? extractPhone(orgRes);
     const conventionnement = extractConventionnement(role);
-    const specialty = extractSpecialty(role, query.specialty);
+    const specialty = extractSpecialty(role, fallbackSpecialty);
+    if (!specialty) continue;
 
     results.push({
       rpps,
@@ -304,75 +311,96 @@ async function readBoundedText(
   }
 }
 
-export function createAnnuaireSanteClient(config: AnnuaireSanteConfig): PractitionerSource {
+export function createAnnuaireSanteClient(config: AnnuaireSanteConfig): AnnuaireSanteClient {
   const apiKey = config.apiKey.trim();
   const baseUrl = (config.baseUrl ?? ANNUAIRE_SANTE_FHIR_URL).replace(/\/+$/, "");
   const timeoutMs = config.timeoutMs ?? DIRECTORY_TIMEOUT_MS;
   const fetchFn = config.fetch ?? globalThis.fetch;
 
-  return {
-    async fetchPractitioners(query: ValidatedDirectoryQuery): Promise<PractitionerSourceOutcome> {
-      if (apiKey.length === 0) {
-        return { ok: false, reason: "missing-api-key" };
+  async function requestPractitioners(
+    params: URLSearchParams,
+    fallbackSpecialty: ValidatedDirectoryQuery["specialty"] | undefined,
+  ): Promise<PractitionerSourceOutcome> {
+    if (apiKey.length === 0) {
+      return { ok: false, reason: "missing-api-key" };
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+    try {
+      const response = await fetchFn(`${baseUrl}/PractitionerRole?${params.toString()}`, {
+        method: "GET",
+        headers: {
+          Accept: "application/fhir+json",
+          "ESANTE-API-KEY": apiKey,
+        },
+        signal: controller.signal,
+      });
+
+      if (!response.ok) {
+        response.body?.cancel().catch(() => undefined);
+        return { ok: false, reason: response.status === 429 ? "rate-limited" : "http" };
       }
 
-      const params = new URLSearchParams();
-      params.set("active", "true");
-      params.append("_include", "PractitionerRole:practitioner");
-      params.append("_include", "PractitionerRole:organization");
-      params.set("_count", String(Math.min(query.limit * 2, 100)));
+      const body = await readBoundedText(response, DIRECTORY_MAX_RESPONSE_BYTES, controller.signal);
+      if (!body.ok) {
+        return body;
+      }
 
+      let parsedJson: unknown;
+      try {
+        parsedJson = JSON.parse(body.text);
+      } catch {
+        return { ok: false, reason: "malformed" };
+      }
+
+      const practitioners = parseBundle(parsedJson, fallbackSpecialty);
+      if (practitioners === null) {
+        return { ok: false, reason: "malformed" };
+      }
+
+      return { ok: true, practitioners };
+    } catch {
+      return { ok: false, reason: controller.signal.aborted ? "timeout" : "network" };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  function baseParams(count: number): URLSearchParams {
+    const params = new URLSearchParams();
+    params.set("active", "true");
+    params.append("_include", "PractitionerRole:practitioner");
+    params.append("_include", "PractitionerRole:organization");
+    params.set("_count", String(count));
+    return params;
+  }
+
+  return {
+    fetchPractitioners(query: ValidatedDirectoryQuery): Promise<PractitionerSourceOutcome> {
+      const params = baseParams(Math.min(query.limit * 2, 100));
       if (query.specialty.kind === "specialty") {
         params.set("specialty", query.specialty.code);
       } else {
         params.set("role", query.specialty.code);
       }
-
       if (query.postalCode !== undefined) {
         params.set("organization.address-postalcode", query.postalCode);
       }
+      return requestPractitioners(params, query.specialty);
+    },
 
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), timeoutMs);
-
-      try {
-        const response = await fetchFn(`${baseUrl}/PractitionerRole?${params.toString()}`, {
-          method: "GET",
-          headers: {
-            Accept: "application/fhir+json",
-            "ESANTE-API-KEY": apiKey,
-          },
-          signal: controller.signal,
-        });
-
-        if (!response.ok) {
-          response.body?.cancel().catch(() => undefined);
-          return { ok: false, reason: "http" };
-        }
-
-        const body = await readBoundedText(response, DIRECTORY_MAX_RESPONSE_BYTES, controller.signal);
-        if (!body.ok) {
-          return body;
-        }
-
-        let parsedJson: unknown;
-        try {
-          parsedJson = JSON.parse(body.text);
-        } catch {
-          return { ok: false, reason: "malformed" };
-        }
-
-        const practitioners = parseBundle(parsedJson, query);
-        if (practitioners === null) {
-          return { ok: false, reason: "malformed" };
-        }
-
-        return { ok: true, practitioners };
-      } catch {
-        return { ok: false, reason: controller.signal.aborted ? "timeout" : "network" };
-      } finally {
-        clearTimeout(timer);
+    async fetchPractitionerByRpps(rpps: string): Promise<PractitionerSourceOutcome> {
+      if (!RPPS_RE.test(rpps)) {
+        return { ok: true, practitioners: [] };
       }
+      // The parser only accepts the raw 11 digit RPPS value, so the token search mirrors it.
+      const params = baseParams(BY_RPPS_COUNT);
+      params.set("practitioner.identifier", rpps);
+      const outcome = await requestPractitioners(params, undefined);
+      if (!outcome.ok) return outcome;
+      return { ok: true, practitioners: outcome.practitioners.filter((item) => item.rpps === rpps) };
     },
   };
 }

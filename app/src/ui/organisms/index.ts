@@ -8,6 +8,7 @@ export { ConfirmationCard } from "./confirmation-card";
 export { DocumentList } from "./document-list";
 export { HeroHeader } from "./hero-header";
 export { PillNav } from "./pill-nav";
+export { BookingCallButton, PractitionerDetail, PractitionerResults, PractitionerSearch } from "./practitioner";
 export { Sheet } from "./sheet";
 export { AppointmentList } from "./appointment-list";
 export { Transcript } from "./transcript";

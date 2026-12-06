@@ -7,7 +7,6 @@ import { allowlist, boundaryProblems, crossRouteImports, importSpecifiers, route
 const repoRoot = fileURLToPath(new URL("../..", import.meta.url));
 const appDir = join(repoRoot, "app/src/app");
 const BASELINE = Object.freeze([
-  "app/src/app/booking/booking-client.tsx -> app/src/app/directory/demo-practitioners",
   "app/src/app/chat/home-community.tsx -> app/src/app/challenges/community-ui",
   "app/src/app/chat/home-customize.tsx -> app/src/app/challenges/community-ui",
   "app/src/app/chat/home-memory.tsx -> app/src/app/challenges/community-ui",
@@ -47,7 +46,7 @@ describe("route boundary on the repo", () => {
 
   it("only shrinks the frozen baseline", () => {
     expect(allowlist.every((row) => BASELINE.includes(row))).toBe(true);
-    expect(BASELINE).toHaveLength(9);
+    expect(BASELINE).toHaveLength(8);
   });
 });
 

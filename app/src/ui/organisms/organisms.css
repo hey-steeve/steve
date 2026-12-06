@@ -285,12 +285,22 @@
   grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(var(--space-scale-4xl) * 3)), 1fr));
 }
 
-.ui-document-list {
+.ui-document-list, .ui-practitioner-results {
   display: grid;
   gap: var(--space-scale-sm);
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+.ui-practitioner-search, .ui-practitioner-detail { display: grid; gap: var(--space-scale-md); }
+.ui-practitioner-results .ui-list-row__text { justify-items: start; gap: var(--space-scale-xs); overflow-wrap: anywhere; }
+.ui-practitioner-detail {
+  justify-items: start;
+  overflow-wrap: anywhere;
+  padding: var(--space-scale-lg);
+  border-radius: var(--radius-scale-card);
+  background-color: var(--color-indigo-50);
 }
 
 /* Chat organisms and their gallery frame */
