@@ -1,5 +1,4 @@
 import { notificationAnswerValues } from "@steve/shared";
-import type { CatalogKey } from "../../i18n";
 import type { FollowUpState, ReminderErrorCode } from "@steve/reminders";
 
 export type NotificationAnswerValue = (typeof notificationAnswerValues)[number];
@@ -30,16 +29,6 @@ export function nextDueAt(
 
 export function dispatchedOutcome(outcomes: readonly { readonly outcome: "sent" | "skipped" | "failed" }[]): AdvanceOutcome {
   return { status: "dispatched", sent: outcomes.filter((item) => item.outcome === "sent").length };
-}
-
-const advanceKeys: Record<AdvanceOutcome["status"], CatalogKey> = {
-  dispatched: "reminders.advance.dispatched",
-  "nothing-due": "reminders.advance.nothing",
-  error: "reminders.advance.error",
-};
-
-export function advanceMessageKey(outcome: AdvanceOutcome): CatalogKey {
-  return advanceKeys[outcome.status];
 }
 
 /** Exhaustive over the service error codes. The raw message never leaves the server. */
