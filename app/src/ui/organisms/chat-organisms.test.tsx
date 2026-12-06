@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { designTokens } from "@steve/shared";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import type { ComponentProps } from "react";
+import { type ComponentProps, createRef } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CallBar, Composer, Transcript } from "./index";
 
@@ -55,6 +55,33 @@ describe("Transcript", () => {
     expect(rows[1]?.children.length).toBe(0);
   });
 
+  it("leads agent rows and trails user rows with the avatar, header above the bubble", () => {
+    render(<Transcript messages={[
+      { id: "a", role: "agent", text: "Hi", avatar: <i data-testid="av-a" />, header: <b>Head</b> },
+      { id: "u", role: "user", text: "Yo", avatar: <i data-testid="av-u" /> },
+    ]} />);
+    const [agent, user] = screen.getAllByRole("listitem");
+    expect(agent?.classList.contains("ui-transcript__row--avatar")).toBe(true);
+    expect(agent?.firstElementChild).toBe(screen.getByTestId("av-a"));
+    const agentBody = agent?.querySelector(".ui-transcript__body");
+    expect(Array.from(agentBody?.children ?? []).map((child) => child.textContent)).toEqual(["Head", "Hi"]);
+    expect(user?.lastElementChild).toBe(screen.getByTestId("av-u"));
+  });
+
+  it("renders a rich body in a div, keeps role alert on errors and marks urgent bubbles", () => {
+    render(<Transcript messages={[
+      { id: "r", role: "agent", text: "plain", body: <em>rich</em>, urgent: true, footer: <a href="tel:15">Call 15</a> },
+      { id: "e", role: "error", text: "Failed", footer: <a href="tel:3114">Call 3114</a> },
+    ]} />);
+    const rich = screen.getByText("rich").parentElement;
+    expect(rich?.tagName).toBe("DIV");
+    expect(rich?.classList.contains("ui-message-bubble--rich")).toBe(true);
+    expect(rich?.classList.contains("ui-message-bubble--urgent")).toBe(true);
+    const alert = screen.getByRole("alert");
+    expect(alert.textContent).toBe("Failed");
+    expect(alert.nextElementSibling?.getAttribute("href")).toBe("tel:3114");
+  });
+
   it("marks the pending bubble busy until the message is complete", () => {
     const message = { id: "partial", role: "agent", text: "Checking…" } as const;
     const { rerender } = render(<Transcript messages={[{ ...message, pending: true }]} />);
@@ -78,6 +105,14 @@ function renderComposer(overrides: Partial<ComponentProps<typeof Composer>> = {}
 }
 
 describe("Composer", () => {
+  it("disables only the action with actionDisabled and exposes the textarea through fieldRef", () => {
+    const fieldRef = createRef<HTMLTextAreaElement>();
+    renderComposer({ actionDisabled: true, fieldRef });
+    expect(fieldRef.current).toBe(screen.getByRole("textbox"));
+    expect(fieldRef.current?.disabled).toBe(false);
+    expect(screen.getByRole("button", { name: "Send" }).hasAttribute("disabled")).toBe(true);
+  });
+
   it("submits on Enter and prevents the default newline", () => {
     const { onSubmit, onAction } = renderComposer();
     const field = screen.getByRole("textbox", { name: "Message" });

@@ -1,3 +1,3 @@
 export function writingField(container: ParentNode): Element | null {
-  return container.querySelector(".chat-field");
+  return container.querySelector(".ui-composer textarea");
 }
