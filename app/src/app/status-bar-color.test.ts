@@ -9,6 +9,9 @@ import { afterEach, expect, it, vi } from "vitest";
 import { viewport } from "./chat/layout.js";
 import ChatPage from "./chat/chat-page.js";
 import { writingField } from "./chat/test-writing.js";
+import { createTranslator, LocaleProvider } from "../i18n";
+import { HomeScreen } from "./home-screen.js";
+import { homeFixture, homeStyles } from "./home-test-fixture.js";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({}) }));
 
@@ -28,7 +31,7 @@ it("pins theme-color to the flat page background", () => {
 
 it("paints the home screen and the chat screen with that flat page background", async () => {
   const style = document.createElement("style");
-  style.textContent = chatCss;
+  style.textContent = `${homeStyles}\n${chatCss}`;
   document.head.append(style);
   document.documentElement.style.setProperty("--color-page", page);
 
@@ -40,7 +43,14 @@ it("paints the home screen and the chat screen with that flat page background", 
   );
 
   const view = await mount();
-  const home = pageOf(view.container);
+  const home = view.container.querySelector(".ui-tab-screen");
+  if (!(home instanceof HTMLElement)) throw new Error("missing home screen");
+  const statusBar = view.container.querySelector(".ui-tab-screen__status-bar");
+  if (!(statusBar instanceof HTMLElement)) throw new Error("missing status bar surface");
+  expect(paint(statusBar)).toEqual({
+    backgroundColor: channels(page),
+    backgroundImage: "none",
+  });
   expect(paint(home)).toEqual({
     backgroundColor: channels(page),
     backgroundImage: "none",
@@ -132,7 +142,11 @@ async function mount(): Promise<{ container: HTMLDivElement; root: Root }> {
   const root = createRoot(container);
   roots.push(root);
   await act(async () => {
-    root.render(createElement(ChatPage, { key: "home", mode: "home" }));
+    root.render(createElement(LocaleProvider, {
+      key: "home",
+      locale: "fr",
+      children: createElement(HomeScreen, { data: homeFixture, firstName: "Peter", locale: "fr", t: createTranslator("fr") }),
+    }));
   });
   return { container, root };
 }

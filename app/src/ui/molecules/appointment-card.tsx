@@ -22,6 +22,7 @@ export type AppointmentCardProps = {
   title: string;
   subtitle?: string;
   detail?: string;
+  date?: string;
   time: string;
   icon?: ComponentProps<typeof IconChip>["name"];
   tone?: ComponentProps<typeof IconChip>["tone"];
@@ -30,11 +31,12 @@ export type AppointmentCardProps = {
 };
 
 export function AppointmentCard({
-  id, source, title, subtitle, detail, time, icon = "calendar", tone, reminder, headingLevel = 3,
+  id, source, title, subtitle, detail, date, time, icon = "calendar", tone, reminder, headingLevel = 3,
 }: AppointmentCardProps) {
   const heading = title.trim();
   const caption = subtitle?.trim();
   const address = detail?.trim();
+  const day = date?.trim();
   const displayTime = time.trim();
 
   return (
@@ -48,7 +50,7 @@ export function AppointmentCard({
             {address && <Text variant="caption">{address}</Text>}
           </div>
           <div className="ui-appointment-card__meta">
-            {displayTime && <TimePill time={displayTime} />}
+            {displayTime && <TimePill time={displayTime} {...(day && { date: day, variant: "soft" })} />}
             <ProvenanceTag source={source} />
           </div>
         </div>

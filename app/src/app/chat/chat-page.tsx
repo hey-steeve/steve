@@ -7,8 +7,7 @@ import { composerControl, type ComposerControl } from "../../chat/composer-contr
 import { demoUserAvatarSrc } from "../../chat/demo-user-avatar";
 import { parseDirectoryFilters, type DirectoryFilters } from "../../chat/directory-query";
 import type { ExchangeKind } from "../../chat/exchange";
-import { heroSrc, replyAvatarSrc, steveFace } from "../../chat/faces";
-import { homeGreeting } from "../../chat/home-greeting";
+import { replyAvatarSrc, steveFace } from "../../chat/faces";
 import { ChatMarkdown } from "../../chat/markdown";
 import { newMessageId } from "../../chat/message-id";
 import {
@@ -27,14 +26,11 @@ import { DetailTemplate } from "../../ui/templates";
 import type { CallDeps, ThreadMessage } from "../../voice/live-call";
 import { createBrowserCallDeps } from "../../voice/mock-call";
 import { useLiveCall, type ThreadEvent } from "../../voice/use-live-call";
-import { AppNav } from "../app-nav";
 import { steveHrefFor, tabIdFor, type returnHrefFor } from "../tabs";
 import { AgentCallBar, PhoneIcon } from "./agent-call-bar";
 import { DirectoryWidget } from "./directory-widget";
 import { LiveTrace, TraceSummary } from "./thinking-trace";
-import { HomeTopBar } from "./home-view";
-import { sleepDiscussPrompt } from "./home-community";
-import { HomeBlocks } from "./home-customize";
+import { sleepDiscussPrompt } from "./discuss-prompts";
 import { runPractitionerSearch, type DirectoryResult } from "./search-practitioners";
 import "./chat.css";
 import "./directory-widget.css";
@@ -65,14 +61,12 @@ type UiMessage = { readonly voice?: true } & (
     }
 );
 
-type ChatPageProps =
-  | { readonly mode: "home"; readonly patientFirstName?: string }
-  | {
-      readonly mode: "conversation";
-      readonly returnHref?: ReturnType<typeof returnHrefFor>;
-      readonly discussSleep?: boolean;
-      readonly callDeps?: CallDeps;
-    };
+type ChatPageProps = {
+  readonly mode: "conversation";
+  readonly returnHref?: ReturnType<typeof returnHrefFor>;
+  readonly discussSleep?: boolean;
+  readonly callDeps?: CallDeps;
+};
 
 export default function ChatPage(props: ChatPageProps) {
   const [session, setSession] = useState(0);
@@ -80,7 +74,7 @@ export default function ChatPage(props: ChatPageProps) {
     <ChatScreen
       {...props}
       key={session}
-      startDiscussion={session === 0 && props.mode === "conversation" && props.discussSleep === true}
+      startDiscussion={session === 0 && props.discussSleep === true}
       onNewConversation={() => setSession((current) => current + 1)}
     />
   );
@@ -92,8 +86,7 @@ function ChatScreen(props: ChatPageProps & {
 }) {
   const router = useRouter();
   const t = useT();
-  const home = props.mode === "home";
-  const returnHref = props.mode === "conversation" ? props.returnHref ?? "/" : "/";
+  const returnHref = props.returnHref ?? "/";
   const discussionPending = useRef(props.startDiscussion);
   const [messages, setMessages] = useState<readonly UiMessage[]>([]);
   const [draft, setDraft] = useState("");
@@ -109,7 +102,7 @@ function ChatScreen(props: ChatPageProps & {
   const [ended, setEnded] = useState(false);
   const newConversationRef = useRef<HTMLButtonElement>(null);
   const [showTranscript, setShowTranscript] = useState(true);
-  const [callDeps] = useState(() => (props.mode === "conversation" ? props.callDeps : undefined) ?? createBrowserCallDeps());
+  const [callDeps] = useState(() => props.callDeps ?? createBrowserCallDeps());
   const callNumber = useRef(0);
   const draftRef = useRef(draft);
   const busy = useRef(false);
@@ -144,10 +137,10 @@ function ChatScreen(props: ChatPageProps & {
   }, [ended]);
 
   useEffect(() => {
-    if (!home && !props.startDiscussion) {
+    if (!props.startDiscussion) {
       fieldRef.current?.focus();
     }
-  }, [home, props.startDiscussion]);
+  }, [props.startDiscussion]);
 
   useEffect(() => {
     if (!discussionPending.current) return;
@@ -656,31 +649,7 @@ function ChatScreen(props: ChatPageProps & {
           onRetry={startCall}
         />
         <div className="chat-scroll" ref={threadRef}>
-          {home && (
-            <div className="chat-hero">
-              <div className="chat-home-hero">
-                <div className="chat-home-brand">
-                  <h1 className="chat-greeting">
-                    {homeGreeting(props.patientFirstName)}
-                  </h1>
-                  <p className="chat-home-subtitle">
-                    I’ll help you organise your care.
-                  </p>
-                </div>
-                <img
-                  className="chat-hero-mascot"
-                  src={heroSrc}
-                  alt=""
-                  width={1459}
-                  height={1078}
-                />
-              </div>
-              <div className="chat-home-actions">
-                <HomeBlocks onDiscuss={() => router.push(`${steveHrefFor("home")}&discuss=sleep`)} />
-              </div>
-            </div>
-          )}
-          {!home && (messages.length > 0 || callOpen) && (
+          {(messages.length > 0 || callOpen) && (
             <ol className="chat-thread" aria-live="polite">
               {visibleMessages.map((message) =>
                 message.role === "user" ? (
@@ -761,7 +730,6 @@ function ChatScreen(props: ChatPageProps & {
             </ol>
           )}
         </div>
-        {home && <AppNav current="/" />}
         {unseenReply ? (
           <div className="chat-new-message-row">
             <button
@@ -774,33 +742,31 @@ function ChatScreen(props: ChatPageProps & {
             </button>
           </div>
         ) : null}
-        {!home && (
-          <div className="chat-dock chat-dock-enter">
-            {ended ? (
-              <section className="chat-ended" aria-labelledby="chat-ended-title">
-                <img
-                  className="chat-ended-mascot"
-                  src={steveFace.done}
-                  alt=""
-                  width={84}
-                  height={84}
-                />
-                <h2 id="chat-ended-title">Conversation ended</h2>
-                <button ref={newConversationRef} type="button" onClick={() => {
-                  if (!closing.current) props.onNewConversation();
-                }}>
-                  New conversation
-                </button>
-              </section>
-            ) : (
-              <>
-                {disclaimerLine}
-                {composer}
-              </>
-            )}
-            {footnote}
-          </div>
-        )}
+        <div className="chat-dock chat-dock-enter">
+          {ended ? (
+            <section className="chat-ended" aria-labelledby="chat-ended-title">
+              <img
+                className="chat-ended-mascot"
+                src={steveFace.done}
+                alt=""
+                width={84}
+                height={84}
+              />
+              <h2 id="chat-ended-title">Conversation ended</h2>
+              <button ref={newConversationRef} type="button" onClick={() => {
+                if (!closing.current) props.onNewConversation();
+              }}>
+                New conversation
+              </button>
+            </section>
+          ) : (
+            <>
+              {disclaimerLine}
+              {composer}
+            </>
+          )}
+          {footnote}
+        </div>
       </>
     );
   }
@@ -810,58 +776,45 @@ function ChatScreen(props: ChatPageProps & {
   const finishLabel = t("chat.endConversation");
 
   return (
-    <main
-      ref={pageRef}
-      className={home ? "chat-page chat-page-home" : "chat-page"}
-    >
+    <main ref={pageRef} className="chat-page">
       <div
         ref={columnRef}
         className={leaving ? "chat-column chat-column-leave" : "chat-column"}
       >
-        {home ? (
-          <>
-            <header className="chat-header chat-header-home">
-              <HomeTopBar firstName={props.patientFirstName} />
+        <DetailTemplate
+          title={t("app.name")}
+          backHref={returnHref}
+          backLabel={t("common.close")}
+          onBack={closeConversation}
+          trailing={callOpen || ended ? demoBadge : (
+            <>
+              <button
+                type="button"
+                className="chat-thread-call"
+                aria-label={callLabel}
+                title={callLabel}
+                onClick={startCall}
+              >
+                <PhoneIcon />
+              </button>
+              <button
+                type="button"
+                className="chat-finish"
+                aria-label={finishLabel}
+                title={finishLabel}
+                disabled={exchange === "awaiting"}
+                onClick={finishConversation}
+              >
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M11 4H5v16h6m-1-8h10m-4-4 4 4-4 4" />
+                </svg>
+              </button>
               {demoBadge}
-            </header>
-            {renderBody()}
-          </>
-        ) : (
-          <DetailTemplate
-            title={t("app.name")}
-            backHref={returnHref}
-            backLabel={t("common.close")}
-            onBack={closeConversation}
-            trailing={callOpen || ended ? demoBadge : (
-              <>
-                <button
-                  type="button"
-                  className="chat-thread-call"
-                  aria-label={callLabel}
-                  title={callLabel}
-                  onClick={startCall}
-                >
-                  <PhoneIcon />
-                </button>
-                <button
-                  type="button"
-                  className="chat-finish"
-                  aria-label={finishLabel}
-                  title={finishLabel}
-                  disabled={exchange === "awaiting"}
-                  onClick={finishConversation}
-                >
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <path d="M11 4H5v16h6m-1-8h10m-4-4 4 4-4 4" />
-                  </svg>
-                </button>
-                {demoBadge}
-              </>
-            )}
-          >
-            {renderBody()}
-          </DetailTemplate>
-        )}
+            </>
+          )}
+        >
+          {renderBody()}
+        </DetailTemplate>
       </div>
     </main>
   );

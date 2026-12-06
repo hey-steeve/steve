@@ -1,10 +1,13 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
 import { featureNavItems } from "./app/feature-shell";
+import { HomeScreen } from "./app/home-screen";
+import { homeTestProps } from "./app/home-test-fixture";
 import { appTabs } from "./app/tabs";
-import { homeAccountLinks, homeSpace } from "./chat/home-summary";
 import { premiumFeatures } from "./community/plan";
 import { baseSearchEntries, searchApp } from "./search/search";
 
@@ -93,8 +96,9 @@ it.each(removedPages)("keeps %s out of navigation, home, search, and premium fea
   const route = `/${page}`;
   expect(appTabs.map((item) => item.href)).not.toContain(route);
   expect(featureNavItems.map((item) => item.href)).not.toContain(route);
-  expect(homeAccountLinks.map((item) => item.href)).not.toContain(route);
-  expect(homeSpace.map((item) => item.href)).not.toContain(route);
+  const homeHrefs = [...renderToStaticMarkup(createElement(HomeScreen, homeTestProps)).matchAll(/href="([^"]*)"/g)].map((match) => match[1]);
+  expect(homeHrefs.length).toBeGreaterThan(0);
+  expect(homeHrefs).not.toContain(route);
   expect(searchApp(page, baseSearchEntries()).filter((item) => item.kind === "page")).toEqual([]);
   expect(Object.keys(premiumFeatures)).not.toContain(page);
 });
