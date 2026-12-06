@@ -41,11 +41,7 @@ it("maps every screen to its route and provides a fixture for each variant", () 
   ]);
   for (const screen of screens) {
     const fixtures = Object.fromEntries(variants.map((variant) => [variant.name, fixtureFor(screen, variant)]));
-    if (screen.name === "agenda") {
-      expect(fixtures["normal"]?.storage).toHaveProperty(["steve.plan.v1"], "alan");
-    } else {
-      expect(fixtures["normal"]?.storage).toEqual({});
-    }
+    expect(fixtures["normal"]?.storage).toEqual({});
     expect(fixtures["empty"]?.storage).toEqual({});
     expect(fixtures["error"]?.storage).toEqual(fixtures["normal"]?.storage);
     expect(fixtures["normal"]?.apiStatus).toBe(200);

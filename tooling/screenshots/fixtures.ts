@@ -49,8 +49,8 @@ export const screens: readonly Screen[] = [
   {
     name: "agenda",
     route: "/agenda",
-    heading: "My calendar",
-    storage: { "steve.plan.v1": "alan" },
+    heading: fr["agenda.title"],
+    storage: {},
     scenarios: { empty: { action: "empty-week" } },
   },
   { name: "ui-gallery", route: "/ui", heading: fr["gallery.title"], storage: {}, scenarios: {} },

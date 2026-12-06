@@ -7,6 +7,7 @@ import { createInterface } from "node:readline";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { chromium, type Browser, type Page, type Response } from "playwright";
+import { fr } from "../../app/src/i18n/catalogs/fr.ts";
 import {
   allowUrl,
   buildCommand,
@@ -38,8 +39,8 @@ async function prepareState(page: Page, action: ReturnType<typeof fixtureFor>["a
       await page.locator(".ui-tab-screen").waitFor({ state: "hidden" });
       break;
     case "empty-week":
-      await page.getByRole("button", { name: "Next week", exact: true }).click();
-      await page.getByRole("heading", { name: "No confirmed appointment that day", exact: true }).waitFor();
+      await page.getByRole("link", { name: fr["agenda.week.previous"], exact: true }).click();
+      await page.getByRole("heading", { name: fr["agenda.empty.title"], exact: true }).waitFor();
       break;
   }
 }
