@@ -64,7 +64,7 @@ export function MoleculeDemos() {
         <ReminderLine {...scripted.reminder} />
       </DemoSection>
       <DemoSection title={t("gallery.agenda.card")} data-ui-preview="molecules/AppointmentCard">
-        <AppointmentCard {...scripted} headingLevel={3} />
+        <AppointmentCard {...scripted} date={t("gallery.time.date")} headingLevel={3} />
         <AppointmentCard {...live} headingLevel={3} />
         <AppointmentCard id="minimal" source="live" title={live.title} time={live.time} />
       </DemoSection>

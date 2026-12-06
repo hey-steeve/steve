@@ -6,7 +6,6 @@ import { designTokens } from "@steve/shared";
 import { within } from "@testing-library/react";
 import { act, createElement, StrictMode } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { chatRequestLimits } from "../../chat/request.js";
 import { createTranslator, LocaleProvider } from "../../i18n";
@@ -16,7 +15,9 @@ import type { RealtimeSocketOptions } from "../../voice/realtime-socket.js";
 import { call15Now, call3114Now } from "../api/chat/emergency-templates.js";
 import RootLayout from "../layout.js";
 import ChatPage from "./chat-page.js";
-import { sleepDiscussPrompt } from "./home-community.js";
+import { sleepDiscussPrompt } from "./discuss-prompts.js";
+import { HomeScreen } from "../home-screen.js";
+import { homeTestProps } from "../home-test-fixture.js";
 import Page from "./page.js";
 import { writingField } from "./test-writing.js";
 
@@ -44,12 +45,6 @@ Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
 
 beforeEach(() => {
   router.replace.mockClear();
-});
-
-it("renders the home greeting without the removed profile action", () => {
-  const html = renderToStaticMarkup(createElement(ChatPage, { mode: "home" }));
-  expect(html).toContain('class="chat-greeting">Hello</h1>');
-  expect(html).not.toContain('aria-label="Profil"');
 });
 
 it("limits the composer to the user message cap", async () => {
@@ -87,16 +82,9 @@ it.each(["fr", "en"] as const)("shows the conversation header actions and messag
   expect(view.container.querySelector(".chat-avatar-agent")).not.toBeNull();
 });
 
-it("renders the home greeting", async () => {
-  const view = await mount(createElement(ChatPage, { mode: "home" }));
-  expect(view.container.querySelector(".chat-greeting")?.textContent).toBe("Hello");
-  expect(view.container.querySelector('[aria-label="Fermer"]')).toBeNull();
-  expect(view.container.querySelector(".chat-home-mark")).toBeNull();
-});
-
 it.each([{}, { ecrire: "1" }])("opens a focused conversation without Home or navigation for %j", async (query) => {
   const { container } = await mount(await Page({ searchParams: Promise.resolve(query) }));
-  expect(container.querySelector(".chat-home-hero, .chat-greeting, .chat-header-home")).toBeNull();
+  expect(container.querySelector(".chat-home-hero, .chat-greeting, .chat-header-home, .ui-hero-header, .ui-tab-screen")).toBeNull();
   expect(container.querySelector('nav, [role="navigation"], .app-nav, .app-tabbar, .ui-pill-nav')).toBeNull();
   expect(container.querySelector("h1")?.textContent).toBe("Steve");
   expect(container.querySelector("main .ui-detail-template > .ui-sheet > .chat-scroll")).not.toBeNull();
@@ -150,76 +138,6 @@ it.each([
   expect(composerField(container).value).toBe("");
 });
 
-it("shows the HD bubbles pose resting on the home card", () => {
-  const html = renderToStaticMarkup(createElement(ChatPage, { mode: "home" }));
-  const host = document.createElement("div");
-  host.innerHTML = html;
-  const img = host.querySelector(".chat-hero-mascot");
-  if (!(img instanceof HTMLImageElement)) {
-    throw new Error("missing home hero");
-  }
-  expect(img.getAttribute("src")).toBe("/mascot/bubbles-hd.webp");
-  expect(img.getAttribute("width")).toBe("1459");
-  expect(img.getAttribute("height")).toBe("1078");
-  const heroStart = chatCss.indexOf(".chat-hero-mascot {");
-  const heroEnd = chatCss.indexOf("}", heroStart);
-  if (heroStart < 0 || heroEnd < 0) {
-    throw new Error("missing home hero rule");
-  }
-  const hero = chatCss.slice(heroStart, heroEnd);
-  expect({
-    alt: img.getAttribute("alt"),
-    overlap: chatCss.includes("--mascot-overlap"),
-    fit: hero.includes("object-fit: contain;"),
-    float: chatCss.includes("float"),
-    aspect: hero.includes("aspect-ratio: 1459 / 1078"),
-    shadow: hero.includes("filter:") || hero.includes("box-shadow"),
-    inert: hero.includes("pointer-events: none;"),
-  }).toEqual({
-    alt: "",
-    overlap: false,
-    fit: true,
-    float: false,
-    aspect: true,
-    shadow: false,
-    inert: true,
-  });
-});
-
-it("anchors the mascot beside the greeting, behind the home cards", () => {
-  const html = renderToStaticMarkup(createElement(ChatPage, { mode: "home" }));
-  const host = document.createElement("div");
-  host.innerHTML = html;
-  const img = host.querySelector(".chat-hero-mascot");
-  if (!(img instanceof HTMLImageElement)) {
-    throw new Error("missing home hero");
-  }
-  const heroStart = chatCss.indexOf(".chat-hero-mascot {");
-  const heroEnd = chatCss.indexOf("}", heroStart);
-  if (heroStart < 0 || heroEnd < 0) {
-    throw new Error("missing hero rule");
-  }
-  const hero = chatCss.slice(heroStart, heroEnd);
-  expect(img.closest(".chat-home-hero")?.querySelector(".chat-greeting")).not.toBeNull();
-  expect({
-    width: img.getAttribute("width"),
-    height: img.getAttribute("height"),
-    aspect: hero.includes("aspect-ratio: 1459 / 1078"),
-    absolute: hero.includes("position: absolute;"),
-    right: hero.includes("right: -48px;"),
-    below: hero.includes("z-index: 1;"),
-  }).toEqual({
-    width: "1459",
-    height: "1078",
-    aspect: true,
-    absolute: true,
-    right: true,
-    below: true,
-  });
-  const actionsStart = chatCss.indexOf(".chat-home-actions {");
-  expect(chatCss.slice(actionsStart, chatCss.indexOf("}", actionsStart))).toContain("z-index: 3;");
-});
-
 it("paints the Steve link on Home and the field in chat", async () => {
   const canvas = designTokens.color.canvas;
   const style = document.createElement("style");
@@ -233,7 +151,7 @@ it("paints the Steve link on Home and the field in chat", async () => {
     ),
   );
   try {
-    const home = await mount(await RootLayout({ children: createElement(ChatPage, { mode: "home" }) }));
+    const home = await mount(await RootLayout({ children: createElement(LocaleProvider, { locale: "fr", children: createElement(HomeScreen, homeTestProps) }) }));
     const call = home.container.querySelector(".ui-pill-nav__steve");
     if (!(call instanceof HTMLElement)) {
       throw new Error("missing home Steve button");

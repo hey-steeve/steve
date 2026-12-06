@@ -6,6 +6,25 @@
 
 .ui-tab-template { display: grid; }
 
+.ui-tab-screen {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  min-block-size: 100dvh;
+  padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left);
+  background-color: var(--color-page);
+}
+
+.ui-tab-screen__status-bar {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 2;
+  min-block-size: max(var(--space-scale-md), env(safe-area-inset-top));
+  background-color: var(--color-page);
+}
+
+.ui-tab-screen > .ui-tab-template { grid-template-rows: auto 1fr auto; }
+.ui-tab-screen .ui-sheet { padding-block-end: calc(var(--space-scale-4xl) * 3 + env(safe-area-inset-bottom)); }
+
 .ui-tab-template__nav {
   position: sticky;
   inset-block-end: var(--space-scale-xl);

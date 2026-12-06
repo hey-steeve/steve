@@ -11,6 +11,9 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({}) }));
 
 import ChatPage from "./chat-page.js";
 import { writingField } from "./test-writing.js";
+import { LocaleProvider } from "../../i18n";
+import { HomeScreen } from "../home-screen.js";
+import { homeTestProps } from "../home-test-fixture.js";
 
 Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
 
@@ -24,9 +27,9 @@ afterEach(() => {
 });
 
 it("keeps the home header clear when no profile action is part of the layout", async () => {
-  const view = await mount("home");
-  expect(view.container.querySelector(".chat-header-home")).not.toBeNull();
-  expect(view.container.querySelector(".chat-header-home .chat-profile")).toBeNull();
+  const view = await mountHome();
+  expect(view.container.querySelector(".ui-hero-header")).not.toBeNull();
+  expect(view.container.querySelector(".chat-profile")).toBeNull();
 });
 
 it("keeps the message glyph when no demo avatar is set", async () => {
@@ -60,13 +63,24 @@ it("keeps the message glyph when no demo avatar is set", async () => {
   expect(avatar.querySelector("svg")).not.toBeNull();
 });
 
-async function mount(mode: "home" | "conversation" = "conversation"): Promise<{ container: HTMLDivElement }> {
+async function mount(): Promise<{ container: HTMLDivElement }> {
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container);
   roots.push(root);
   await act(async () => {
-    root.render(createElement(ChatPage, { mode }));
+    root.render(createElement(ChatPage, { mode: "conversation" }));
+  });
+  return { container };
+}
+
+async function mountHome(): Promise<{ container: HTMLDivElement }> {
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  roots.push(root);
+  await act(async () => {
+    root.render(createElement(LocaleProvider, { locale: "fr", children: createElement(HomeScreen, homeTestProps) }));
   });
   return { container };
 }

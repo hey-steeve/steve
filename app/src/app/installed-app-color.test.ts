@@ -8,7 +8,9 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
 import { viewport as chatViewport } from "./chat/layout.js";
-import ChatPage from "./chat/chat-page.js";
+import { createTranslator, LocaleProvider } from "../i18n";
+import { HomeScreen } from "./home-screen.js";
+import { homeFixture, homeStyles } from "./home-test-fixture.js";
 import RootLayout, { viewport } from "./layout.js";
 
 vi.mock("next/font/local", () => ({
@@ -57,7 +59,7 @@ it("matches the installed app to the flat page background", async () => {
 
   const style = document.createElement("style");
   style.textContent = [
-    readFileSync(path.join(appDir, "globals.css"), "utf8"),
+    homeStyles,
     readFileSync(path.join(appDir, "chat/chat.css"), "utf8"),
   ].join("\n");
   document.head.append(style);
@@ -69,11 +71,14 @@ it("matches the installed app to the flat page background", async () => {
     ),
   );
 
-  await mount(await RootLayout({ children: createElement(ChatPage, { mode: "home" }) }));
+  await mount(await RootLayout({ children: createElement(LocaleProvider, {
+    locale: "fr",
+    children: createElement(HomeScreen, { data: homeFixture, firstName: "Peter", locale: "fr", t: createTranslator("fr") }),
+  }) }));
 
-  const screen = document.querySelector(".chat-page");
+  const screen = document.querySelector(".ui-tab-screen");
   if (!(screen instanceof HTMLElement)) {
-    throw new Error("missing chat page");
+    throw new Error("missing home screen");
   }
   const painted = {
     backgroundColor: channels(page),

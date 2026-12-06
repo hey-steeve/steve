@@ -36,7 +36,7 @@ async function prepareState(page: Page, action: ReturnType<typeof fixtureFor>["a
       await page.getByRole("textbox", { name: "Message for Steve", exact: true }).fill("Hello, Steve.");
       await page.getByRole("button", { name: "Send", exact: true }).click();
       await page.getByRole("alert").filter({ hasText: mockError }).waitFor();
-      await page.locator(".chat-hero").waitFor({ state: "hidden" });
+      await page.locator(".ui-tab-screen").waitFor({ state: "hidden" });
       break;
     case "empty-week":
       await page.getByRole("link", { name: fr["agenda.week.previous"], exact: true }).click();
