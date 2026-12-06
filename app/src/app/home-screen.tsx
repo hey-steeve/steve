@@ -71,6 +71,8 @@ export function HomeScreen({ data, firstName, locale, t }: HomeScreenProps) {
           },
         ]} row={{
           href: "/booking", icon: "phone", tone: "mint", title: t("home.booking.title"), subtitle: t("home.booking.subtitle"),
+        }} extraRow={{
+          href: "/reminders", icon: "bell", tone: "lavender", title: t("reminders.link.title"), subtitle: t("reminders.link.subtitle"),
         }} />
       </TabTemplate>
     </main>

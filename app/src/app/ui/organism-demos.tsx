@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useLocale, useT } from "../../i18n";
 import { CardSurface, Heading, Icon, IconChip, Text, TimePill } from "../../ui/atoms";
 import { ListRow, StatCard } from "../../ui/molecules";
-import { CardGrid, CardGridItem, HeroHeader, PillNav, Sheet, AppointmentList, WeekStrip } from "../../ui/organisms";
+import { ActionPanel, CardGrid, CardGridItem, HeroHeader, PillNav, Sheet, AppointmentList, WeekStrip } from "../../ui/organisms";
 import { agendaAppointments } from "./agenda-fixtures";
 
 const mascotAvatar = "/mascot/pfp-lavender-profile.webp";
@@ -80,6 +80,16 @@ export function OrganismDemos() {
               <PillNav items={items} center={center} active={active} />
             </div>
           ))}
+        </div>
+      </CardSurface>
+      <CardSurface>
+        <Heading level={2}>{t("reminders.followUp.title")}</Heading>
+        <div className="ui-gallery-stack" data-ui-preview="organisms/ActionPanel">
+          <ActionPanel id="gallery-action-panel" title={t("reminders.followUp.title")} source="scripted" text={t("reminders.followUp.question")}
+            actions={[
+              { id: "yes", label: t("reminders.followUp.yes"), onClick: demoAction },
+              { id: "no", label: t("reminders.followUp.no"), variant: "secondary", onClick: demoAction },
+            ]} />
         </div>
       </CardSurface>
       <CardSurface>

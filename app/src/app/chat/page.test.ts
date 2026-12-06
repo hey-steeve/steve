@@ -195,32 +195,32 @@ it("starts one live call from an empty conversation and shows its connection sta
   expect(call.container.querySelector(".chat-thread-call")).not.toBeNull();
   await clickCallControl(call.container, ".chat-thread-call");
   expect(call.start).toHaveBeenCalledExactlyOnceWith([]);
-  expect(call.container.querySelector(".chat-call-bar [role='status']")?.textContent)
+  expect(call.container.querySelector(".ui-call-bar [role='status']")?.textContent)
     .toBe("Connecting…");
   expect(call.container.querySelectorAll(".ui-transcript li")).toHaveLength(0);
-  expect(call.container.querySelector(".chat-call-bar img")?.getAttribute("src"))
+  expect(call.container.querySelector(".ui-call-bar img")?.getAttribute("src"))
     .toBe("/demo/steve-call-avatar.webp");
-  expect(call.container.querySelector<HTMLButtonElement>(".chat-call-control")?.disabled)
+  expect(call.container.querySelector<HTMLButtonElement>('[aria-label="Mute mic"]')?.disabled)
     .toBe(true);
   await call.connect();
-  expect(call.container.querySelector(".chat-call-wave")?.getAttribute("data-activity"))
+  expect(call.container.querySelector(".ui-call-bar__wave")?.getAttribute("data-activity"))
     .toBe("listening");
   await call.emit({ type: "response.created", responseId: "reply" });
-  expect(call.container.querySelector(".chat-call-wave")?.getAttribute("data-activity"))
+  expect(call.container.querySelector(".ui-call-bar__wave")?.getAttribute("data-activity"))
     .toBe("speaking");
-  expect(call.container.querySelector(".chat-call-bar-subtitle")?.textContent).toBe("Steve is speaking");
+  expect(call.container.querySelector(".ui-call-bar__status span")?.textContent).toBe("Steve is speaking");
 });
 
 it("says the call is a voiceless demo when the session is mocked", async () => {
   const call = await mountCall(undefined, true);
   await clickCallControl(call.container, ".chat-thread-call");
-  expect(call.container.querySelector(".chat-call-bar-title")?.textContent).toBe("Demo mode");
-  expect(call.container.querySelector(".chat-call-bar-subtitle")?.textContent)
+  expect(call.container.querySelector(".ui-call-bar__status strong")?.textContent).toBe("Demo mode");
+  expect(call.container.querySelector(".ui-call-bar__status span")?.textContent)
     .toBe("Voice off");
-  expect(call.container.querySelector(".chat-call-wave")).toBeNull();
+  expect(call.container.querySelector(".ui-call-bar__wave")).toBeNull();
   expect(call.container.querySelector<HTMLButtonElement>('[aria-label="Mute mic"]')?.disabled)
     .toBe(true);
-  await clickCallControl(call.container, ".chat-call-end");
+  await clickCallControl(call.container, ".ui-call-bar__end");
   expect(call.end).toHaveBeenCalledExactlyOnceWith("hang-up");
 });
 
@@ -257,7 +257,7 @@ it("hangs up an active call before leaving the conversation", async () => {
   await call.connect();
   await act(async () => closeLink(call.container).click());
   expect(call.end).toHaveBeenCalledExactlyOnceWith("hang-up");
-  expect(call.container.querySelector(".chat-call-bar")).toBeNull();
+  expect(call.container.querySelector(".ui-call-bar")).toBeNull();
   expect(router.replace).toHaveBeenCalledExactlyOnceWith("/");
 });
 
@@ -267,13 +267,13 @@ it("mutes and unmutes the live call and removes the bar on hang-up", async () =>
   await call.connect();
   const mute = await clickCallControl(call.container, '[aria-label="Mute mic"]');
   expect(mute.getAttribute("aria-pressed")).toBe("true");
-  expect(call.container.querySelector(".chat-call-bar-subtitle")?.textContent).toBe("Mic muted");
+  expect(call.container.querySelector(".ui-call-bar__status span")?.textContent).toBe("Mic muted");
   await clickCallControl(call.container, '[aria-label="Mute mic"]');
   expect(call.setMuted.mock.calls).toEqual([[true], [false]]);
   expect(mute.getAttribute("aria-pressed")).toBe("false");
-  await clickCallControl(call.container, ".chat-call-end");
+  await clickCallControl(call.container, ".ui-call-bar__end");
   expect(call.end).toHaveBeenCalledExactlyOnceWith("hang-up");
-  expect(call.container.querySelector(".chat-call-bar")).toBeNull();
+  expect(call.container.querySelector(".ui-call-bar")).toBeNull();
   // The call started from the chat bar, so hanging up lands back on it.
   expect(call.container.querySelector(".ui-composer textarea")).not.toBeNull();
 });
@@ -310,7 +310,7 @@ it("replaces live transcripts in place and keeps emergency sentences and actions
   await call.emit({ type: "input.transcription_updated", itemId: "draft", text: "Inachevé" });
   expect(call.container.querySelectorAll(".ui-message-bubble--user")).toHaveLength(2);
   await clickCallControl(call.container, '[aria-label="Show transcript"]');
-  await clickCallControl(call.container, ".chat-call-end");
+  await clickCallControl(call.container, ".ui-call-bar__end");
   expect([...call.container.querySelectorAll(".ui-message-bubble--user")].map((p) => p.textContent))
     .toEqual(["Phrase finale"]);
   expect(call.container.querySelectorAll(".chat-emergency-calls a")).toHaveLength(2);
@@ -340,7 +340,7 @@ it("shows offered phone actions without forcing speech", async () => {
     .toBe("Call 3114");
   expect(call.container.querySelector(".chat-agent-text")).toBeNull();
   expect(call.forceMessage).not.toHaveBeenCalled();
-  await clickCallControl(call.container, ".chat-call-end");
+  await clickCallControl(call.container, ".ui-call-bar__end");
   await openConversation(call);
   const requestBody: unknown = JSON.parse(String(fetch.mock.calls[0]?.[1]?.body));
   expect(requestBody).toEqual({
@@ -364,7 +364,7 @@ it("posts consecutive finalized call turns in order when the thread continues in
   await call.connect();
   await call.emit({ type: "input.transcription_completed", itemId: "first", text: "Vous m'entendez ?" });
   await call.emit({ type: "input.transcription_completed", itemId: "second", text: "J'ai besoin d'aide." });
-  await clickCallControl(call.container, ".chat-call-end");
+  await clickCallControl(call.container, ".ui-call-bar__end");
   await openConversation(call);
   expect(fetch.mock.calls[0]?.[0]).toBe("/api/chat");
   const requestBody: unknown = JSON.parse(String(fetch.mock.calls[0]?.[1]?.body));
@@ -422,7 +422,7 @@ async function mountCall(triage?: liveCall.CallDeps["triage"], mockSocket = fals
     clearTimeout() {},
     triage: triage ?? (async () => null),
   });
-  const view = await mount(createElement(ChatPage, { mode: "conversation", callDeps }));
+  const view = await mount(createElement(LocaleProvider, { locale: "en", children: createElement(ChatPage, { mode: "conversation", callDeps }) }));
   function currentSocket() {
     if (socket === undefined) throw new Error("missing live socket");
     return socket;

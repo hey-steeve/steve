@@ -6,7 +6,7 @@ import { designTokens } from "@steve/shared";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { type ComponentProps, createRef } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CallBar, Composer, Transcript } from "./index";
+import { CallBar, CallPanel, Composer, Transcript } from "./index";
 
 afterEach(cleanup);
 
@@ -305,5 +305,28 @@ describe("CallBar", () => {
       expect(button.hasAttribute("aria-label")).toBe(false);
       expect(button.hasAttribute("title")).toBe(false);
     }
+  });
+});
+
+describe("CallPanel", () => {
+  it("names the section by its heading and runs the action once", () => {
+    const onAction = vi.fn();
+    const ref = createRef<HTMLButtonElement>();
+    render(<CallPanel image={<img alt="" src="/m.webp" />} heading=" Ended " actionLabel=" Again " onAction={onAction} actionRef={ref} />);
+    const region = screen.getByRole("region", { name: "Ended" });
+    expect(within(region).getByRole("heading", { level: 2 }).textContent).toBe("Ended");
+    const button = within(region).getByRole("button", { name: "Again" });
+    expect(ref.current).toBe(button);
+    fireEvent.click(button);
+    expect(onAction).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows a status message and leaves out the action without a handler or a blank label", () => {
+    const { rerender } = render(<CallPanel image={null} status=" Cut off " actionLabel="Retry" />);
+    expect(screen.getByRole("status").textContent).toBe("Cut off");
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(screen.queryByRole("region")).toBeNull();
+    rerender(<CallPanel image={null} status="Cut off" actionLabel=" " onAction={vi.fn()} />);
+    expect(screen.queryByRole("button")).toBeNull();
   });
 });
