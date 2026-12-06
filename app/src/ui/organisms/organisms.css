@@ -163,6 +163,58 @@
   gap: var(--space-scale-sm);
 }
 
+.ui-week-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(calc(var(--space-scale-4xl) + var(--space-scale-xs)), 1fr));
+  gap: var(--space-scale-xs);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ui-week-strip .ui-day-chip {
+  box-sizing: border-box;
+  inline-size: 100%;
+  grid-template-rows: auto auto var(--space-scale-xs);
+  padding-inline: var(--space-scale-xs);
+}
+
+.ui-week-strip .ui-day-chip[aria-pressed="false"] { border-color: var(--frost-border-week-day); }
+.ui-week-strip .ui-day-chip:focus-visible { outline-offset: calc(var(--space-scale-xs) / 4); }
+
+.ui-appointment-list,
+.ui-appointment-list__group { display: grid; gap: var(--space-scale-md); }
+.ui-appointment-list { gap: var(--space-scale-lg); }
+.ui-appointment-list__group > .ui-heading { line-height: var(--type-scale-line-height-number); }
+.ui-appointment-list__group > .ui-heading .ui-text { color: var(--color-caption); }
+
+.ui-gallery-agenda > .ui-hero-header {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  padding-block-start: calc(var(--space-scale-4xl) + var(--space-scale-lg));
+}
+
+.ui-gallery-agenda .ui-hero-header__body { display: block; }
+.ui-gallery-agenda .ui-hero-header__intro .ui-heading { font-size: var(--type-scale-size-agenda-heading); letter-spacing: var(--type-scale-letter-spacing-agenda-heading); }
+.ui-gallery-agenda .ui-week-strip { grid-column: 1 / -1; }
+.ui-gallery-agenda .ui-big-number {
+  justify-items: center;
+  gap: var(--space-scale-xs);
+  padding: var(--space-scale-sm);
+  border: calc(var(--space-scale-xs) / 4) solid var(--frost-border-agenda-total);
+  border-radius: var(--radius-scale-card);
+  background-color: var(--frost-fill-agenda-total);
+}
+
+.ui-gallery-agenda .ui-big-number__value {
+  font-size: var(--type-scale-size-agenda-number);
+  font-weight: var(--type-scale-weight-agenda-number);
+  line-height: var(--type-scale-line-height-number);
+}
+
+.ui-gallery-agenda .ui-big-number figcaption { font-size: var(--type-scale-size-caption); font-weight: var(--type-scale-weight-button); }
+.ui-gallery-agenda .ui-sheet > .ui-heading { font-size: var(--type-scale-size-section-heading); letter-spacing: var(--type-scale-letter-spacing-section-heading); }
+
 .ui-confirmation { display: grid; gap: var(--space-scale-sm); }
 .ui-confirmation > p { margin: 0; text-align: center; }
 

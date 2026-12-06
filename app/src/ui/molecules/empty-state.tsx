@@ -14,8 +14,8 @@ export function EmptyState({ icon, title, description, level = 2, actionLabel, o
   return (
     <div className="ui-empty-state">
       <IconChip name={icon} />
-      {title.trim() && <Heading level={level}>{title}</Heading>}
-      {description?.trim() && <Text>{description}</Text>}
+      {title.trim() && <Heading level={level}>{title.trim()}</Heading>}
+      {description?.trim() && <Text>{description.trim()}</Text>}
       {actionLabel?.trim() && onAction && <Button onClick={onAction}>{actionLabel}</Button>}
     </div>
   );

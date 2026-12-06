@@ -68,6 +68,7 @@ it("shows every export of the four UI layers", async () => {
   expect(missingGalleryExports({ atoms, molecules, organisms, templates }, [gallery, ...demos])).toEqual([]);
   expect(screen.queryByRole("img", { name: "Utilisateur" })).toBeNull();
   expect(screen.getByRole("img", { name: "Trophée" })).toBeDefined();
+  expect(screen.getByRole("img", { name: "Cloche" })).toBeDefined();
   expect(screen.getByRole("img", { name: "Horloge" })).toBeDefined();
   expect(screen.getByRole("img", { name: "Information" })).toBeDefined();
   const t = createTranslator("fr");
@@ -113,7 +114,7 @@ it("previews every selection state and the assembled shell", () => {
   render(<LocaleProvider locale="fr"><OrganismDemos /></LocaleProvider>);
   const navs = screen.getAllByRole("navigation", { name: "Navigation principale" });
   expect(navs.map((nav) => within(nav).queryByRole("link", { current: "page" })?.getAttribute("href"))).toEqual([
-    "#shell", "#shell-agenda", "#gallery-nav-steve", "#gallery-nav-documents", "#gallery-nav-challenges", undefined, "#shell",
+    "#shell", "#shell-agenda", "#gallery-nav-steve", "#gallery-nav-documents", "#gallery-nav-challenges", undefined, "#shell", "#agenda",
   ]);
   expect(screen.getAllByRole("heading", { name: "Bonjour Camille" })).toHaveLength(3);
   const sheet = within(screen.getByRole("region", { name: "Prochain rendez-vous" }));
@@ -175,3 +176,54 @@ it.each(["production", "test"])("rechecks the exact gallery opt-in on each %s re
   vi.stubEnv("STEVE_UI_GALLERY", undefined);
   await expect(GalleryPage()).rejects.toThrow("Gallery not found");
 });
+
+it.each([
+  ["fr", "Agenda", "Rendez-vous de la semaine", "Semaine du 7 décembre", "Lundi 7 décembre, aucun rendez-vous",
+    "Mardi 8 décembre, 1 rendez-vous", "Mardi 8 décembre", "Jeudi 10 décembre", "Démo", "09:30", "14:15"],
+  ["en", "Calendar", "Appointments this week", "Week of December 7", "Monday, December 7, no appointments",
+    "Tuesday, December 8, 1 appointment", "Tuesday, December 8", "Thursday, December 10", "Demo", "9:30 AM", "2:15 PM"],
+] as const)("shows selection states and the localized agenda composition in %s",
+  (locale, agenda, appointments, week, monday, tuesday, firstDate, secondDate, tag, firstTime, secondTime) => {
+    const { container } = render(<LocaleProvider locale={locale}><OrganismDemos /></LocaleProvider>);
+    const t = createTranslator(locale);
+    const doctor = t("gallery.agenda.doctor");
+    const dentist = t("gallery.agenda.dentist");
+    const frame = container.querySelector<HTMLElement>("#agenda");
+    if (!frame) throw new Error("Missing agenda composition");
+    const composition = within(frame);
+    expect(composition.getByRole("heading", { name: agenda })).toBeDefined();
+    expect(composition.getByRole("link", { name: agenda, current: "page" })).toBeDefined();
+    const days = within(composition.getByRole("list", { name: week }));
+    expect(days.getByRole("button", { name: monday, pressed: true })).toBeDefined();
+    expect(days.getByRole("button", { name: tuesday, pressed: false }).querySelector(".ui-day-chip__dot")).not.toBeNull();
+
+    const sheet = within(composition.getByRole("region", { name: appointments }));
+    expect(sheet.getAllByRole("heading")).toEqual([
+      sheet.getByRole("heading", { name: appointments, level: 3 }),
+      sheet.getByRole("heading", { name: firstDate, level: 4 }),
+      sheet.getByRole("heading", { name: doctor, level: 5 }),
+      sheet.getByRole("heading", { name: secondDate, level: 4 }),
+      sheet.getByRole("heading", { name: dentist, level: 5 }),
+    ]);
+    expect(sheet.getAllByRole("article").map((article) => article.querySelector(".ui-tag--demo")?.textContent)).toEqual([tag, undefined]);
+    expect(sheet.getByText(firstTime)).toBeDefined();
+    expect(sheet.getByText(secondTime)).toBeDefined();
+
+    const appointmentPreviews = container.querySelector<HTMLElement>('[data-ui-preview="organisms/AppointmentList"]');
+    if (!appointmentPreviews) throw new Error("Missing appointment list previews");
+    const previews = within(appointmentPreviews);
+    expect(previews.getAllByRole("heading")).toEqual([
+      previews.getByRole("heading", { name: firstDate, level: 3 }),
+      previews.getByRole("heading", { name: doctor, level: 4 }),
+      previews.getByRole("heading", { name: secondDate, level: 3 }),
+      previews.getByRole("heading", { name: dentist, level: 4 }),
+      previews.getByRole("heading", { name: t("gallery.agenda.empty.title"), level: 3 }),
+    ]);
+
+    const [selectable, unselected] = screen.getAllByRole("list", { name: week });
+    if (!selectable || !unselected) throw new Error("Missing week selection previews");
+    expect(within(unselected).queryByRole("button", { pressed: true })).toBeNull();
+    fireEvent.click(within(selectable).getByRole("button", { name: tuesday, pressed: false }));
+    expect(within(selectable).getByRole("button", { name: tuesday, pressed: true })).toBeDefined();
+  },
+);
