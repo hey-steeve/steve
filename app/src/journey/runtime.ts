@@ -33,6 +33,8 @@ import { createSendDocument } from "./send-document.ts";
 import { createRecipientDirectory, syntheticSendRecipients } from "./send-recipients.ts";
 import type { SendRecipient } from "./send-recipients.ts";
 import type { SendStoredDocumentResult } from "./send-document.ts";
+import { createBookingResultStore } from "./booking-results.ts";
+import type { BookPractitionerResult } from "./booking-results.ts";
 import { registerConfirmedBooking } from "./register-booking.ts";
 import type { RegisterBookingResult } from "./register-booking.ts";
 
@@ -75,6 +77,15 @@ export type AcceptResult =
     }
   | JourneyError;
 
+export type BookPractitionerInput = {
+  readonly requestId: string;
+  readonly requestedWindow: AppointmentRequest["requestedWindow"];
+  /** The one selected practitioner: the call, the result and the agenda entry carry it. */
+  readonly practitioner: PractitionerCandidate;
+  readonly caller: PracticeCaller;
+  readonly location: AppointmentLocation;
+};
+
 export type ReceivedItem = {
   readonly documentId: string;
   readonly fileName: string;
@@ -108,6 +119,8 @@ export type JourneyRuntime = {
   listSendRecipients(): readonly { id: string; label: string }[];
   propose(observation: unknown): Promise<ProposeResult>;
   acceptProposal(input: AcceptInput): Promise<AcceptResult>;
+  /** Calls the practice, registers a confirmed booking and plans its reminder. Persists the result. */
+  bookPractitioner(input: BookPractitionerInput): Promise<BookPractitionerResult>;
   receiveEmailConfirmation(event: unknown): Promise<ReceiveEmailConfirmationResult>;
   validateEmailConfirmation(id: string): Promise<ValidateEmailConfirmationResult>;
   ignoreEmailConfirmation(id: string): Promise<IgnoreEmailConfirmationResult>;
@@ -194,6 +207,7 @@ export function createJourneyRuntime(options: JourneyRuntimeOptions): JourneyRun
   });
 
   const confirmedPath = join(dataDir, "confirmed-bookings.json");
+  const results = createBookingResultStore({ path: join(dataDir, "booking-results.json") });
   const chains = new Map<string, Promise<void>>();
 
   /** Per-id exclusive queue. One runtime instance only. */
@@ -319,6 +333,10 @@ export function createJourneyRuntime(options: JourneyRuntimeOptions): JourneyRun
     acceptProposal(input) {
       return runExclusive(input.proposalId, () => acceptLocked(input));
     },
+
+    bookPractitioner(input) {
+      return runExclusive(input.requestId, () => bookPractitionerLocked(input));
+    },
   };
 
   /** proposalId to appointment id. Missing file is empty. Corrupt or unreadable file throws (fail closed). */
@@ -358,6 +376,88 @@ export function createJourneyRuntime(options: JourneyRuntimeOptions): JourneyRun
     return entries.some((e) => e.action === "booking" && e.outcome.status === "success");
   }
 
+  /** Shared by accept and book: call the practice, then register a confirmed booking. */
+  async function bookAndRegister(
+    request: AppointmentRequest,
+    candidates: readonly PractitionerCandidate[],
+    caller: PracticeCaller,
+    location: AppointmentLocation,
+  ): Promise<{ kind: "done"; booking: BookingResult; registered: Exclude<RegisterBookingResult, { status: "error" }> } | JourneyError> {
+    let booking: BookingResult;
+    try {
+      booking = await bookAppointment(request, candidates, caller, { actionLog, now: checkedNow });
+    } catch (error) {
+      if (isInvalidClock(error)) throw error;
+      return fail("booking", "booking failed");
+    }
+    let registered: RegisterBookingResult;
+    try {
+      registered = await registerConfirmedBooking({ booking, location }, { agenda, actionLog, clock: { now: checkedNow } });
+    } catch (error) {
+      if (isInvalidClock(error)) throw error;
+      return fail("calendar", "calendar failed");
+    }
+    if (registered.status === "error") return fail("calendar", registered.error.kind);
+    return { kind: "done", booking, registered };
+  }
+
+  async function planReminder(appointmentId: string) {
+    const planned = await planFollowUp({ appointmentId, minutesBefore: REMINDER_MINUTES_BEFORE }, notifications);
+    if (!planned.ok && planned.error.code === "CLOCK_FAILURE") throw new TypeError(CLOCK_MESSAGE);
+    return planned;
+  }
+
+  async function bookPractitionerLocked(input: BookPractitionerInput): Promise<BookPractitionerResult> {
+    const { requestId, practitioner } = input;
+    const failure = (reason: Extract<BookPractitionerResult, { kind: "failure" }>["reason"]): BookPractitionerResult => ({ kind: "failure", reason });
+    const confirmedFrom = (appointmentId: string, name: string, startsAt: string, endsAt: string, reminder: "planned" | "failed"): BookPractitionerResult => ({
+      kind: "confirmed",
+      appointmentId,
+      practitionerId: practitioner.practitionerId,
+      practitionerName: name,
+      startsAt,
+      endsAt,
+      reminder,
+    });
+    const finish = (result: BookPractitionerResult): BookPractitionerResult => {
+      try {
+        results.put(requestId, result);
+      } catch {
+        // The agenda stays the source of truth for a confirmed booking: a retry finds it.
+      }
+      return result;
+    };
+    const remind = async (appointmentId: string): Promise<"planned" | "failed"> => {
+      const planned = await planReminder(appointmentId);
+      return planned.ok || planned.error.code === "DUPLICATE_REMINDER" ? "planned" : "failed";
+    };
+
+    try {
+      const stored = results.get(requestId);
+      if (stored?.kind === "confirmed") return stored;
+    } catch {
+      return failure("results-unreadable");
+    }
+    // A booking registered before its result was saved: finish it, never book twice.
+    const existing = agenda.get(`booking-${requestId}`);
+    if (existing.status === "success") {
+      const { id, practitioner: who, startsAt, endsAt } = existing.value;
+      return finish(confirmedFrom(id, who.name, startsAt, endsAt, await remind(id)));
+    }
+    if (existing.error.kind !== "not-found") return failure("calendar-failed");
+
+    const done = await bookAndRegister({ requestId, requestedWindow: input.requestedWindow }, [practitioner], input.caller, input.location);
+    if (done.kind === "error") return finish(failure(done.step === "booking" ? "booking-failed" : done.reason === "log-failed" ? "action-log-failed" : "calendar-failed"));
+    const { booking, registered } = done;
+    if (registered.status === "registered") {
+      const { id, practitioner: who, startsAt, endsAt } = registered.appointment;
+      return finish(confirmedFrom(id, who.name, startsAt, endsAt, await remind(id)));
+    }
+    const last = booking.attempts.at(-1)?.kind;
+    if (last === "refused" || last === "unavailable") return finish({ kind: last });
+    return finish(failure("call-failed"));
+  }
+
   async function acceptLocked(input: AcceptInput): Promise<AcceptResult> {
     const proposalId = input.proposalId;
     const request = input.request;
@@ -388,22 +488,9 @@ export function createJourneyRuntime(options: JourneyRuntimeOptions): JourneyRun
       return fail("acceptance", "action log failed");
     }
 
-    let booking: BookingResult;
-    try {
-      booking = await bookAppointment(request, candidates, caller, { actionLog, now: checkedNow });
-    } catch (error) {
-      if (isInvalidClock(error)) throw error;
-      return fail("booking", "booking failed");
-    }
-
-    let registered: RegisterBookingResult;
-    try {
-      registered = await registerConfirmedBooking({ booking, location }, { agenda, actionLog, clock: { now: checkedNow } });
-    } catch (error) {
-      if (isInvalidClock(error)) throw error;
-      return fail("calendar", "calendar failed");
-    }
-    if (registered.status === "error") return fail("calendar", registered.error.kind);
+    const done = await bookAndRegister(request, candidates, caller, location);
+    if (done.kind === "error") return done;
+    const { booking, registered } = done;
     if (registered.status === "registered") {
       try {
         recordConfirmed(proposalId, registered.appointment.id);
@@ -415,11 +502,7 @@ export function createJourneyRuntime(options: JourneyRuntimeOptions): JourneyRun
       return { kind: "accepted", proposalId, booking, calendar: "skipped", notifications: [] };
     }
 
-    const planned = await planFollowUp(
-      { appointmentId: registered.appointment.id, minutesBefore: REMINDER_MINUTES_BEFORE },
-      notifications,
-    );
-    if (!planned.ok && planned.error.code === "CLOCK_FAILURE") throw new TypeError(CLOCK_MESSAGE);
+    const planned = await planReminder(registered.appointment.id);
     if (!planned.ok) return fail("notifications", planned.error.code);
     return { kind: "accepted", proposalId, booking, calendar: "registered", notifications: planned.value };
   }
