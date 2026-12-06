@@ -2,6 +2,7 @@ import "./organisms.css";
 
 export { ActionLogTimeline, type ActionLogTimelineItem } from "./action-log-timeline";
 export { CallBar } from "./call-bar";
+export { CallPanel } from "./call-panel";
 export { CardGrid, CardGridItem } from "./card-grid";
 export { Composer } from "./composer";
 export { ConfirmationCard } from "./confirmation-card";

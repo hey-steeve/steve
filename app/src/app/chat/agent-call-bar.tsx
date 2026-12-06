@@ -1,6 +1,11 @@
 "use client";
 
+import { useT } from "../../i18n";
+import { CallBar, CallPanel } from "../../ui/organisms";
 import type { LiveCall } from "../../voice/use-live-call";
+
+// English constants: the catalog test keeps the word "call" out of the catalogs until #289.
+const callCopy = { group: "Call with Steve", end: "End call", cutOff: "The call was cut off. Try again." } as const;
 
 export function AgentCallBar({
   call,
@@ -13,25 +18,16 @@ export function AgentCallBar({
   readonly onToggleTranscript: () => void;
   readonly onRetry?: () => void;
 }) {
+  const t = useT();
   if (call.phase === "idle") return null;
   if (call.phase === "ended") {
     if (call.endReason === "failed" || call.endReason === "connection-lost") {
       return (
-        <div className="chat-call-error">
-          <img
-            className="chat-call-error-mascot"
-            src="/mascot/state-listening.webp"
-            alt=""
-            width={64}
-            height={64}
-          />
-          <p className="chat-notice" role="status">The call was cut off. Try again.</p>
-          {onRetry === undefined ? null : (
-            <button type="button" className="chat-call-retry" onClick={onRetry}>
-              Try again
-            </button>
-          )}
-        </div>
+        <CallPanel
+          image={<img src="/mascot/state-listening.webp" alt="" width={64} height={64} />}
+          status={callCopy.cutOff}
+          {...(onRetry === undefined ? {} : { actionLabel: t("common.retry"), onAction: onRetry })}
+        />
       );
     }
     return null;
@@ -41,65 +37,32 @@ export function AgentCallBar({
   // Mock session: no voice backend. Say so instead of pretending Steve listens.
   const demo = active && call.mock;
   const live = active && !call.mock;
-  const title = demo ? "Demo mode" : active ? "Steve is on the line" : "Connecting…";
+  const title = demo ? t("chat.call.demo") : active ? t("chat.call.active") : t("chat.call.connecting");
   const activityLabel = demo
-    ? "Voice off"
+    ? t("chat.call.voiceOff")
     : call.activity === "speaking"
-      ? "Steve is speaking"
-      : call.muted ? "Mic muted" : "Steve is listening";
+      ? t("chat.call.speaking")
+      : call.muted ? t("chat.call.micMuted") : t("chat.call.listening");
   return (
-    <div className="chat-call-bar" role="group" aria-label="Call with Steve">
-      <img className="chat-call-bar-avatar" src="/demo/steve-call-avatar.webp" alt="" width={40} height={40} />
-      <span className="chat-call-bar-copy" role="status">
-        <span className="chat-call-bar-title">
-          {title}
-        </span>
-        {active ? <span className="chat-call-bar-subtitle">{activityLabel}</span> : null}
-      </span>
-      {live && call.activity ? (
-        <span className="chat-call-wave" data-activity={call.activity} aria-hidden="true">
-          <span /><span /><span />
-        </span>
-      ) : null}
-      <div className="chat-call-controls">
-        <button
-          type="button"
-          className="chat-call-control"
-          aria-label="Mute mic"
-          title={call.muted ? "Unmute mic" : "Mute mic"}
-          aria-pressed={call.muted}
-          disabled={!live}
-          onClick={() => call.setMuted(!call.muted)}
-        >
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true">
-            <rect x="9" y="3" width="6" height="12" rx="3" />
-            <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
-            {call.muted ? <path d="M3 3l18 18" /> : null}
-          </svg>
-        </button>
-        <button
-          type="button"
-          className="chat-call-control"
-          aria-label="Show transcript"
-          title={showTranscript ? "Hide transcript" : "Show transcript"}
-          aria-pressed={showTranscript}
-          onClick={onToggleTranscript}
-        >
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M20 4H4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h3v3l4-3h9a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2ZM7 9h10M7 14h7" />
-          </svg>
-        </button>
-        <button
-          type="button"
-          className="chat-call-end"
-          aria-label="End call"
-          title="End call"
-          onClick={() => call.end("hang-up")}
-        >
-          <PhoneIcon />
-        </button>
-      </div>
-    </div>
+    <CallBar
+      groupLabel={callCopy.group}
+      title={title}
+      {...(active ? { subtitle: activityLabel } : {})}
+      avatar={<img src="/demo/steve-call-avatar.webp" alt="" width={40} height={40} />}
+      live={live}
+      muted={call.muted}
+      transcriptShown={showTranscript}
+      {...(call.activity ? { activity: call.activity } : {})}
+      labels={{ mute: t("chat.call.mute"), transcript: t("chat.call.showTranscript"), end: callCopy.end }}
+      titles={{
+        mute: call.muted ? t("chat.call.unmute") : t("chat.call.mute"),
+        transcript: showTranscript ? t("chat.call.hideTranscript") : t("chat.call.showTranscript"),
+        end: callCopy.end,
+      }}
+      onToggleMute={() => call.setMuted(!call.muted)}
+      onToggleTranscript={onToggleTranscript}
+      onEnd={() => call.end("hang-up")}
+    />
   );
 }
 

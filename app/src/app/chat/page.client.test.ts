@@ -328,6 +328,7 @@ it("keeps the transcript after finishing and clears it for the next conversation
   const container = await sendForReply(
     { reply: "Voici ma réponse.", mocked: true, model: "mock" },
     200,
+    "en",
   );
 
   const finish = container.querySelector("header .chat-finish");

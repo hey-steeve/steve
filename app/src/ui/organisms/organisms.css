@@ -408,6 +408,8 @@
 
 .ui-call-bar {
   display: flex;
+  flex: none;
+  margin: var(--space-scale-sm) var(--space-scale-md) 0;
   align-items: center;
   gap: var(--space-scale-xs);
   padding: var(--space-scale-sm);
@@ -438,6 +440,23 @@
 .ui-call-bar__wave span:nth-child(2),
 .ui-call-bar__wave[data-activity="speaking"] span { block-size: var(--space-scale-md); }
 .ui-call-bar__wave[data-activity="speaking"] span:nth-child(2) { block-size: var(--space-scale-lg); }
+
+.ui-call-panel {
+  display: grid;
+  flex: none;
+  justify-items: center;
+  gap: var(--space-scale-sm);
+  margin: var(--space-scale-sm) var(--space-scale-md) 0;
+  padding: var(--space-scale-md);
+  border-radius: var(--radius-scale-card);
+  background-color: var(--color-canvas);
+  box-shadow: var(--elevation-faint);
+  text-align: center;
+}
+.ui-call-panel__image img { display: block; max-inline-size: 100%; object-fit: contain; }
+.ui-call-panel > div, .ui-call-panel p { margin: 0; }
+.ui-call-panel p { color: var(--color-indigo-900); font-size: var(--type-scale-size-detail); }
+.ui-call-panel .ui-button { inline-size: 100%; }
 
 .ui-gallery-chat {
   box-sizing: border-box;

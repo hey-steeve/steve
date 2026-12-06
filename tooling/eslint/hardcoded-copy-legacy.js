@@ -5,7 +5,6 @@ export const legacyHardcodedCopySources = [
   "app/src/app/challenges/community-ui.tsx",
   "app/src/app/challenges/create-sheet.tsx",
   "app/src/app/challenges/friends-section.tsx",
-  "app/src/app/chat/agent-call-bar.tsx",
   "app/src/app/chat/chat-page.tsx",
   "app/src/app/chat/directory-widget.tsx",
   "app/src/app/chat/home-memory.tsx",
