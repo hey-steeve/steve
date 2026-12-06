@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { allowPremiumAction } from "../../community/plan";
 import { LocaleProvider } from "../../i18n";
-import { PractitionerDetail } from "../../ui/organisms";
+import { BookingCallResult, PractitionerDetail } from "../../ui/organisms";
 import { bookPractitionerAction } from "./actions";
 import { BookingCall } from "./booking-call";
 
@@ -86,10 +86,55 @@ it("shows the locked view and skips the action when the plan is free", async () 
 });
 
 it("fires one action for a fast double click", async () => {
-  book.mockReturnValue(new Promise(() => undefined));
+  let finish: (value: Awaited<ReturnType<typeof bookPractitionerAction>>) => void = () => undefined;
+  book.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
   mount();
   const button = screen.getByRole("button", { name: "Steve calls for you" });
   fireEvent.click(button);
   fireEvent.click(button);
   expect(book).toHaveBeenCalledTimes(1);
+  await act(async () => finish(confirmed));
+});
+
+it("shows the failure view with a retry when the action rejects", async () => {
+  book.mockImplementationOnce(async () => { throw new Error("network"); }).mockResolvedValueOnce(confirmed);
+  mount();
+  fireEvent.click(screen.getByRole("button", { name: "Steve calls for you" }));
+  await screen.findByRole("heading", { name: "The booking did not go through" });
+  fireEvent.click(screen.getByRole("button", { name: "Run the booking again" }));
+  await screen.findByRole("heading", { name: "Appointment confirmed" });
+  expect(book).toHaveBeenCalledTimes(2);
+});
+
+it("runs the action once when two clicks land before React commits pending", async () => {
+  let finish: (value: Awaited<ReturnType<typeof bookPractitionerAction>>) => void = () => undefined;
+  book.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+  mount();
+  const button = screen.getByRole("button", { name: "Steve calls for you" });
+  await act(async () => { fireEvent.click(button); fireEvent.click(button); });
+  expect(book).toHaveBeenCalledTimes(1);
+  await act(async () => finish(confirmed));
+});
+
+const resultView = { title: "Done", icon: "info", items: [], links: [{ href: "/agenda", label: "Open my agenda" }] } as const;
+const renderResult = (busy: boolean) => render(
+  <LocaleProvider locale="en">
+    <BookingCallResult label="Result" timelineLabel="Progress" busy={busy} view={resultView} retryLabel="Again" onRetry={() => undefined} />
+  </LocaleProvider>,
+);
+
+it("announces the result politely and offers retry and links when idle", () => {
+  renderResult(false);
+  const region = screen.getByRole("region", { name: "Result" });
+  expect(region.getAttribute("aria-live")).toBe("polite");
+  expect(region.getAttribute("aria-busy")).toBe("false");
+  expect(screen.getByRole("button", { name: "Again" })).toBeDefined();
+  expect(screen.getByRole("link", { name: "Open my agenda" })).toBeDefined();
+});
+
+it("hides retry and links while busy", () => {
+  renderResult(true);
+  expect(screen.getByRole("region", { name: "Result" }).getAttribute("aria-busy")).toBe("true");
+  expect(screen.queryByRole("button", { name: "Again" })).toBeNull();
+  expect(screen.queryByRole("link")).toBeNull();
 });

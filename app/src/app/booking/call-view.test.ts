@@ -75,3 +75,12 @@ it.each([undefined, "bogus", ["refused"], ""])("falls back to confirmed for scen
   expect(parseScenario(value)).toBe("confirmed");
   expect(parseScenario("unavailable")).toBe("unavailable");
 });
+
+it.each([
+  ["2026-12-08T00:30:00+01:00", "2026-12-08"],
+  ["2026-12-07T23:30:00Z", "2026-12-08"],
+  ["2026-07-01T00:30:00+02:00", "2026-07-01"],
+  ["2026-06-30T22:30:00Z", "2026-07-01"],
+] as const)("confirmed at %s links to the Paris day %s", (startsAt, day) => {
+  expect(view(done({ ...confirmed, startsAt })).links[0]?.href).toBe(`/agenda?week=${day}`);
+});
