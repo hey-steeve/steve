@@ -1,0 +1,36 @@
+import { expect, it } from "vitest";
+import { answerFailure, dispatchedOutcome, nextDueAt, parseAnswerValue, parseNotificationId } from "./outcome";
+
+it.each([["n-1", "n-1"], ["", undefined], ["x".repeat(201), undefined], ["x".repeat(200), "x".repeat(200)], [1, undefined], [null, undefined], [{}, undefined]])(
+  "validates the notification id %j", (input, expected) => {
+    expect(parseNotificationId(input)).toBe(expected);
+  },
+);
+
+it.each([["done", "done"], ["not-done", "not-done"], ["Done", undefined], ["", undefined], [true, undefined], [undefined, undefined]])(
+  "validates the answer value %j", (input, expected) => {
+    expect(parseAnswerValue(input)).toBe(expected);
+  },
+);
+
+it("picks the earliest pending dueAt, even when it is already due", () => {
+  const items = [
+    { dueAt: "2026-12-05T10:00:00Z", state: { status: "pending" } },
+    { dueAt: "2026-12-06T10:00:00Z", state: { status: "pending" } },
+    { dueAt: "2026-12-05T12:00:00Z", state: { status: "pending" } },
+    { dueAt: "2026-12-05T11:00:00Z", state: { status: "sent" } },
+  ];
+  expect(nextDueAt(items)?.toISOString()).toBe("2026-12-05T10:00:00.000Z");
+  expect(nextDueAt(items.slice(3))).toBeUndefined();
+  expect(nextDueAt([])).toBeUndefined();
+});
+
+it("counts only sent outcomes", () => {
+  expect(dispatchedOutcome([{ outcome: "sent" }, { outcome: "skipped" }, { outcome: "sent" }, { outcome: "failed" }])).toEqual({ status: "dispatched", sent: 2 });
+});
+
+it("maps error codes to a safe outcome", () => {
+  expect(answerFailure("REMINDER_NOT_FOUND")).toEqual({ status: "invalid" });
+  expect(answerFailure("INVALID_INPUT")).toEqual({ status: "invalid" });
+  expect(answerFailure("STORAGE_FAILURE")).toEqual({ status: "error" });
+});
