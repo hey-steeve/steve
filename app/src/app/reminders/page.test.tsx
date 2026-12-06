@@ -112,3 +112,17 @@ it("shows the reminder controls only for a scheduled reminder, and the clock onl
   await renderPage([]);
   expect(screen.queryByRole("button", { name: "Avancer le temps" })).toBeNull();
 });
+
+it("labels a sent reminder Envoyé, not Programmé", async () => {
+  const sent: ReminderItem = { ...answered, reminder: { ...base.reminder, status: "sent" } };
+  await renderPage([sent]);
+  expect(screen.getByText(/Rappel par SMS · Envoyé/)).toBeDefined();
+  expect(screen.queryByText(/Programmé/)).toBeNull();
+});
+
+it("shows the recorded not-done answer from the action outcome", async () => {
+  actions.answerFollowUp.mockResolvedValue({ status: "answered", followUp: "not-done" });
+  await renderPage([awaiting]);
+  fireEvent.click(screen.getByRole("button", { name: "Pas encore" }));
+  await waitFor(() => expect(screen.getByText("Tu as répondu : pas encore.")).toBeDefined());
+});

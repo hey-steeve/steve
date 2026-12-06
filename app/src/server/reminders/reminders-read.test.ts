@@ -67,3 +67,35 @@ it("moves from scheduled to sent, awaiting-answer, then done, and keeps done on 
   await demo.close();
   expect((await view(make())).items[0]?.followUp).toBe("done");
 });
+
+it("derives each item's follow-up from its own notifications only", async () => {
+  const demo = make();
+  const [one] = (await view(demo)).items;
+  if (one?.doneQuestion === undefined) throw new Error("no question");
+  await demo.setTime(new Date(one.endsAt));
+  await demo.mutate((rt) => rt.notifications.dispatchDue());
+  const answered = await demo.mutate((rt) => rt.notifications.answer({ notificationId: one.doneQuestion?.notificationId ?? "", value: "done" }));
+  expect(answered.ok).toBe(true);
+  const { items } = await view(demo);
+  expect(items.map((item) => [item.appointmentId, item.followUp])).toEqual([
+    ["demo-apt-1", "done"],
+    ["demo-apt-2", "upcoming"],
+    ["demo-apt-3", "upcoming"],
+  ]);
+});
+
+it("does not list an agenda appointment that has no notifications", async () => {
+  const demo = make();
+  const registered = await demo.mutate((rt) =>
+    rt.agenda.register({
+      ...first,
+      id: "synthetic-no-notifications",
+      confirmation: { status: "confirmed", reference: "DEMO-9999" },
+      startsAt: "2026-12-20T10:00:00.000Z",
+      endsAt: "2026-12-20T10:30:00.000Z",
+    }),
+  );
+  expect(registered).toMatchObject({ status: "success" });
+  const { items } = await view(demo);
+  expect(items.map((item) => item.appointmentId)).toEqual(demoAppointments.map((item) => item.id));
+});
