@@ -10,6 +10,7 @@ import * as molecules from "../../ui/molecules";
 import * as organisms from "../../ui/organisms";
 import * as templates from "../../ui/templates";
 import { ChatOrganismDemos } from "./chat-organism-demos";
+import { ConfirmationDocumentsDemos } from "./confirmation-documents-demos";
 import { MoleculeDemos } from "./molecule-demos";
 import { OrganismDemos } from "./organism-demos";
 import GalleryPage, { dynamic } from "./page";
@@ -17,6 +18,7 @@ import { TemplateDemos } from "./template-demos";
 
 vi.mock("./molecule-demos", { spy: true });
 vi.mock("./organism-demos", { spy: true });
+vi.mock("./confirmation-documents-demos", { spy: true });
 vi.mock("./chat-organism-demos", { spy: true });
 vi.mock("./template-demos", { spy: true });
 vi.mock("../../i18n/server", () => ({ getT: async () => createTranslator("fr") }));
@@ -59,15 +61,32 @@ it("shows every export of the four UI layers", async () => {
   vi.stubEnv("NODE_ENV", "development");
   const gallery = await GalleryPage();
   render(gallery);
-  const demos = [MoleculeDemos, OrganismDemos, ChatOrganismDemos, TemplateDemos].flatMap((preview) =>
+  const demos = [MoleculeDemos, OrganismDemos, ConfirmationDocumentsDemos, ChatOrganismDemos, TemplateDemos].flatMap((preview) =>
     vi.mocked(preview).mock.results.flatMap((result) => result.type === "return" ? [result.value] : []));
   expect(missingGalleryExports({ atoms, molecules, organisms, templates }, [gallery, ...demos])).toEqual([]);
   expect(screen.queryByRole("img", { name: "Utilisateur" })).toBeNull();
   expect(screen.getByRole("img", { name: "Trophée" })).toBeDefined();
+  expect(screen.getByRole("img", { name: "Horloge" })).toBeDefined();
+  expect(screen.getByRole("img", { name: "Information" })).toBeDefined();
   const t = createTranslator("fr");
   for (const icon of ["mic", "mic-off", "transcript", "plus"] as const) {
     expect(screen.getByRole("img", { name: t(`gallery.icon.${icon}`) })).toBeDefined();
   }
+});
+
+it("previews the reason state in the inbox and three PDFs with the documents tab active", () => {
+  const { container } = render(<LocaleProvider locale="fr"><ConfirmationDocumentsDemos /></LocaleProvider>);
+  const inbox = container.querySelector<HTMLElement>('[data-ui-preview="compositions/confirmations"]');
+  const documents = container.querySelector<HTMLElement>('[data-ui-preview="compositions/documents"]');
+  expect(inbox).not.toBeNull();
+  expect(documents).not.toBeNull();
+  if (!inbox || !documents) return;
+  expect(within(inbox).getByRole("heading", { name: "Boîte de réception" })).toBeDefined();
+  expect(within(inbox).getByRole("note")).toBeDefined();
+  expect(within(inbox).queryByRole("link", { current: "page" })).toBeNull();
+  const list = within(documents).getByRole("list", { name: "Tes derniers PDF" });
+  expect(within(list).getAllByRole("listitem")).toHaveLength(3);
+  expect(within(documents).getByRole("link", { name: "Documents", current: "page" })).toBeDefined();
 });
 
 it("shows the assembled chat and the individual chat states", () => {
