@@ -12,9 +12,11 @@ import * as templates from "../../ui/templates";
 import { MoleculeDemos } from "./molecule-demos";
 import { OrganismDemos } from "./organism-demos";
 import GalleryPage, { dynamic } from "./page";
+import { TemplateDemos } from "./template-demos";
 
 vi.mock("./molecule-demos", { spy: true });
 vi.mock("./organism-demos", { spy: true });
+vi.mock("./template-demos", { spy: true });
 vi.mock("../../i18n/server", () => ({ getT: async () => createTranslator("fr") }));
 vi.mock("next/navigation", () => ({
   notFound: () => { throw new Error("Gallery not found"); },
@@ -55,7 +57,7 @@ it("shows every export of the four UI layers", async () => {
   vi.stubEnv("NODE_ENV", "development");
   const gallery = await GalleryPage();
   render(gallery);
-  const demos = [MoleculeDemos, OrganismDemos].flatMap((preview) =>
+  const demos = [MoleculeDemos, OrganismDemos, TemplateDemos].flatMap((preview) =>
     vi.mocked(preview).mock.results.flatMap((result) => result.type === "return" ? [result.value] : []));
   expect(missingGalleryExports({ atoms, molecules, organisms, templates }, [gallery, ...demos])).toEqual([]);
   expect(screen.queryByRole("img", { name: "Utilisateur" })).toBeNull();

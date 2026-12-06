@@ -88,6 +88,20 @@ export const fr = {
   "gallery.shell.appointment": "Prochain rendez-vous",
   "gallery.shell.clinician": "Dr Laura Meunier",
   "gallery.shell.specialty": "Médecin généraliste",
+  "gallery.icon.chevron-left": "Chevron vers la gauche",
+  "gallery.template.title": "Gabarits de page",
+  "gallery.template.tab": "Écran d’onglet",
+  "gallery.template.detail": "Écran de détail",
+  "gallery.template.flow": "Parcours par étapes",
+  "gallery.template.back": "Retour",
+  "gallery.template.edit": "Modifier",
+  "gallery.template.continue": "Continuer",
+  "gallery.template.step.1": "Étape 1 sur 4",
+  "gallery.template.step.2": "Étape 2 sur 4",
+  "gallery.template.step.4": "Étape 4 sur 4",
+  "gallery.template.step.reason": "Choisis le motif du rendez-vous.",
+  "gallery.template.step.time": "Choisis un créneau qui te convient.",
+  "gallery.template.step.review": "Vérifie les détails de ton rendez-vous.",
 } as const satisfies Record<string, string>;
 
 export type CatalogKey = keyof typeof fr;
