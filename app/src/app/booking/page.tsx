@@ -3,9 +3,11 @@ import { getLocale, getT } from "../../i18n/server";
 import {
   resolvePractitionerSelection, searchBookingPractitioners, type BookingPractitioner, type DirectoryErrorReason,
 } from "../../server/booking/practitioners";
-import { BookingCallButton, PractitionerDetail, PractitionerResults, PractitionerSearch } from "../../ui/organisms";
+import { PractitionerDetail, PractitionerResults, PractitionerSearch } from "../../ui/organisms";
 import { FlowTemplate } from "../../ui/templates";
 import { EmptyState } from "../../ui/templates/empty-state";
+import { BookingCall } from "./booking-call";
+import { parseScenario } from "./scenario";
 
 function stringParam(value: string | string[] | undefined) {
   return typeof value === "string" ? value : undefined;
@@ -38,13 +40,15 @@ export default async function BookingPage({ searchParams }: {
 
   if (rpps !== undefined) {
     const selection = await resolvePractitionerSelection(rpps);
+    const scenario = parseScenario(params?.["scenario"]);
     const item = selection.kind === "selected" && selection.practitioner;
     return (
       <main>
-        <FlowTemplate title={title} step={{ ...step, current: 2 }} backHref={searchHref} backLabel={t("common.back")}
-          actions={item && <BookingCallButton label={t("booking.call")} />}>
+        <FlowTemplate title={title} step={{ ...step, current: 2 }} backHref={searchHref} backLabel={t("common.back")}>
           {item && <PractitionerDetail item={practitionerView(item)} phone={item.phone}
             sector={t(`booking.sector.${item.conventionnement ?? "unknown"}`)} />}
+          {item && <BookingCall key={`${item.rpps}:${scenario}`} rpps={item.rpps} practitionerName={`${item.firstName} ${item.lastName}`}
+            scenario={scenario} searchHref={searchHref} />}
           {selection.kind === "not-found" && <EmptyState icon="search" title={t("booking.notFound")}
             actionHref={searchHref} actionLabel={t("booking.backToSearch")} />}
           {selection.kind === "error" && directoryError(selection.reason, bookingHref(filters, rpps))}

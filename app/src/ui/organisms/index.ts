@@ -1,6 +1,7 @@
 import "./organisms.css";
 
 export { ActionLogTimeline, type ActionLogTimelineItem } from "./action-log-timeline";
+export { BookingCallResult } from "./booking-call-result";
 export { CallBar } from "./call-bar";
 export { CallPanel } from "./call-panel";
 export { CardGrid, CardGridItem } from "./card-grid";

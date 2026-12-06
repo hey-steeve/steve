@@ -1,7 +1,7 @@
 import type { CatalogKey } from "../../i18n";
 import { CardSurface, Heading } from "../../ui/atoms";
 import {
-  ActionLogTimeline, BookingCallButton, HeroHeader, PillNav, PractitionerDetail, PractitionerResults,
+  ActionLogTimeline, BookingCallButton, BookingCallResult, HeroHeader, PillNav, PractitionerDetail, PractitionerResults,
   PractitionerSearch, Sheet, TrendChart, type ActionLogTimelineItem,
 } from "../../ui/organisms";
 
@@ -55,6 +55,10 @@ export function BookingHealthDemos({ t }: { t: (key: CatalogKey) => string }) {
           <div id="gallery-practitioner" data-ui-preview="organisms/PractitionerDetail"><PractitionerDetail
             item={practitioner} sector={t("booking.sector.secteur-1")} /></div>
           <div data-ui-preview="organisms/BookingCallButton"><BookingCallButton label={t("booking.call")} /></div>
+          <div data-ui-preview="organisms/BookingCallResult"><BookingCallResult label={t("booking.result.label")}
+            timelineLabel={t("booking.call.progress.label")} busy={false} retryLabel={t("booking.result.retry")}
+            view={{ title: t("booking.result.confirmed.title"), icon: "calendar", links: [{ href: "/agenda", label: t("booking.result.agenda"), primary: true }],
+              items: [{ id: "placed", source: "scripted", title: t("booking.result.step.placed"), when: "" }] }} /></div>
         </div>
       </CardSurface>
       <CardSurface>
