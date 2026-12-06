@@ -52,7 +52,7 @@ it("keeps attach and mic as siblings outside the bordered field", async () => {
     expectOutside(field.closest(".chat-composer"));
     await sendComposer(view.container, "Hello");
     expectOutside(
-      view.container.querySelector(".chat-column > .chat-dock-enter .chat-composer"),
+      view.container.querySelector(".ui-detail-template > .ui-sheet > .chat-dock-enter .chat-composer"),
     );
   } finally {
     style.remove();

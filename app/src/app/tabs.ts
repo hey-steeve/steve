@@ -8,7 +8,6 @@ export const appTabs = [
 ] as const;
 
 type Tab = (typeof appTabs)[number];
-export const steveHref = "/chat";
 
 export function tabIdFor(path: string): Tab["id"] | undefined {
   return appTabs.find((tab) => tab.href === path)?.id;
@@ -24,7 +23,7 @@ export function isTabRoute(current: string): boolean {
 }
 
 export function steveHrefFor(from: Tab["id"]): string {
-  return `${steveHref}?from=${from}`;
+  return `/chat?from=${from}`;
 }
 
 export function returnHrefFor(fromParam: unknown): Tab["href"] {

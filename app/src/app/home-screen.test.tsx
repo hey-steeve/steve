@@ -5,7 +5,7 @@ import { afterEach, expect, it } from "vitest";
 import { createTranslator, LocaleProvider, type Locale } from "../i18n";
 import type { HomeData } from "./home-data";
 import { HomeScreen } from "./home-screen";
-import { homeAppointment, homeFixture, homeStyles, homeTestProps } from "./home-test-fixture";
+import { homeAppointment, homeFixture, homeStyles, homeTestProps } from "./home-fixture.test";
 
 afterEach(cleanup);
 

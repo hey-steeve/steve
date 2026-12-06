@@ -10,7 +10,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { viewport as chatViewport } from "./chat/layout.js";
 import { createTranslator, LocaleProvider } from "../i18n";
 import { HomeScreen } from "./home-screen.js";
-import { homeFixture, homeStyles } from "./home-test-fixture.js";
+import { homeFixture, homeStyles } from "./home-fixture.test.js";
 import RootLayout, { viewport } from "./layout.js";
 
 vi.mock("next/font/local", () => ({

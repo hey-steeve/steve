@@ -1,11 +1,12 @@
 // @vitest-environment happy-dom
 
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
+import { baseSearchEntries } from "../search/search";
 import { FeatureShell, featureNavItems } from "./feature-shell.js";
 import { appTabs } from "./tabs.js";
 
@@ -46,7 +47,7 @@ it("renders the shared shell with back navigation and the app tab bar", () => {
     "/mascot/state-done.webp",
   );
   expect(host.querySelector('.app-tab[aria-current="page"]')).toBeNull();
-  expect(host.querySelector(".app-tabbar-floating .app-tab-fab")?.getAttribute("href")).toBe("/chat?ecrire=1");
+  expect(host.querySelector(".app-tabbar-floating .app-tab-fab")?.getAttribute("href")).toBe("/chat?from=home");
   expect(host.querySelector(".steve-nav")).toBeNull();
   expect(host.textContent).not.toContain("pas médecin");
 });
@@ -79,3 +80,29 @@ it("links only to routes that have a page.tsx file on disk (BC-85)", () => {
     ),
   ).toEqual(["/missing-route-proof"]);
 });
+
+it("keeps chat destinations behind the Steve link builder", () => {
+  // Scan literals so an indirect href, push, or replace is covered too.
+  const chatPath = /["'`]\/chat(?=[/?#"'`]|\$\{)/;
+  const offenders = appSources().filter((file) => {
+    const source = readFileSync(path.join(appRoutesDir, file), "utf8");
+    const code = file === "tabs.ts" ? source.replace("`/chat?from=${from}`", "") : source;
+    return chatPath.test(code);
+  });
+  expect(offenders).toEqual([]);
+  expect(baseSearchEntries().filter(({ href }) => /^\/chat(?:[/?#]|$)/.test(href))).toEqual([]);
+});
+
+it("excludes both nav bars from the screen entry animation and its reduced-motion rule", () => {
+  const css = readFileSync(path.join(appRoutesDir, "feature-shell.css"), "utf8");
+  expect(css).toMatch(/\.steve-screen > :not\(\.app-tabbar, \.app-nav\)\s*\{\s*animation:\s*app-screen-enter\b/);
+  expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\)\s*\{\s*\.steve-screen > :not\(\.app-tabbar, \.app-nav\)\s*\{\s*animation:\s*none;/);
+});
+
+function appSources(directory = ""): string[] {
+  return readdirSync(path.join(appRoutesDir, directory), { withFileTypes: true }).flatMap((entry) => {
+    const file = path.join(directory, entry.name);
+    if (entry.isDirectory()) return file === "api" || file === "chat" ? [] : appSources(file);
+    return /\.[cm]?[jt]sx?$/.test(file) && !/\.(?:test|spec)\.[cm]?[jt]sx?$/.test(file) ? [file] : [];
+  });
+}

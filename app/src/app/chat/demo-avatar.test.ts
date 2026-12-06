@@ -8,7 +8,7 @@ import ChatPage from "./chat-page.js";
 import { writingField } from "./test-writing.js";
 import { LocaleProvider } from "../../i18n";
 import { HomeScreen } from "../home-screen.js";
-import { homeTestProps } from "../home-test-fixture.js";
+import { homeTestProps } from "../home-fixture.test.js";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({}) }));
 

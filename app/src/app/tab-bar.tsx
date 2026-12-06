@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import { headerAvatarSrc } from "../chat/faces";
 import { useT } from "../i18n";
-import { appTabs, steveHref, tabIndexFor } from "./tabs";
+import { appTabs, steveHrefFor, tabIdFor, tabIndexFor } from "./tabs";
 import "./tab-bar.css";
 
 export { appTabs, tabIndexFor };
@@ -16,8 +16,6 @@ let lastTab: number | null = null;
 export type SteveActions = {
   readonly onWrite: () => void;
 };
-
-export const writeHref = `${steveHref}?ecrire=1`;
 
 export function AppTabBar(props: {
   readonly current: string;
@@ -62,7 +60,7 @@ export function AppTabBar(props: {
         ))}
       </nav>
       {props.steve === undefined ? (
-        <Link className="app-tab-fab" href={writeHref} aria-label="Talk to Steve" title="Talk to Steve">
+        <Link className="app-tab-fab" href={steveHrefFor(tabIdFor(props.current) ?? "home")} aria-label="Talk to Steve" title="Talk to Steve">
           <SteveFace />
           <span className="app-tab-fab-badge" aria-hidden="true">
             <ChatIcon size={13} />

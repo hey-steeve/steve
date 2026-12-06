@@ -193,7 +193,7 @@
 .steve-status { margin: 0; padding: 10px 14px; border-radius: var(--radius-md); background: var(--success-bg); color: var(--success-fg); font-size: 14px; font-weight: var(--font-weight-button); }
 .steve-alert { margin: 0; padding: 10px 14px; border-inline-start: 3px solid var(--color-danger); border-radius: var(--radius-sm); background: #fdecec; color: var(--color-danger); font-size: 14px; }
 
-.steve-screen > :not(.app-tabbar) {
+.steve-screen > :not(.app-tabbar, .app-nav) {
   animation: app-screen-enter 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
@@ -204,5 +204,5 @@
 .steve-screen > :nth-child(n + 6) { animation-delay: 200ms; }
 
 @media (prefers-reduced-motion: reduce) {
-  .steve-screen > :not(.app-tabbar) { animation: none; }
+  .steve-screen > :not(.app-tabbar, .app-nav) { animation: none; }
 }

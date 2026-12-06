@@ -12,8 +12,6 @@ const uiCss = ["atoms", "molecules", "organisms"]
   .join("\n");
 
 const controlRadius = {
-  ".chat-back": "var(--radius-md)",
-  ".chat-back-face": "var(--radius-md)",
   ".chat-chip": "var(--radius-md)",
   ".chat-new-message": "var(--radius-md)",
   ".chat-plus": "var(--radius-md)",
@@ -21,8 +19,6 @@ const controlRadius = {
   ".chat-profile": "var(--radius-md)",
   ".chat-profile-face": "var(--radius-sm)",
   ".chat-profile-photo": "var(--radius-sm)",
-  ".chat-title img": "var(--radius-md)",
-  ".chat-title": "var(--radius-lg)",
   ".chat-badge": "var(--radius-sm)",
 } as const;
 
@@ -35,7 +31,7 @@ it("keeps a shared radius scale for controls", () => {
   });
 });
 
-it("rounds buttons, chips, the back button, and the profile frame with tokens", () => {
+it("rounds buttons, chips, and the profile frame with tokens", () => {
   for (const [selector, radius] of Object.entries(controlRadius)) {
     expect(declaration(chatCss, selector, "border-radius")).toBe(radius);
   }
