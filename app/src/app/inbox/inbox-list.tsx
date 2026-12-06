@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState, useTransition } from "react";
+import { useState, useTransition, type ReactNode } from "react";
 import { useLocale, useT, type CatalogKey } from "../../i18n";
 import { dateTimeLocales, type Locale } from "../../i18n/config";
 import { ConfirmationCard } from "../../ui/organisms";
@@ -74,7 +74,8 @@ function PendingCard({ item, onSettled }: { item: InboxPendingItem; onSettled: (
   );
 }
 
-export function InboxList({ items }: { items: readonly InboxPendingItem[] }) {
+/** Stays mounted when the last item leaves, so the settled lines survive revalidation. */
+export function InboxList({ items, empty }: { items: readonly InboxPendingItem[]; empty: ReactNode }) {
   const t = useT();
   const [settled, setSettled] = useState<Readonly<Record<string, Settled>>>({});
   const settle = (id: string, outcome: Settled) => setSettled((all) => ({ ...all, [id]: outcome }));
@@ -83,9 +84,11 @@ export function InboxList({ items }: { items: readonly InboxPendingItem[] }) {
     ignored: "inbox.ignored",
     gone: "inbox.gone",
   };
+  const visible = items.filter((item) => settled[item.id] === undefined);
   return (
     <div>
-      {items.filter((item) => settled[item.id] === undefined).map((item) => (
+      {visible.length === 0 && Object.keys(settled).length === 0 && empty}
+      {visible.map((item) => (
         <PendingCard key={item.id} item={item} onSettled={settle} />
       ))}
       {Object.entries(settled).map(([id, outcome]) => (

@@ -209,6 +209,7 @@ export const en: Record<CatalogKey, string> = {
   "inbox.reason.time-mismatch": "Same reference, different time. Check before confirming.",
   "inbox.reason.practitioner-mismatch": "Same reference, different practitioner. Check before confirming.",
   "inbox.reason.log-failed": "The follow-up could not be saved. Try again in a moment.",
+  "inbox.pending.title": "To review",
   "inbox.pending.empty.title": "Nothing to confirm",
   "inbox.pending.empty.description": "New confirmations will appear here.",
   "inbox.pending.error.title": "Confirmations unavailable",

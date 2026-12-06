@@ -8,6 +8,7 @@ import { createDemoRuntime, type DemoRuntime } from "../demo/demo-runtime.ts";
 import { createScriptedMailIntake } from "../mail-intake/scripted-mail-intake.ts";
 import { readAgendaView } from "../agenda/agenda-read.ts";
 import { demoTagRequired } from "../view-models/index.ts";
+import { readHomeView } from "../home/home-read.ts";
 import { readInboxView } from "./inbox-read.ts";
 
 let dir: string;
@@ -42,6 +43,14 @@ function pendingOf(view: Awaited<ReturnType<typeof readInboxView>>) {
 }
 
 describe("readInboxView", () => {
+  it("matches the home badge count", async () => {
+    const demo = make();
+    await receive(demo, "demo-mail-confirmation-1", "demo-mail-confirmation-2");
+    const home = await readHomeView(demo);
+    expect(home.inbox).toEqual({ status: "ok", count: pendingOf(await readInboxView(demo)).count });
+    expect(pendingOf(await readInboxView(demo)).count).toBeGreaterThan(0);
+  });
+
   it("is empty without mail", async () => {
     const view = await readInboxView(make());
     expect(view.pending).toEqual({ status: "ok", count: 0, items: [] });

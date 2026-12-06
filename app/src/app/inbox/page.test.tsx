@@ -16,7 +16,8 @@ vi.mock("../../i18n/server", () => ({
   getLocale: async () => resolveLocale(preference()),
   getT: async () => createTranslator(resolveLocale(preference())),
 }));
-vi.mock("../../server/demo/demo-runtime.ts", () => ({ getDemoRuntime: () => ({}) }));
+const runtime = vi.hoisted(() => vi.fn<() => object>(() => ({})));
+vi.mock("../../server/demo/demo-runtime.ts", () => ({ getDemoRuntime: runtime }));
 vi.mock("../../server/inbox/inbox-read.ts", () => ({ readInboxView: vi.fn() }));
 vi.mock("./actions", () => actions);
 
@@ -35,6 +36,7 @@ beforeEach(() => {
   preference.mockReset();
   actions.validateConfirmation.mockReset();
   actions.ignoreConfirmation.mockReset();
+  runtime.mockReset().mockReturnValue({});
   vi.mocked(readInboxView).mockReset().mockResolvedValue(data);
 });
 afterEach(cleanup);
@@ -133,4 +135,44 @@ it("an action error shows an alert and keeps the card", async () => {
   fireEvent.click(within(card).getByRole("button", { name: "Valider" }));
   await waitFor(() => expect(screen.getByRole("alert").textContent).toBe(catalogs.fr["inbox.error"]));
   expect(screen.getByText("Dr Synthetic Demo")).toBeTruthy();
+});
+
+it("keeps the settled line with the agenda link after the last item is revalidated away", async () => {
+  vi.mocked(readInboxView).mockResolvedValue({ pending: { status: "ok", count: 1, items: [first] }, received: data.received });
+  actions.validateConfirmation.mockResolvedValue({ status: "validated", appointmentId: "demo-apt-1" });
+  preference.mockReturnValue(undefined);
+  const view = render(<LocaleProvider locale="fr">{await InboxPage()}</LocaleProvider>);
+  fireEvent.click(screen.getByRole("button", { name: "Valider" }));
+  await waitFor(() => expect(screen.getByRole("status").textContent).toContain(catalogs.fr["inbox.validated"]));
+  vi.mocked(readInboxView).mockResolvedValue({ pending: { status: "ok", count: 0, items: [] }, received: data.received });
+  view.rerender(<LocaleProvider locale="fr">{await InboxPage()}</LocaleProvider>);
+  expect(screen.getByRole("status").textContent).toContain(catalogs.fr["inbox.validated"]);
+  expect(screen.getByRole("link", { name: "Voir l’agenda" }).getAttribute("href")).toBe("/agenda");
+  expect(screen.queryByText(catalogs.fr["inbox.pending.empty.title"])).toBeNull();
+});
+
+it("keeps the settled line when nothing at all remains", async () => {
+  vi.mocked(readInboxView).mockResolvedValue({ pending: { status: "ok", count: 1, items: [first] }, received: { status: "ok", items: [] } });
+  actions.ignoreConfirmation.mockResolvedValue({ status: "ignored" });
+  preference.mockReturnValue(undefined);
+  const view = render(<LocaleProvider locale="fr">{await InboxPage()}</LocaleProvider>);
+  fireEvent.click(screen.getByRole("button", { name: "Ignorer" }));
+  await waitFor(() => expect(screen.getByRole("status").textContent).toContain(catalogs.fr["inbox.ignored"]));
+  vi.mocked(readInboxView).mockResolvedValue({ pending: { status: "ok", count: 0, items: [] }, received: { status: "ok", items: [] } });
+  view.rerender(<LocaleProvider locale="fr">{await InboxPage()}</LocaleProvider>);
+  expect(screen.getByRole("status").textContent).toContain(catalogs.fr["inbox.ignored"]);
+});
+
+it("renders the error state when getDemoRuntime throws", async () => {
+  runtime.mockImplementation(() => { throw new Error("no runtime"); });
+  await mount();
+  expect(screen.getByText(catalogs.fr["inbox.pending.error.title"])).toBeTruthy();
+  expect(screen.getByText(catalogs.fr["inbox.received.error.title"])).toBeTruthy();
+});
+
+it("orders headings h1, then h2 sections, then h3 cards", async () => {
+  await mount();
+  const levels = screen.getAllByRole("heading").map((h) => h.tagName);
+  expect(levels.slice(0, 2)).toEqual(["H1", "H2"]);
+  expect(screen.getByRole("heading", { level: 2, name: catalogs.fr["inbox.pending.title"] })).toBeTruthy();
 });

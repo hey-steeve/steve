@@ -207,6 +207,7 @@ export const fr = {
   "inbox.reason.time-mismatch": "Référence déjà connue, horaire différent. Vérifie avant de valider.",
   "inbox.reason.practitioner-mismatch": "Référence déjà connue, professionnel différent. Vérifie avant de valider.",
   "inbox.reason.log-failed": "Le suivi n’a pas pu être enregistré. Réessaie dans un instant.",
+  "inbox.pending.title": "À valider",
   "inbox.pending.empty.title": "Rien à valider",
   "inbox.pending.empty.description": "Les prochaines confirmations apparaîtront ici.",
   "inbox.pending.error.title": "Confirmations indisponibles",
