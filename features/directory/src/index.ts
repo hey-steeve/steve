@@ -6,6 +6,7 @@ export {
   createAnnuaireSanteClient,
 } from "./fhir-client.ts";
 export type {
+  AnnuaireSanteClient,
   AnnuaireSanteConfig,
   PractitionerSource,
   PractitionerSourceFailureReason,
