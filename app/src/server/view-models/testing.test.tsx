@@ -12,7 +12,7 @@ afterEach(cleanup);
 
 type Item = { id: string; source: Provenance };
 type Mode = "ok" | "always" | "never" | "live-tagged";
-const Demo = () => <span>Démo</span>;
+const Demo = () => <ProvenanceTag source="scripted" />;
 
 function Screen({ items, mode }: { items: readonly Item[]; mode: Mode }) {
   return (
@@ -77,4 +77,14 @@ it("rejects the wrong locale label", () => {
   const items = [a.call];
   const { container } = render(wrap(<Screen items={items} mode="ok" />, "en"));
   expect(() => expectDemoTags(container, items, "fr")).toThrow();
+});
+
+it.each([["fr", "Démo.pdf"], ["en", "Demo.pdf"]] as const)("accepts an untagged live filename containing the label in %s", (locale, title) => {
+  const { container } = render(<div data-item-id={b.document.id}>{title}</div>);
+  expectDemoTags(container, [b.document], locale);
+});
+
+it.each([["fr", "Démo.pdf"], ["en", "Demo.pdf"]] as const)("rejects an untagged scripted filename containing the label in %s", (locale, title) => {
+  const { container } = render(<div data-item-id={b.send.id}>{title}</div>);
+  expect(() => expectDemoTags(container, [b.send], locale)).toThrow(`Item "${b.send.id}" is scripted`);
 });

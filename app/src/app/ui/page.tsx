@@ -3,6 +3,7 @@ import { getT } from "../../i18n/server";
 import { Avatar, BigNumber, Button, CardSurface, Heading, Icon, IconChip, ProvenanceTag, Skeleton, Tag, Text, TimePill } from "../../ui/atoms";
 import { ChatOrganismDemos } from "./chat-organism-demos";
 import { galleryEnabled } from "./gallery-enabled";
+import { ConfirmationDocumentsDemos } from "./confirmation-documents-demos";
 import { MoleculeDemos } from "./molecule-demos";
 import { OrganismDemos } from "./organism-demos";
 import { TemplateDemos } from "./template-demos";
@@ -10,8 +11,10 @@ import { TemplateDemos } from "./template-demos";
 export const dynamic = "force-dynamic";
 
 const headingLevels = [3, 4, 5, 6] as const;
-const iconNames = ["home", "calendar", "folder", "mail", "phone", "search", "chevron-right", "chevron-left", "arrow-right", "trophy", "bell",
-  "mic", "mic-off", "transcript", "plus"] as const;
+const iconNames = [
+  "home", "calendar", "folder", "mail", "phone", "search", "chevron-right", "chevron-left",
+  "arrow-right", "trophy", "bell", "clock", "info", "mic", "mic-off", "transcript", "plus",
+] as const;
 const mascotAvatar = "/mascot/pfp-lavender-profile.webp";
 
 export default async function GalleryPage() {
@@ -102,6 +105,7 @@ export default async function GalleryPage() {
       </CardSurface>
       <MoleculeDemos />
       <OrganismDemos />
+      <ConfirmationDocumentsDemos />
       <ChatOrganismDemos />
       <TemplateDemos />
     </main>

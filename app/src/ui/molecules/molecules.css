@@ -167,3 +167,37 @@ button.ui-list-row:focus-visible,
 .ui-reminder-line .ui-icon { flex: none; inline-size: var(--space-scale-lg); block-size: var(--space-scale-lg); }
 .ui-reminder-line .ui-text { color: var(--color-foreground); }
 .ui-reminder-line strong { color: var(--color-indigo-900); font-weight: var(--type-scale-weight-heading); }
+.ui-document-row {
+  display: grid;
+  gap: var(--space-scale-sm);
+  padding: var(--space-scale-md);
+  border: calc(var(--space-scale-xs) / 4) solid var(--color-border);
+  border-radius: var(--radius-scale-card-large);
+  background-color: var(--color-canvas);
+  box-shadow: var(--elevation-faint);
+  overflow-wrap: anywhere;
+}
+
+.ui-document-row__document {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-scale-sm);
+}
+
+.ui-document-row__document .ui-heading {
+  font-size: var(--type-scale-size-card-heading);
+  letter-spacing: var(--type-scale-letter-spacing-card-heading);
+}
+
+.ui-document-row .ui-document-row__open {
+  padding: 0;
+  background-color: transparent;
+}
+.ui-document-row__open .ui-icon { transform: rotate(-45deg); }
+
+.ui-document-row__summary {
+  padding-block-start: var(--space-scale-sm);
+  border-block-start: calc(var(--space-scale-xs) / 4) solid var(--color-border);
+}
+.ui-document-row__summary > .ui-text--label { color: var(--color-indigo-700); }
