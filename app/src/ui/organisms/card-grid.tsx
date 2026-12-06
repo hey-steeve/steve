@@ -4,6 +4,7 @@ import { ListRow, StatCard } from "../molecules";
 type CardGridProps = { children: ReactNode } | {
   cards: readonly (ComponentProps<typeof StatCard> & { href: string })[];
   row: Omit<ComponentProps<typeof ListRow>, "onClick"> & { href: string };
+  extraRow?: Omit<ComponentProps<typeof ListRow>, "onClick"> & { href: string };
 };
 
 export function CardGrid(props: CardGridProps) {
@@ -11,6 +12,7 @@ export function CardGrid(props: CardGridProps) {
     <>
       {props.cards.map((card) => <StatCard key={card.href} {...card} />)}
       <CardGridItem span="full"><ListRow {...props.row} /></CardGridItem>
+      {props.extraRow && <CardGridItem span="full"><ListRow {...props.extraRow} /></CardGridItem>}
     </>
   );
   return <div className="ui-card-grid">{content}</div>;
