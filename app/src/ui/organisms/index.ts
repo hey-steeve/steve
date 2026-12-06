@@ -1,5 +1,6 @@
 import "./organisms.css";
 
+export { ActionLogTimeline, type ActionLogTimelineItem } from "./action-log-timeline";
 export { CallBar } from "./call-bar";
 export { CardGrid, CardGridItem } from "./card-grid";
 export { Composer } from "./composer";
@@ -11,3 +12,4 @@ export { Sheet } from "./sheet";
 export { AppointmentList } from "./appointment-list";
 export { Transcript } from "./transcript";
 export { WeekStrip } from "./week-strip";
+export { TrendChart, type InsightSource } from "./trend-chart";

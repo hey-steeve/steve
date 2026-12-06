@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { getT } from "../../i18n/server";
 import { Avatar, BigNumber, Button, CardSurface, Heading, Icon, IconChip, ProvenanceTag, Skeleton, Tag, Text, TimePill } from "../../ui/atoms";
+import { BookingHealthDemos } from "./booking-health-demos";
 import { ChatOrganismDemos } from "./chat-organism-demos";
 import { galleryEnabled } from "./gallery-enabled";
 import { ConfirmationDocumentsDemos } from "./confirmation-documents-demos";
@@ -107,6 +108,7 @@ export default async function GalleryPage() {
       <OrganismDemos />
       <ConfirmationDocumentsDemos />
       <ChatOrganismDemos />
+      <BookingHealthDemos t={t} />
       <TemplateDemos />
     </main>
   );
