@@ -5,7 +5,7 @@ import { documentContent, summaryItem } from "../view-models/index.ts";
 import type { DocumentContentItem, SummaryItem } from "../view-models/index.ts";
 
 const SUMMARY_LIMIT = 20;
-const ID_LIMIT = 64;
+export const ID_LIMIT = 64;
 
 export type ReceivedDocumentsRead = { readonly status: "ok"; readonly items: readonly ReceivedItem[] } | { readonly status: "error" };
 

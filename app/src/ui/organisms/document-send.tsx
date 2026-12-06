@@ -55,7 +55,7 @@ export function DocumentSend({
           <Text variant="caption">{labels.recipient}</Text>
           <Text variant="label">{selected.label}</Text>
           <div className="ui-document-send__warning" role="note"><Icon name="info" /><Text>{labels.warning}</Text></div>
-          {result?.retryable !== true && (
+          {result === undefined && (
             <ConfirmationActions confirmLabel={labels.confirm} declineLabel={labels.cancel}
               onConfirm={onConfirm} onDecline={onCancel} loading={pending} disabled={pending} />
           )}
@@ -70,6 +70,9 @@ export function DocumentSend({
             {result.retryable === true && (
               <ConfirmationActions confirmLabel={labels.retry} declineLabel={labels.cancel}
                 onConfirm={onRetry} onDecline={onCancel} loading={pending} disabled={pending} />
+            )}
+            {step === "confirm" && result.source === undefined && result.retryable !== true && (
+              <Button variant="secondary" onClick={onCancel}>{labels.cancel}</Button>
             )}
           </>
         )}

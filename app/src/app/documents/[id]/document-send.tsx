@@ -31,16 +31,24 @@ function Flow({ documentId, documentName, recipients }: Props) {
 
   function send() {
     if (inFlight.current || recipientId === undefined) return;
-    inFlight.current = true;
     const key = `${documentId}:${recipientId}`;
-    if (request.current?.key !== key) request.current = { key, id: crypto.randomUUID() };
+    try {
+      if (request.current?.key !== key) request.current = { key, id: crypto.randomUUID() };
+    } catch {
+      setOutcome({ status: "terminal" });
+      return;
+    }
+    inFlight.current = true;
     const requestId = request.current.id;
     start(async () => {
-      const result = await sendDocumentAction({ requestId, documentId, recipientId, confirmed: true })
-        .catch((): SendOutcome => ({ status: "retryable" }));
-      inFlight.current = false;
-      setOutcome(result);
-      if (result.status === "sent") setStep("done");
+      try {
+        const result = await sendDocumentAction({ requestId, documentId, recipientId, confirmed: true })
+          .catch((): SendOutcome => ({ status: "retryable" }));
+        setOutcome(result);
+        if (result.status === "sent") setStep("done");
+      } finally {
+        inFlight.current = false;
+      }
     });
   }
 

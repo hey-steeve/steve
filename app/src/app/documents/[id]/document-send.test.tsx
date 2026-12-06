@@ -120,3 +120,11 @@ it("resets when the document changes", () => {
   rerender(<LocaleProvider locale="en"><DocumentSendFlow documentId="doc-2" documentName="b.pdf" recipients={recipients} /></LocaleProvider>);
   expect(screen.getAllByRole("radio")).toHaveLength(2);
 });
+
+it("a randomUUID failure gives a terminal outcome and does not lock the flow", async () => {
+  vi.spyOn(crypto, "randomUUID").mockImplementationOnce(() => { throw new Error("no crypto"); });
+  view();
+  pick("Dr Alpha"); next(); confirm();
+  await waitFor(() => expect(within(region()).getByText("This document cannot be sent.")).toBeTruthy());
+  expect(send).not.toHaveBeenCalled();
+});
