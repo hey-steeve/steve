@@ -1,10 +1,18 @@
 // @vitest-environment happy-dom
 
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
 import RemindersClient from "../app/reminders/reminders-client.js";
+import { demoPractitioners } from "../chat/demo-practitioners.js";
+import { bookSelectedPractitioner } from "../server/booking/book-practitioner.js";
+import { createDemoClock, demoStartIso } from "../server/demo/demo-clock.js";
+import { createDemoRuntime } from "../server/demo/demo-runtime.js";
 import { setPlan, type PremiumFeature } from "./plan.js";
+import { planFromCookieHeader } from "./plan-cookie.js";
 
 Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
 
@@ -51,6 +59,25 @@ async function settle(): Promise<void> {
 
 // Each action returns true when the premium action ran.
 const actions: readonly { feature: PremiumFeature; run: () => Promise<boolean> }[] = [
+  {
+    feature: "booking-call",
+    // The plan reaches the server through the cookie setPlan wrote.
+    run: async () => {
+      const dataDir = mkdtempSync(join(tmpdir(), "steve-premium-test-"));
+      const demo = createDemoRuntime({ dataDir, clock: createDemoClock({ start: new Date(demoStartIso) }) });
+      try {
+        const rpps = demoPractitioners[0]?.rpps;
+        const result = await bookSelectedPractitioner(
+          { practitioner: rpps },
+          { demo, plan: planFromCookieHeader(document.cookie), directory: { apiKey: undefined } },
+        );
+        return result.kind === "confirmed";
+      } finally {
+        await demo.close();
+        rmSync(dataDir, { recursive: true, force: true });
+      }
+    },
+  },
   {
     feature: "phone-reminders",
     run: async () => {
