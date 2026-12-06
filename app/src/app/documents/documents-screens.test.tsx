@@ -13,12 +13,15 @@ const preference = vi.hoisted(() => vi.fn<() => Locale | undefined>());
 const push = vi.hoisted(() => vi.fn());
 const readList = vi.hoisted(() => vi.fn());
 const readDetail = vi.hoisted(() => vi.fn());
+const readRecipients = vi.hoisted(() => vi.fn(async (): Promise<unknown[]> => []));
 vi.mock("../../i18n/server", () => ({
   getLocale: async () => resolveLocale(preference()),
   getT: async () => createTranslator(resolveLocale(preference())),
 }));
 vi.mock("../../server/demo/demo-runtime", () => ({ getDemoRuntime: () => ({}) }));
 vi.mock("../../server/documents/documents-read", () => ({ readDocumentList: readList, readDocumentDetail: readDetail }));
+vi.mock("../../server/documents/send-recipients-read", () => ({ readSendRecipients: readRecipients }));
+vi.mock("./[id]/actions", () => ({ sendDocumentAction: vi.fn() }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push }),
   notFound: () => { throw new Error("NEXT_NOT_FOUND"); },
@@ -108,4 +111,20 @@ it("detail calls notFound and shows a safe error", async () => {
   readDetail.mockResolvedValue({ status: "error" });
   const { container } = render(wrap(await DocumentDetailPage({ params: Promise.resolve({ id: "x" }) }), "fr"));
   expect(container.textContent).toContain("Impossible d’afficher ce document");
+});
+
+it("shows the send flow on the detail with the recipient labels only", async () => {
+  readDetail.mockResolvedValue(detail());
+  readRecipients.mockResolvedValue([{ id: "demo-recipient-alpha", label: "Dr Synthetic Alpha" }]);
+  const { container } = render(wrap(await DocumentDetailPage({ params: Promise.resolve({ id: "doc-1" }) }), "fr"));
+  expect(container.textContent).toContain("Envoyer ce document");
+  expect(container.textContent).toContain("Dr Synthetic Alpha");
+  expect(container.querySelector("input[type=text], input[type=email]")).toBeNull();
+});
+
+it("hides the send flow when no recipient is available", async () => {
+  readDetail.mockResolvedValue(detail());
+  readRecipients.mockResolvedValue([]);
+  const { container } = render(wrap(await DocumentDetailPage({ params: Promise.resolve({ id: "doc-1" }) }), "fr"));
+  expect(container.textContent).not.toContain("Envoyer ce document");
 });

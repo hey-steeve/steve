@@ -10,3 +10,7 @@ export function documentSize(locale: Locale, t: (key: CatalogKey) => string, byt
   const size = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(bytes / 1024);
   return t("documents.size").replace("{size}", size);
 }
+
+export function documentDateTime(locale: Locale, iso: string): string {
+  return new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone }).format(new Date(iso));
+}

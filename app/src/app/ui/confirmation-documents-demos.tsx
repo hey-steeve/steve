@@ -3,7 +3,7 @@
 import { useT } from "../../i18n";
 import { CardSurface, Heading } from "../../ui/atoms";
 import { DocumentRow, type DocumentRowProps } from "../../ui/molecules";
-import { ConfirmationCard, DocumentList, DocumentSections, HeroHeader, PillNav, Sheet } from "../../ui/organisms";
+import { ConfirmationCard, DocumentList, DocumentSections, DocumentSend, HeroHeader, PillNav, Sheet } from "../../ui/organisms";
 
 const items = [
   { id: "home", href: "#shell", icon: "home" },
@@ -75,6 +75,20 @@ export function ConfirmationDocumentsDemos() {
         <div className="ui-gallery-stack" data-ui-preview="organisms/DocumentSections">
           <DocumentSections sections={[{ id: "sections-summary", heading: t("gallery.documents.summary"),
             text: t("gallery.documents.report.summary"), source: "scripted" }]} />
+        </div>
+      </CardSurface>
+      <CardSurface>
+        <div className="ui-gallery-stack" data-ui-preview="organisms/DocumentSend">
+          <DocumentSend
+            labels={{
+              title: t("documents.send.title"), recipients: t("documents.send.recipients"), next: t("documents.send.next"),
+              confirmTitle: t("documents.send.confirm.title"), document: t("documents.send.document"), recipient: t("documents.send.recipient"),
+              warning: t("documents.send.warning"), confirm: t("documents.send.confirm"), cancel: t("documents.send.cancel"), retry: t("common.retry"),
+            }}
+            documentName={t("gallery.documents.report.title")} recipients={[{ id: "gallery-a", label: t("documents.send.recipient") }]}
+            step="confirm" selectedId="gallery-a" pending={false} resultRef={null} onSelect={() => undefined} onNext={() => undefined}
+            onConfirm={() => undefined} onCancel={() => undefined} onRetry={() => undefined}
+            result={{ title: t("documents.send.sent"), source: "scripted" }} />
         </div>
       </CardSurface>
       <div className="ui-gallery-shell" data-ui-preview="compositions/confirmations">
