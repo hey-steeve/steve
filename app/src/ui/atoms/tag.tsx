@@ -10,7 +10,7 @@ type TagProps =
 export function Tag(props: TagProps) {
   const t = useT();
   if (props.variant === "demo") {
-    return <span className="ui-tag ui-tag--demo">{t("demo.tag")}</span>;
+    return <span className="ui-tag ui-tag--demo" data-demo-tag>{t("demo.tag")}</span>;
   }
 
   return <span className={`ui-tag ui-tag--${props.tone ?? "neutral"}`}>{props.children}</span>;

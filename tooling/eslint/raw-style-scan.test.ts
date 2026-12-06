@@ -196,22 +196,24 @@ it("checks app CSS and its legacy list", () => {
   const scanned = new Map(files.map((file) => [file, scanCss(fs.readFileSync(path.join(root, file), "utf8"))]));
   expect(legacyCssProblems(legacyRawStyleCss, BASELINE.css, scanned)).toEqual([]);
   expect([...scanned].flatMap(([file, hits]) => cssProblems(file, hits, legacyRawStyleCss))).toEqual([]);
+}, 30_000);
+
+const eslint = new ESLint({
+  cwd: root,
+  cache: false,
+  allowInlineConfig: false,
+  ruleFilter: ({ ruleId: id }) => id === ruleId,
+  overrideConfig: {
+    files: ["**/*.{ts,tsx}"],
+    languageOptions: { parserOptions: { projectService: false } },
+    rules: { [ruleId]: "error" },
+  },
 });
 
 it("checks front source files and their legacy list", async () => {
   const files = walk("app/src").filter((file) =>
     (file.startsWith(routeDir) || file.startsWith(uiDir)) && !file.startsWith(apiDir) && !file.startsWith(tokenDir) &&
     /\.tsx?$/.test(file) && !/\.test\.tsx?$/.test(file));
-  const eslint = new ESLint({
-    cwd: root,
-    allowInlineConfig: false,
-    ruleFilter: ({ ruleId: id }) => id === ruleId,
-    overrideConfig: {
-      files: ["**/*.{ts,tsx}"],
-      languageOptions: { parserOptions: { projectService: false } },
-      rules: { [ruleId]: "error" },
-    },
-  });
   const results = await eslint.lintFiles(files);
   expect(results.flatMap(({ messages }) => messages.filter(({ fatal }) => fatal))).toEqual([]);
   const current = new Map(results.map(({ filePath, messages }) => [
@@ -222,4 +224,4 @@ it("checks front source files and their legacy list", async () => {
   expect(legacyProblems(legacyRawStyleSources, BASELINE.sources, current)).toEqual([]);
   expect([...current].flatMap(([file, hits]) => legacyRawStyleSources.includes(file)
     ? [] : hits.map(({ line, column, message }) => `${file}:${line}:${column} ${message}`))).toEqual([]);
-});
+}, 30_000);

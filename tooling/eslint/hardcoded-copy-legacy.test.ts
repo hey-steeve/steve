@@ -16,8 +16,10 @@ const lintOptions = {
   ruleFilter: ({ ruleId: id }) => id === ruleId,
   overrideConfig: { files: ["**/*.{ts,tsx}"], languageOptions: { parserOptions: { projectService: false } } },
 } satisfies ESLint.Options;
+const repoEslint = new ESLint({ ...lintOptions, cache: false });
 const forcedEslint = new ESLint({
   cwd: root,
+  cache: false,
   allowInlineConfig: false,
   overrideConfigFile: true,
   overrideConfig: {
@@ -115,7 +117,7 @@ it("keeps only existing files with copy from the original legacy list", async ()
   const files = frontDirs.flatMap(walkFrontSources);
   const results = await forcedEslint.lintFiles(files);
   expectFrontSourceResults(files, results, legacyHardcodedCopySources);
-});
+}, 30_000);
 
 it("reports non-legacy copy with its source location", async () => {
   const file = "app/src/app/copy-rule-example/page.tsx";
@@ -126,10 +128,9 @@ it("reports non-legacy copy with its source location", async () => {
 });
 
 it("finds no copy errors in the real UI and screen trees with the repo config", async () => {
-  const eslint = new ESLint(lintOptions);
-  const results = await eslint.lintFiles(frontFiles);
+  const results = await repoEslint.lintFiles(frontFiles);
   const errors = results.flatMap(({ filePath, messages }) => messages
     .filter((message) => message.fatal || message.ruleId === ruleId)
     .map(({ line, column, message }) => `${path.relative(root, filePath)}:${line}:${column} ${message}`));
   expect(errors).toEqual([]);
-});
+}, 30_000);

@@ -11,13 +11,11 @@ type EmptyStateProps = {
 };
 
 export function EmptyState({ icon, title, description, level = 2, actionLabel, onAction }: EmptyStateProps) {
-  const heading = title.trim();
-  const caption = description?.trim();
   return (
     <div className="ui-empty-state">
       <IconChip name={icon} />
-      {heading && <Heading level={level}>{heading}</Heading>}
-      {caption && <Text>{caption}</Text>}
+      {title.trim() && <Heading level={level}>{title}</Heading>}
+      {description?.trim() && <Text>{description}</Text>}
       {actionLabel?.trim() && onAction && <Button onClick={onAction}>{actionLabel}</Button>}
     </div>
   );
