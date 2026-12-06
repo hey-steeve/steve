@@ -36,7 +36,7 @@ export const fr = {
   "booking.sector.non-conventionne": "Non conventionné",
   "booking.sector.unknown": "Secteur non renseigné",
   "booking.call": "Steve appelle pour toi",
-  "chat.callSteve": "Appeler Steve",
+  "chat.callSteve": "Lancer un chat vocal",
   "chat.endConversation": "Terminer la conversation",
   "chat.demoReplies": "Mode démo : réponses simulées",
   "gallery.title": "Galerie des composants",

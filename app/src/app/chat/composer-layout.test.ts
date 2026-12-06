@@ -20,6 +20,16 @@ const chatCss = readFileSync(
   path.join(process.cwd(), "app/src/app/chat/chat.css"),
   "utf8",
 );
+// The Composer organism and the Button atom own the composer layout now.
+const organismsCss = readFileSync(
+  path.join(process.cwd(), "app/src/ui/organisms/organisms.css"),
+  "utf8",
+);
+const atomsCss = readFileSync(path.join(process.cwd(), "app/src/ui/atoms/atoms.css"), "utf8");
+const layoutCss = atomsCss + organismsCss + chatCss;
+// happy-dom cannot resolve calc() on custom properties. The hairline is a quarter of the xs space token.
+const hairline = `${Number.parseFloat(designTokens.spaceScale.xs) / 4}px`;
+const paintedCss = atomsCss + organismsCss.replaceAll("calc(var(--space-scale-xs) / 4)", hairline) + chatCss;
 
 Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
 
@@ -35,7 +45,7 @@ afterEach(() => {
 
 it("keeps attach and mic as siblings outside the bordered field", async () => {
   const style = document.createElement("style");
-  style.textContent = chatCss;
+  style.textContent = paintedCss;
   document.head.append(style);
   vi.stubGlobal(
     "fetch",
@@ -49,10 +59,10 @@ it("keeps attach and mic as siblings outside the bordered field", async () => {
     if (!(field instanceof HTMLTextAreaElement)) {
       throw new Error("missing composer controls");
     }
-    expectOutside(field.closest(".chat-composer"));
+    expectOutside(field.closest(".ui-composer"));
     await sendComposer(view.container, "Hello");
     expectOutside(
-      view.container.querySelector(".ui-detail-template > .ui-sheet > .chat-dock-enter .chat-composer"),
+      view.container.querySelector(".ui-detail-template > .ui-sheet > .chat-dock-enter .ui-composer"),
     );
   } finally {
     style.remove();
@@ -61,42 +71,50 @@ it("keeps attach and mic as siblings outside the bordered field", async () => {
 });
 
 it("keeps the home field border on the shared composer frame", () => {
-  expect(declaration(chatCss, ".chat-home-dock .chat-field", "border")).toBe("0");
-  expect(declaration(chatCss, ".chat-home-dock .chat-composer", "border")).toBe(
+  expect(declaration(organismsCss, ".ui-composer--home .ui-composer__field", "border")).toBe("0");
+  expect(declaration(organismsCss, ".ui-composer--home", "border")).toBe(
     "var(--card-line)",
   );
 });
 
+it("keeps the composer hairline at 1px", () => {
+  expect(hairline).toBe("1px");
+  expect(declaration(organismsCss, ".ui-composer", "--card-line")).toBe(
+    "calc(var(--space-scale-xs) / 4) solid var(--color-border)",
+  );
+});
+
 it("rounds the composer field with the large radius token", () => {
-  expect(declaration(chatCss, ".chat-field", "border-radius")).toBe(
+  expect(declaration(organismsCss, ".ui-composer__field", "border-radius")).toBe(
     "var(--radius-lg)",
   );
   expect(designTokens.radius.lg).toBe("16px");
 });
 
 it("keeps the home composer text at iOS's 16px zoom threshold", () => {
-  expect(declaration(chatCss, ".chat-home-dock .chat-field", "font-size")).toBe(
-    "16px",
+  expect(declaration(organismsCss, ".ui-composer textarea", "font-size")).toBe(
+    "var(--type-scale-size-card-heading)",
   );
+  expect(designTokens.typeScale.size.cardHeading).toBe("16px");
 });
 
 it("keeps the composer controls from overlapping at 320", () => {
-  const tokens = pageTokens(chatCss);
+  const tokens = pageTokens(layoutCss);
   const viewport = 320;
   const homeDock = horizontal(
-    declaration(chatCss, ".chat-home-dock", "padding"),
+    declaration(layoutCss, ".chat-home-dock", "padding"),
     tokens,
   );
   const homeComposerPadding = horizontal(
-    declaration(chatCss, ".chat-home-dock .chat-composer", "padding"),
+    declaration(layoutCss, ".ui-composer--home", "padding"),
     tokens,
   );
   const homeAction = resolve(
-    declaration(chatCss, ".chat-home-dock .chat-action", "width"),
+    declaration(layoutCss, ".ui-button", "min-inline-size"),
     tokens,
   );
   const homeGap = resolve(
-    declaration(chatCss, ".chat-home-dock .chat-composer", "gap"),
+    declaration(layoutCss, ".ui-composer", "gap"),
     tokens,
   );
   const homeWidth = viewport - homeDock.left - homeDock.right;
@@ -104,7 +122,7 @@ it("keeps the composer controls from overlapping at 320", () => {
     homeWidth - homeComposerPadding.left - homeComposerPadding.right - homeAction - homeGap;
   expect(homeFieldWidth).toBeGreaterThan(0);
 
-  const chat = composerFrame({ css: chatCss, viewport, place: "chat" });
+  const chat = composerFrame({ css: layoutCss, viewport, place: "chat" });
   expect(chat.overlaps).toBe(false);
   expect(chat.overflows).toBe(false);
   expect(chat.plus.right).toBeLessThanOrEqual(chat.field.left);
@@ -118,10 +136,11 @@ function expectOutside(composer: Element | null): void {
   if (!(composer instanceof HTMLElement)) {
     throw new Error("missing composer");
   }
-  const plus = composer.querySelector(".chat-plus");
-  const field = composer.querySelector(".chat-field");
-  const action = composer.querySelector(".chat-action");
-  if (!(field instanceof HTMLTextAreaElement) || !(action instanceof HTMLElement)) {
+  const plus = composer.querySelector(".ui-composer__attach");
+  const field = composer.querySelector(".ui-composer__field");
+  const input = composer.querySelector("textarea");
+  const action = composer.querySelector(".ui-composer__action--send, .ui-composer__action--dictate");
+  if (!(field instanceof HTMLElement) || !(input instanceof HTMLTextAreaElement) || !(action instanceof HTMLElement)) {
     throw new Error("missing composer controls");
   }
   const order = [...composer.children];
@@ -134,7 +153,7 @@ function expectOutside(composer: Element | null): void {
   expect(order.indexOf(field)).toBeLessThan(order.indexOf(action));
   expect(action.parentElement).toBe(field.parentElement);
   expect(field.contains(action)).toBe(false);
-  if (composer.classList.contains("chat-composer") && composer.closest(".chat-home-dock")) {
+  if (composer.classList.contains("ui-composer--home")) {
     expect(borderedControl(composer)).toBe(composer);
     expect(["Dictate a message", "Type a message"]).toContain(
       action.getAttribute("aria-label"),
@@ -142,8 +161,8 @@ function expectOutside(composer: Element | null): void {
   } else {
     expect(borderedControl(composer)).toBe(field);
   }
-  expect(field.placeholder).toBe("Ask anything");
-  if (!composer.closest(".chat-home-dock")) {
+  expect(input.placeholder).toBe("Ask anything");
+  if (!composer.classList.contains("ui-composer--home")) {
     const painted = getComputedStyle(field);
     expect(painted.borderTopWidth).toBe("1px");
     expect(painted.borderRadius).toBe(designTokens.radius.lg);
@@ -162,7 +181,7 @@ function setField(field: HTMLTextAreaElement, value: string): void {
 }
 
 async function sendComposer(container: ParentNode, value: string): Promise<void> {
-  const field = container.querySelector(".chat-field");
+  const field = container.querySelector(".ui-composer textarea");
   if (!(field instanceof HTMLTextAreaElement)) {
     throw new Error("missing composer field");
   }
@@ -215,11 +234,11 @@ function composerFrame(input: {
   const actionSize = controlSize(input.css, tokens, input.place, "action");
   const fieldHeight = controlSize(input.css, tokens, input.place, "field").height;
   const padding = horizontal(
-    declaration(input.css, ".chat-composer", "padding"),
+    optionalDeclaration(input.css, ".ui-composer", "padding") ?? "0",
     tokens,
   );
-  const gap = resolve(declaration(input.css, ".chat-composer", "gap"), tokens);
-  const align = declaration(input.css, ".chat-composer", "align-items");
+  const gap = resolve(declaration(input.css, ".ui-composer", "gap"), tokens);
+  const align = declaration(input.css, ".ui-composer", "align-items");
   const innerLeft = row.left + padding.left;
   const innerWidth = row.width - padding.left - padding.right;
   const fieldWidth = innerWidth - plusSize.width - actionSize.width - gap * 2;
@@ -234,7 +253,7 @@ function composerFrame(input: {
     rowHeight,
     align,
   );
-  const field = paints(input.css, ".chat-composer")
+  const field = paints(input.css, ".ui-composer")
     ? rect(row.left, row.width, rowHeight, rowHeight, "flex-start")
     : between;
   const boxes = [plus, field, action];
@@ -283,28 +302,15 @@ function rowBox(
 function controlSize(
   css: string,
   tokens: ReadonlyMap<string, number>,
-  place: "home" | "chat",
+  _place: "home" | "chat",
   which: "plus" | "action" | "field",
 ): { readonly width: number; readonly height: number } {
-  if (place === "home" && which === "field") {
-    const height = resolve(declaration(css, ".chat-sheet .chat-field", "min-height"), tokens);
-    return { width: 0, height };
+  if (which === "field") {
+    return { width: 0, height: resolve(declaration(css, ".ui-composer textarea", "min-block-size"), tokens) };
   }
-  if (place === "chat" && which === "field") {
-    const height = resolve(declaration(css, ".chat-field", "min-height"), tokens);
-    return { width: 0, height };
-  }
-  if (place === "home") {
-    const selector = which === "plus" ? ".chat-sheet .chat-plus" : ".chat-sheet .chat-action";
-    return {
-      width: resolve(declaration(css, selector, "width"), tokens),
-      height: resolve(declaration(css, selector, "height"), tokens),
-    };
-  }
-  const selector = which === "plus" ? ".chat-plus" : ".chat-action";
   return {
-    width: resolve(declaration(css, selector, "width"), tokens),
-    height: resolve(declaration(css, selector, "height"), tokens),
+    width: resolve(declaration(css, ".ui-button", "min-inline-size"), tokens),
+    height: resolve(declaration(css, ".ui-button", "min-block-size"), tokens),
   };
 }
 
@@ -334,6 +340,9 @@ function intersects(a: Rect, b: Rect): boolean {
 
 function pageTokens(css: string): Map<string, number> {
   const tokens = new Map<string, number>();
+  for (const [name, value] of Object.entries(designTokens.spaceScale)) {
+    tokens.set(`--space-scale-${name}`, Number.parseFloat(value));
+  }
   const body = ruleBody(css, ".chat-page");
   for (const match of body.matchAll(/(--[a-z0-9-]+):\s*(\d+(?:\.\d+)?)px/g)) {
     const name = match[1];
@@ -419,6 +428,10 @@ function resolve(value: string, tokens: ReadonlyMap<string, number>): number {
       throw new Error(`missing ${sum[1]}`);
     }
     return found + Number(sum[2]);
+  }
+  const pair = /^calc\(var\((--[a-z0-9-]+)\)\s*\+\s*var\((--[a-z0-9-]+)\)\)$/.exec(trimmed);
+  if (pair?.[1] !== undefined && pair[2] !== undefined) {
+    return resolve(`var(${pair[1]})`, tokens) + resolve(`var(${pair[2]})`, tokens);
   }
   throw new Error(`unresolved ${value}`);
 }

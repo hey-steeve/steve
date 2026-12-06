@@ -243,19 +243,3 @@
     background: none;
   }
 }
-
-.chat-agent-stack {
-  display: grid;
-  justify-items: start;
-  gap: 8px;
-  min-width: 0;
-  max-width: var(--bubble-max, 80%);
-}
-
-.chat-agent-stack > .chat-agent {
-  max-width: 100%;
-}
-
-.chat-trace-row {
-  padding-left: calc(32px + var(--safe-gap, 8px));
-}

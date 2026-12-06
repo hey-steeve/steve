@@ -1,9 +1,3 @@
-.chat-directory-turn {
-  display: grid;
-  gap: var(--safe-gap);
-  min-width: 0;
-}
-
 .chat-directory-activity,
 .chat-directory-widget {
   border: var(--card-line);
@@ -38,7 +32,7 @@
   top: var(--space-3);
 }
 
-.chat-directory-turn details[open] > summary::after {
+.ui-transcript__body details[open] > summary::after {
   transform: rotate(90deg);
 }
 
@@ -155,3 +149,5 @@
   font-size: var(--caption);
   text-align: center;
 }
+
+.ui-transcript__body > .chat-directory-widget { justify-self: stretch; }

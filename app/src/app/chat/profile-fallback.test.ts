@@ -55,7 +55,7 @@ it("keeps the message glyph when no demo avatar is set", async () => {
   const send = view.container.querySelector('button[aria-label="Send"]');
   if (!(send instanceof HTMLButtonElement)) throw new Error("missing send button");
   await act(async () => send.click());
-  const avatar = view.container.querySelector(".chat-row-user .chat-avatar-user");
+  const avatar = view.container.querySelector(".ui-transcript__row--user .chat-avatar-user");
   if (!(avatar instanceof HTMLElement)) {
     throw new Error("missing user avatar");
   }

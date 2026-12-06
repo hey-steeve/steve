@@ -121,7 +121,7 @@ it("submits the sleep discussion once and preserves the close destination", asyn
   expect(fetchMock).toHaveBeenCalledExactlyOnceWith("/api/chat", expect.objectContaining({
     body: JSON.stringify({ messages: [{ role: "user", content: sleepDiscussPrompt }] }),
   }));
-  expect(container.querySelector(".chat-user")?.textContent).toBe(sleepDiscussPrompt);
+  expect(container.querySelector(".ui-message-bubble--user")?.textContent).toBe(sleepDiscussPrompt);
   expect(window.location.search).toBe("?from=home");
   await act(async () => closeLink(container).click());
   expect(router.replace).toHaveBeenCalledExactlyOnceWith("/");
@@ -141,7 +141,8 @@ it.each([
 it("paints the Steve link on Home and the field in chat", async () => {
   const canvas = designTokens.color.canvas;
   const style = document.createElement("style");
-  style.textContent = pillNavCss + templatesCss + chatCss;
+  // happy-dom cannot resolve calc() on custom properties: the composer hairline is xs / 4 = 1px.
+  style.textContent = pillNavCss.replaceAll("calc(var(--space-scale-xs) / 4)", "1px") + templatesCss + chatCss;
   document.head.append(style);
   vi.stubGlobal(
     "fetch",
@@ -157,7 +158,7 @@ it("paints the Steve link on Home and the field in chat", async () => {
     }
     expect(getComputedStyle(call).display).toBe("grid");
     expect(call.getAttribute("aria-label")).toBe("Steve");
-    expect(home.container.querySelector(".chat-field")).toBeNull();
+    expect(home.container.querySelector(".ui-composer textarea")).toBeNull();
     await act(async () => home.root.unmount());
     const view = await mount(await RootLayout({ children: createElement(ChatPage, { mode: "conversation" }) }));
     const field = composerField(view.container);
@@ -174,7 +175,7 @@ it("paints the Steve link on Home and the field in chat", async () => {
     if (!(send instanceof HTMLButtonElement)) throw new Error("missing send button");
     await act(async () => send.click());
     const dock = view.container.querySelector(
-      ".ui-detail-template > .ui-sheet > .chat-dock .chat-composer .chat-field",
+      ".ui-detail-template > .ui-sheet > .chat-dock .ui-composer__field",
     );
     if (!(dock instanceof HTMLElement)) {
       throw new Error("missing chat composer");
@@ -196,7 +197,7 @@ it("starts one live call from an empty conversation and shows its connection sta
   expect(call.start).toHaveBeenCalledExactlyOnceWith([]);
   expect(call.container.querySelector(".chat-call-bar [role='status']")?.textContent)
     .toBe("Connecting…");
-  expect(call.container.querySelectorAll(".chat-thread li")).toHaveLength(0);
+  expect(call.container.querySelectorAll(".ui-transcript li")).toHaveLength(0);
   expect(call.container.querySelector(".chat-call-bar img")?.getAttribute("src"))
     .toBe("/demo/steve-call-avatar.webp");
   expect(call.container.querySelector<HTMLButtonElement>(".chat-call-control")?.disabled)
@@ -274,7 +275,7 @@ it("mutes and unmutes the live call and removes the bar on hang-up", async () =>
   expect(call.end).toHaveBeenCalledExactlyOnceWith("hang-up");
   expect(call.container.querySelector(".chat-call-bar")).toBeNull();
   // The call started from the chat bar, so hanging up lands back on it.
-  expect(call.container.querySelector(".chat-field")).not.toBeNull();
+  expect(call.container.querySelector(".ui-composer textarea")).not.toBeNull();
 });
 
 it("replaces live transcripts in place and keeps emergency sentences and actions visible", async () => {
@@ -285,13 +286,13 @@ it("replaces live transcripts in place and keeps emergency sentences and actions
   await clickCallControl(call.container, ".chat-thread-call");
   await call.connect();
   await call.emit({ type: "input.transcription_updated", itemId: "turn", text: "Brouillon" });
-  expect(call.container.querySelector(".chat-user")?.textContent).toBe("Brouillon");
+  expect(call.container.querySelector(".ui-message-bubble--user")?.textContent).toBe("Brouillon");
   const toggle = await clickCallControl(call.container, '[aria-label="Show transcript"]');
   expect(toggle.getAttribute("aria-pressed")).toBe("false");
-  expect(call.container.querySelector(".chat-user")).toBeNull();
+  expect(call.container.querySelector(".ui-message-bubble--user")).toBeNull();
 
   await call.emit({ type: "input.transcription_completed", itemId: "turn", text: "Phrase finale" });
-  expect(call.container.querySelector(".chat-user")).toBeNull();
+  expect(call.container.querySelector(".ui-message-bubble--user")).toBeNull();
   expect([...call.container.querySelectorAll(".chat-agent-text p")].map((p) => p.textContent))
     .toEqual([call3114Now, call15Now]);
   expect([...call.container.querySelectorAll(".chat-emergency-calls a")].map((link) =>
@@ -300,17 +301,17 @@ it("replaces live transcripts in place and keeps emergency sentences and actions
 
   await clickCallControl(call.container, '[aria-label="Show transcript"]');
   expect(toggle.getAttribute("aria-pressed")).toBe("true");
-  expect([...call.container.querySelectorAll(".chat-user")].map((p) => p.textContent))
+  expect([...call.container.querySelectorAll(".ui-message-bubble--user")].map((p) => p.textContent))
     .toEqual(["Phrase finale"]);
-  expect(call.container.querySelector(".chat-row-user + .chat-row-agent")).not.toBeNull();
+  expect(call.container.querySelector(".ui-transcript__row--user + .ui-transcript__row--agent")).not.toBeNull();
   await call.emit({ type: "input.transcription_updated", itemId: "silence", text: "Start" });
   await call.emit({ type: "input.transcription_completed", itemId: "silence", text: "" });
-  expect(call.container.querySelectorAll(".chat-user")).toHaveLength(1);
+  expect(call.container.querySelectorAll(".ui-message-bubble--user")).toHaveLength(1);
   await call.emit({ type: "input.transcription_updated", itemId: "draft", text: "Inachevé" });
-  expect(call.container.querySelectorAll(".chat-user")).toHaveLength(2);
+  expect(call.container.querySelectorAll(".ui-message-bubble--user")).toHaveLength(2);
   await clickCallControl(call.container, '[aria-label="Show transcript"]');
   await clickCallControl(call.container, ".chat-call-end");
-  expect([...call.container.querySelectorAll(".chat-user")].map((p) => p.textContent))
+  expect([...call.container.querySelectorAll(".ui-message-bubble--user")].map((p) => p.textContent))
     .toEqual(["Phrase finale"]);
   expect(call.container.querySelectorAll(".chat-emergency-calls a")).toHaveLength(2);
   await clickCallControl(call.container, ".chat-thread-call");
@@ -319,7 +320,7 @@ it("replaces live transcripts in place and keeps emergency sentences and actions
     { role: "assistant", content: `${call3114Now} ${call15Now}` },
   ]);
   await clickCallControl(call.container, '[aria-label="Show transcript"]');
-  expect([...call.container.querySelectorAll(".chat-user")].map((p) => p.textContent))
+  expect([...call.container.querySelectorAll(".ui-message-bubble--user")].map((p) => p.textContent))
     .toEqual(["Phrase finale"]);
 });
 
@@ -468,8 +469,8 @@ it("fills each message avatar with its photo and drops the white frame", async (
       send.click();
     });
     const avatars = [
-      view.container.querySelector(".chat-row-agent .chat-avatar"),
-      view.container.querySelector(".chat-row-user .chat-avatar"),
+      view.container.querySelector(".ui-transcript__row--agent .chat-avatar"),
+      view.container.querySelector(".ui-transcript__row--user .chat-avatar"),
     ];
     for (const avatar of avatars) {
       if (!(avatar instanceof HTMLElement)) {
@@ -526,7 +527,7 @@ it("shows the suggestion and the reply after a chip tap", async () => {
   const view = await mount();
   await openConversation(view);
 
-  expect(view.container.querySelector(".chat-user")?.textContent).toContain(
+  expect(view.container.querySelector(".ui-message-bubble--user")?.textContent).toContain(
     "Hello",
   );
   expect(view.container.querySelector('[aria-label="Steve is typing"]')).toBeNull();
@@ -561,7 +562,7 @@ it("renders an assistant bubble without a model label, a speak button, or a foot
     const view = await mount();
     await openConversation(view);
 
-    const bubble = view.container.querySelector(".chat-agent");
+    const bubble = view.container.querySelector(".ui-message-bubble--agent");
     if (!(bubble instanceof HTMLElement)) {
       throw new Error("missing assistant bubble");
     }
@@ -611,7 +612,7 @@ it("sends the draft when Enter is pressed", async () => {
   });
 
   expect(fetchMock).toHaveBeenCalledTimes(1);
-  expect(view.container.querySelector(".chat-user")?.textContent).toContain(
+  expect(view.container.querySelector(".ui-message-bubble--user")?.textContent).toContain(
     "Hello",
   );
 });
@@ -633,7 +634,7 @@ it("keeps the conversation visible until the close animation ends", async () => 
   const column = columnOf(view.container);
   expect(column.classList.contains("chat-column-leave")).toBe(true);
   expect(view.container.querySelector(".chat-greeting")).toBeNull();
-  expect(view.container.querySelector(".chat-thread")?.textContent).toContain(
+  expect(view.container.querySelector(".ui-transcript")?.textContent).toContain(
     "Hello",
   );
   expect(field.value).toBe("brouillon");
@@ -665,7 +666,7 @@ it("returns to the origin when the exit animation never ends", async () => {
     vi.advanceTimersByTime(239);
   });
   expect(view.container.querySelector(".chat-greeting")).toBeNull();
-  expect(view.container.querySelector(".chat-thread")?.textContent).toContain(
+  expect(view.container.querySelector(".ui-transcript")?.textContent).toContain(
     "Hello",
   );
   expect(router.replace).not.toHaveBeenCalled();
@@ -728,7 +729,7 @@ it("ignores a child animationend while the column exit plays", async () => {
   });
 
   const column = columnOf(view.container);
-  const thread = view.container.querySelector(".chat-thread");
+  const thread = view.container.querySelector(".ui-transcript");
   if (!(thread instanceof HTMLElement)) {
     throw new Error("missing thread");
   }
@@ -798,7 +799,7 @@ it("does not send when Enter is pressed during the column exit", async () => {
   });
 
   expect(fetchMock).toHaveBeenCalledTimes(1);
-  expect(view.container.querySelectorAll(".chat-user")).toHaveLength(1);
+  expect(view.container.querySelectorAll(".ui-message-bubble--user")).toHaveLength(1);
   expect(columnOf(view.container).classList.contains("chat-column-leave")).toBe(
     true,
   );
@@ -821,7 +822,7 @@ it("does not send when Enter is pressed during the column exit", async () => {
   });
 
   expect(fetchMock).toHaveBeenCalledTimes(2);
-  expect(reopened.container.querySelector(".chat-user")?.textContent).toContain(
+  expect(reopened.container.querySelector(".ui-message-bubble--user")?.textContent).toContain(
     "Pharmacie de garde",
   );
 });
@@ -949,7 +950,7 @@ it("keeps the keyboard pin while the column exit plays", async () => {
       keyboard: true,
     });
     expect(view.container.querySelector(".chat-greeting")).toBeNull();
-    expect(view.container.querySelector(".chat-thread")?.textContent).toContain(
+    expect(view.container.querySelector(".ui-transcript")?.textContent).toContain(
       "Hello",
     );
     expect(router.replace).not.toHaveBeenCalled();
@@ -1402,7 +1403,7 @@ it("drops a late reply after closing starts and before navigation completes", as
   vi.stubGlobal("fetch", vi.fn<typeof fetch>(() => reply.promise));
   const view = await mount();
   const close = await openConversation(view);
-  expect(view.container.querySelector(".chat-thread")?.textContent).toContain("Hello");
+  expect(view.container.querySelector(".ui-transcript")?.textContent).toContain("Hello");
 
   await act(async () => close.click());
   expect(view.container.querySelector(".chat-column-leave")).not.toBeNull();
@@ -1435,7 +1436,7 @@ it("keeps the scroll position and shows a new-message pill when a reply arrives 
       live: pill?.closest("[aria-live]")?.getAttribute("aria-live") ?? null,
       arrow: pill?.querySelector("[aria-hidden='true']")?.textContent ?? null,
       threadLive:
-        session.container.querySelector(".chat-thread")?.getAttribute("aria-live") ??
+        session.container.querySelector(".ui-transcript")?.getAttribute("aria-live") ??
         null,
       scrollTop: session.scrolled.top,
       insideThread: pill === null ? null : session.thread.contains(pill),
@@ -1532,7 +1533,7 @@ it("follows a taller reply without a pill when the reader is already near the bo
     Object.defineProperty(session.thread, "scrollHeight", {
       configurable: true,
       get: () =>
-        threadLength + session.thread.querySelectorAll(".chat-agent").length * 400,
+        threadLength + session.thread.querySelectorAll(".ui-message-bubble--agent").length * 400,
     });
     session.scrolled.top = session.thread.scrollHeight - session.thread.clientHeight;
     session.thread.dispatchEvent(new Event("scroll"));
@@ -1751,7 +1752,7 @@ it("shows the pill when an error reply arrives above the bottom", async () => {
     session.thread.dispatchEvent(new Event("scroll"));
     await session.release("Le service est indisponible.", "error");
     expect(session.scrolled.top).toBe(0);
-    expect(session.container.querySelector(".chat-error")?.textContent).toBe(
+    expect(session.container.querySelector(".ui-message-bubble--error")?.textContent).toBe(
       "Le service est indisponible.",
     );
     expect(newMessagePill(session.container)?.textContent).toBe(
@@ -1775,7 +1776,7 @@ it.each([false, true])("hides the unread pill when closing (reduced motion: %s)"
     expect(newMessagePill(session.container)).toBeNull();
     if (!reduced) {
       expect(session.container.querySelector(".chat-column-leave")).not.toBeNull();
-      expect(session.container.querySelector(".chat-thread")?.textContent).toContain("Voici la suite.");
+      expect(session.container.querySelector(".ui-transcript")?.textContent).toContain("Voici la suite.");
       expect(session.scrolled.top).toBe(400);
       expect(router.replace).not.toHaveBeenCalled();
       await act(async () => endColumnExit(columnOf(session.container)));
@@ -2161,7 +2162,7 @@ async function pendingThread(): Promise<{
 }
 
 function newestReply(container: ParentNode): HTMLElement {
-  const newest = container.querySelector(".chat-thread > li:last-child");
+  const newest = container.querySelector(".ui-transcript > li:last-child");
   if (!(newest instanceof HTMLElement)) {
     throw new Error("missing newest reply");
   }
