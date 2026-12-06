@@ -10,6 +10,8 @@ import { viewport } from "./chat/layout.js";
 import ChatPage from "./chat/chat-page.js";
 import { writingField } from "./chat/test-writing.js";
 
+vi.mock("next/navigation", () => ({ useRouter: () => ({}) }));
+
 Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
 
 const page = "#eff1fe";
@@ -44,6 +46,9 @@ it("paints the home screen and the chat screen with that flat page background", 
     backgroundImage: "none",
   });
 
+  await act(async () => {
+    view.root.render(createElement(ChatPage, { key: "conversation", mode: "conversation" }));
+  });
   const field = writingField(view.container);
   if (!(field instanceof HTMLTextAreaElement)) {
     throw new Error("missing composer");
@@ -127,7 +132,7 @@ async function mount(): Promise<{ container: HTMLDivElement; root: Root }> {
   const root = createRoot(container);
   roots.push(root);
   await act(async () => {
-    root.render(createElement(ChatPage));
+    root.render(createElement(ChatPage, { key: "home", mode: "home" }));
   });
   return { container, root };
 }

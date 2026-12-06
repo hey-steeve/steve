@@ -3,8 +3,10 @@
 import { loadDemoPatientMemory } from "@steve/profile";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, expect, it } from "vitest";
-import Page from "./page.js";
+import { afterEach, expect, it, vi } from "vitest";
+import Page from "../page.js";
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({}) }));
 
 Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
 

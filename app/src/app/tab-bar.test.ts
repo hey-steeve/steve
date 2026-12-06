@@ -20,15 +20,17 @@ afterEach(() => {
 });
 
 it("maps routes to tabs and leaves other pages without one", () => {
-  expect(tabIndexFor("/chat")).toBe(0);
-  expect(tabIndexFor("/challenges")).toBe(1);
-  expect(tabIndexFor("/agenda")).toBe(2);
+  expect(tabIndexFor("/")).toBe(0);
+  expect(tabIndexFor("/agenda")).toBe(1);
+  expect(tabIndexFor("/documents")).toBe(2);
+  expect(tabIndexFor("/challenges")).toBe(3);
+  expect(tabIndexFor("/chat")).toBeNull();
   expect(tabIndexFor("/reminders")).toBeNull();
   expect(tabIndexFor("/directory")).toBeNull();
 });
 
 it("starts the indicator on the previous tab, then slides to the current one", async () => {
-  const first = await mount("/chat");
+  const first = await mount("/");
   await nextFrame();
   expect(indicator(first)).toContain("0 * var(--app-tab-step)");
   act(() => {
@@ -41,7 +43,7 @@ it("starts the indicator on the previous tab, then slides to the current one", a
 
   const second = await mount("/agenda");
   await nextFrame();
-  expect(indicator(second)).toContain("2 * var(--app-tab-step)");
+  expect(indicator(second)).toContain("1 * var(--app-tab-step)");
   expect(second.querySelector('.app-tab[aria-current="page"]')?.getAttribute("href")).toBe("/agenda");
 });
 
@@ -62,7 +64,7 @@ it("opens the chat bar straight from the round button on the home", async () => 
   await act(async () => {
     root.render(
       createElement(AppTabBar, {
-        current: "/chat",
+        current: "/",
         steve: { onWrite: () => calls.push("write") },
       }),
     );

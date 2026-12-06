@@ -7,7 +7,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
 import { FeatureShell, featureNavItems } from "./feature-shell.js";
-import { appTabs } from "./tab-bar.js";
+import { appTabs } from "./tabs.js";
 
 const appRoutesDir = path.dirname(fileURLToPath(import.meta.url));
 
@@ -38,7 +38,7 @@ it("renders the shared shell with back navigation and the app tab bar", () => {
   );
   const host = document.createElement("div");
   host.innerHTML = html;
-  expect(host.querySelector(".steve-back")?.getAttribute("href")).toBe("/chat");
+  expect(host.querySelector(".steve-back")?.getAttribute("href")).toBe("/");
   expect(host.querySelector(".app-search-pill")).toBeNull();
   expect(host.querySelector("h1")?.textContent).toBe("Directory");
   expect(host.querySelector(".steve-pill")?.textContent).toBe("Nouveau");
@@ -51,16 +51,21 @@ it("renders the shared shell with back navigation and the app tab bar", () => {
   expect(host.textContent).not.toContain("pas médecin");
 });
 
-it("drops the back link on tab pages and keeps the tab highlighted", () => {
-  for (const current of ["/agenda", "/challenges", "/profile"] as const) {
-    const host = document.createElement("div");
-    host.innerHTML = renderToStaticMarkup(
-      createElement(FeatureShell, { current, title: "Onglet", children: null }),
-    );
-    expect(host.querySelector(".steve-back")).toBeNull();
-    expect(host.querySelector(".steve-topbar .app-search-pill")?.textContent).toBe("Search");
-    expect(host.querySelector('.app-tab[aria-current="page"]')?.getAttribute("href")).toBe(current);
-  }
+it.each([
+  ["/agenda", "Agenda", "agenda"],
+  ["/challenges", "Défis", "challenges"],
+] as const)("highlights the PillNav tab for %s", (current, label, id) => {
+  const host = document.createElement("div");
+  host.innerHTML = renderToStaticMarkup(
+    createElement(FeatureShell, { current, title: "Onglet", children: null }),
+  );
+  expect(host.querySelector(".steve-back")).toBeNull();
+  expect(host.querySelector(".steve-topbar .app-search-pill")?.textContent).toBe("Search");
+  expect(host.querySelector(".app-tabbar")).toBeNull();
+  const active = host.querySelector('.ui-pill-nav [aria-current="page"]');
+  expect(active?.getAttribute("href")).toBe(current);
+  expect(active?.textContent).toBe(label);
+  expect(host.querySelector(".ui-pill-nav__steve")?.getAttribute("href")).toBe(`/chat?from=${id}`);
 });
 
 it("links only to routes that have a page.tsx file on disk (BC-85)", () => {

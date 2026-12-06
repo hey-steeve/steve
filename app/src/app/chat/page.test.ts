@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { designTokens } from "@steve/shared";
-import { act, createElement } from "react";
+import { act, createElement, StrictMode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -14,31 +14,34 @@ import type { RealtimeSocketOptions } from "../../voice/realtime-socket.js";
 import { call15Now, call3114Now } from "../api/chat/emergency-templates.js";
 import RootLayout from "../layout.js";
 import ChatPage from "./chat-page.js";
+import { sleepDiscussPrompt } from "./home-community.js";
+import Page from "./page.js";
 import { writingField } from "./test-writing.js";
 
 vi.mock("next/font/local", () => ({
   default: () => ({ variable: "alan-sans" }),
 }));
 vi.mock("../../i18n/server", () => ({ getLocale: async () => "fr" }));
+const router = vi.hoisted(() => ({ replace: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
 
 const chatCss = readFileSync(
   path.join(process.cwd(), "app/src/app/chat/chat.css"),
   "utf8",
 );
-const tabBarCss = readFileSync(
-  path.join(process.cwd(), "app/src/app/tab-bar.css"),
+const pillNavCss = readFileSync(
+  path.join(process.cwd(), "app/src/ui/organisms/organisms.css"),
   "utf8",
 );
 
 Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
 
 beforeEach(() => {
-  vi.spyOn(history, "pushState");
-  vi.spyOn(history, "replaceState");
+  router.replace.mockClear();
 });
 
 it("renders the home greeting without the removed profile action", () => {
-  const html = renderToStaticMarkup(createElement(ChatPage));
+  const html = renderToStaticMarkup(createElement(ChatPage, { mode: "home" }));
   expect(html).toContain('class="chat-greeting">Hello</h1>');
   expect(html).not.toContain('aria-label="Profil"');
 });
@@ -50,7 +53,7 @@ it("limits the composer to the user message cap", async () => {
   );
 });
 
-it("opens the written conversation and returns to the home screen", async () => {
+it("keeps the profile action out of the conversation header and shows the message avatars", async () => {
   vi.stubGlobal(
     "fetch",
     vi.fn<typeof fetch>(async () =>
@@ -59,11 +62,11 @@ it("opens the written conversation and returns to the home screen", async () => 
   );
   const view = await mount();
   expect(view.container.querySelector('.chat-header [aria-label="Profil"]')).toBeNull();
-  const back = await openConversation(view);
+  await openConversation(view);
 
   const header = view.container.querySelector(".chat-header");
   expect(header?.querySelector('[aria-label="Profil"]')).toBeNull();
-  expect(header?.querySelector('[aria-label="Back"]')).not.toBeNull();
+  expect(header?.querySelector('[aria-label="Fermer"]')).not.toBeNull();
   expect(header?.querySelector(".chat-title")?.textContent).toContain("Steve");
   expect(header?.querySelector(".chat-title img")?.getAttribute("src")).toBe(
     "/mascot/pfp-lavender-profile.webp",
@@ -74,22 +77,66 @@ it("opens the written conversation and returns to the home screen", async () => 
   expect(header?.querySelector(".chat-header-spacer")).not.toBeNull();
   expect(view.container.querySelector(".chat-avatar-user")).not.toBeNull();
   expect(view.container.querySelector(".chat-avatar-agent")).not.toBeNull();
-
-  await act(async () => {
-    back.click();
-  });
-  expect(view.container.querySelector(".chat-column-leave")).not.toBeNull();
 });
 
 it("renders the home greeting", async () => {
-  const view = await mount();
+  const view = await mount(createElement(ChatPage, { mode: "home" }));
   expect(view.container.querySelector(".chat-greeting")?.textContent).toBe("Hello");
-  expect(view.container.querySelector('[aria-label="Back"]')).toBeNull();
+  expect(view.container.querySelector('[aria-label="Fermer"]')).toBeNull();
   expect(view.container.querySelector(".chat-home-mark")).toBeNull();
 });
 
+it.each([{}, { ecrire: "1" }])("opens a focused conversation without Home or navigation for %j", async (query) => {
+  const { container } = await mount(await Page({ searchParams: Promise.resolve(query) }));
+  expect(container.querySelector(".chat-home-hero, .chat-greeting, .chat-header-home")).toBeNull();
+  expect(container.querySelector('nav, [role="navigation"]')).toBeNull();
+  expect(container.querySelector("h1")?.textContent).toBe("Steve");
+  expect(document.activeElement).toBe(composerField(container));
+});
+
+it.each([
+  ["agenda", "/agenda"],
+  ["documents", "/documents"],
+  [undefined, "/"],
+  ["unknown", "/"],
+  ["//evil.example", "/"],
+  ["https://evil.example/", "/"],
+  [["agenda", "documents"], "/"],
+])("closes a conversation with origin %j to %s", async (from, href) => {
+  stubReducedMotion();
+  const { container } = await mount(await Page({ searchParams: Promise.resolve({ from }) }));
+  await act(async () => closeButton(container).click());
+  expect(router.replace).toHaveBeenCalledExactlyOnceWith(href);
+});
+
+it("submits the sleep discussion once and preserves the close destination", async () => {
+  const fetchMock = vi.fn<typeof fetch>(async () => Response.json({ reply: "D'accord.", mocked: true, model: "mock" }));
+  vi.stubGlobal("fetch", fetchMock);
+  stubReducedMotion();
+  const page = await Page({ searchParams: Promise.resolve({ from: "home", discuss: "sleep" }) });
+  const { container } = await mount(createElement(StrictMode, null, page));
+  expect(fetchMock).toHaveBeenCalledExactlyOnceWith("/api/chat", expect.objectContaining({
+    body: JSON.stringify({ messages: [{ role: "user", content: sleepDiscussPrompt }] }),
+  }));
+  expect(container.querySelector(".chat-user")?.textContent).toBe(sleepDiscussPrompt);
+  expect(window.location.search).toBe("?from=home");
+  await act(async () => closeButton(container).click());
+  expect(router.replace).toHaveBeenCalledExactlyOnceWith("/");
+});
+
+it.each([
+  { discuss: "arbitrary prompt" },
+  { discuss: ["sleep", "sleep"] },
+])("ignores an unrecognized discussion value $discuss", async ({ discuss }) => {
+  const fetchMock = vi.fn();
+  vi.stubGlobal("fetch", fetchMock);
+  const { container } = await mount(await Page({ searchParams: Promise.resolve({ discuss }) }));
+  expect(fetchMock).not.toHaveBeenCalled();
+  expect(composerField(container).value).toBe("");
+});
+
 it("shows the HD bubbles pose resting on the home card", () => {
-  const html = renderToStaticMarkup(createElement(ChatPage));
+  const html = renderToStaticMarkup(createElement(ChatPage, { mode: "home" }));
   const host = document.createElement("div");
   host.innerHTML = html;
   const img = host.querySelector(".chat-hero-mascot");
@@ -125,7 +172,7 @@ it("shows the HD bubbles pose resting on the home card", () => {
 });
 
 it("anchors the mascot beside the greeting, behind the home cards", () => {
-  const html = renderToStaticMarkup(createElement(ChatPage));
+  const html = renderToStaticMarkup(createElement(ChatPage, { mode: "home" }));
   const host = document.createElement("div");
   host.innerHTML = html;
   const img = host.querySelector(".chat-hero-mascot");
@@ -158,10 +205,10 @@ it("anchors the mascot beside the greeting, behind the home cards", () => {
   expect(chatCss.slice(actionsStart, chatCss.indexOf("}", actionsStart))).toContain("z-index: 3;");
 });
 
-it("paints the call button and composer on the home screen", async () => {
+it("paints the Steve link on Home and the field in chat", async () => {
   const canvas = designTokens.color.canvas;
   const style = document.createElement("style");
-  style.textContent = chatCss + tabBarCss;
+  style.textContent = chatCss + pillNavCss;
   document.head.append(style);
   vi.stubGlobal(
     "fetch",
@@ -170,28 +217,20 @@ it("paints the call button and composer on the home screen", async () => {
     ),
   );
   try {
-    const view = await mount(await RootLayout({ children: createElement(ChatPage) }));
-    const call = view.container.querySelector(".app-tab-steve");
+    const home = await mount(await RootLayout({ children: createElement(ChatPage, { mode: "home" }) }));
+    const call = home.container.querySelector(".ui-pill-nav__steve");
     if (!(call instanceof HTMLElement)) {
       throw new Error("missing home Steve button");
     }
-    expect(channels(getComputedStyle(call).backgroundColor)).toBe(
-      channels(designTokens.color.indigo900),
-    );
-    expect(call.getAttribute("aria-label")).toBe("Talk to Steve");
-    expect(view.container.querySelector(".chat-field")).toBeNull();
-    expect(view.container.querySelector(".app-tab-fab-badge")).not.toBeNull();
-    const homeField = writingField(view.container);
-    const composer = homeField?.closest(".chat-composer");
-    if (!(composer instanceof HTMLElement)) {
-      throw new Error("missing composer");
-    }
-    if (!(homeField instanceof HTMLTextAreaElement)) {
-      throw new Error("missing composer field");
-    }
+    expect(getComputedStyle(call).display).toBe("grid");
+    expect(call.getAttribute("aria-label")).toBe("Steve");
+    expect(home.container.querySelector(".chat-field")).toBeNull();
+    await act(async () => home.root.unmount());
+    const view = await mount(await RootLayout({ children: createElement(ChatPage, { mode: "conversation" }) }));
+    const field = composerField(view.container);
     expect(view.container.querySelectorAll(".chat-chip")).toHaveLength(0);
     expect(view.container.querySelector('.chat-header [aria-label="Profil"]')).toBeNull();
-    await act(async () => setField(homeField, "Hello"));
+    await act(async () => setField(field, "Hello"));
     const send = view.container.querySelector('button[aria-label="Send"]');
     if (!(send instanceof HTMLButtonElement)) throw new Error("missing send button");
     await act(async () => send.click());
@@ -211,10 +250,10 @@ it("paints the call button and composer on the home screen", async () => {
   }
 });
 
-it("starts one live call from the home CTA and shows its connection status", async () => {
+it("starts one live call from an empty conversation and shows its connection status", async () => {
   const call = await mountCall();
-  expect(call.container.querySelector(".chat-thread-call")).toBeNull();
-  await clickCallControl(call.container, ".chat-call-cta");
+  expect(call.container.querySelector(".chat-thread-call")).not.toBeNull();
+  await clickCallControl(call.container, ".chat-thread-call");
   expect(call.start).toHaveBeenCalledExactlyOnceWith([]);
   expect(call.container.querySelector(".chat-call-bar [role='status']")?.textContent)
     .toBe("Connecting…");
@@ -234,7 +273,7 @@ it("starts one live call from the home CTA and shows its connection status", asy
 
 it("says the call is a voiceless demo when the session is mocked", async () => {
   const call = await mountCall(undefined, true);
-  await clickCallControl(call.container, ".chat-call-cta");
+  await clickCallControl(call.container, ".chat-thread-call");
   expect(call.container.querySelector(".chat-call-bar-title")?.textContent).toBe("Demo mode");
   expect(call.container.querySelector(".chat-call-bar-subtitle")?.textContent)
     .toBe("Voice off");
@@ -271,9 +310,20 @@ it("does not start a live call while leaving the thread", async () => {
   expect(call.start).not.toHaveBeenCalled();
 });
 
+it("hangs up an active call before leaving the conversation", async () => {
+  stubReducedMotion();
+  const call = await mountCall();
+  await clickCallControl(call.container, ".chat-thread-call");
+  await call.connect();
+  await act(async () => closeButton(call.container).click());
+  expect(call.end).toHaveBeenCalledExactlyOnceWith("hang-up");
+  expect(call.container.querySelector(".chat-call-bar")).toBeNull();
+  expect(router.replace).toHaveBeenCalledExactlyOnceWith("/");
+});
+
 it("mutes and unmutes the live call and removes the bar on hang-up", async () => {
   const call = await mountCall();
-  await clickCallControl(call.container, ".chat-call-cta");
+  await clickCallControl(call.container, ".chat-thread-call");
   await call.connect();
   const mute = await clickCallControl(call.container, '[aria-label="Mute mic"]');
   expect(mute.getAttribute("aria-pressed")).toBe("true");
@@ -293,7 +343,7 @@ it("replaces live transcripts in place and keeps emergency sentences and actions
     label: "emergency",
     calls: [{ type: "call", number: "3114" }, { type: "call", number: "15" }],
   }));
-  await clickCallControl(call.container, ".chat-call-cta");
+  await clickCallControl(call.container, ".chat-thread-call");
   await call.connect();
   await call.emit({ type: "input.transcription_updated", itemId: "turn", text: "Brouillon" });
   expect(call.container.querySelector(".chat-user")?.textContent).toBe("Brouillon");
@@ -343,7 +393,7 @@ it("shows offered phone actions without forcing speech", async () => {
     label: "self-care",
     calls: [{ type: "call", number: "3114" }],
   }));
-  await clickCallControl(call.container, ".chat-call-cta");
+  await clickCallControl(call.container, ".chat-thread-call");
   await call.connect();
   await call.emit({ type: "input.transcription_completed", itemId: "turn", text: "Je cherche à qui parler" });
   expect(call.container.querySelector('.chat-emergency-calls a[href="tel:3114"]')?.textContent)
@@ -370,7 +420,7 @@ it("posts consecutive finalized call turns in order when the thread continues in
     .mockResolvedValueOnce(null)
     .mockResolvedValueOnce({ label: "emergency", calls: [{ type: "call", number: "15" }] });
   const call = await mountCall(triage);
-  await clickCallControl(call.container, ".chat-call-cta");
+  await clickCallControl(call.container, ".chat-thread-call");
   await call.connect();
   await call.emit({ type: "input.transcription_completed", itemId: "first", text: "Vous m'entendez ?" });
   await call.emit({ type: "input.transcription_completed", itemId: "second", text: "J'ai besoin d'aide." });
@@ -432,7 +482,7 @@ async function mountCall(triage?: liveCall.CallDeps["triage"], mockSocket = fals
     clearTimeout() {},
     triage: triage ?? (async () => null),
   });
-  const view = await mount(createElement(ChatPage, { callDeps }));
+  const view = await mount(createElement(ChatPage, { mode: "conversation", callDeps }));
   function currentSocket() {
     if (socket === undefined) throw new Error("missing live socket");
     return socket;
@@ -446,13 +496,6 @@ async function mountCall(triage?: liveCall.CallDeps["triage"], mockSocket = fals
 }
 
 async function clickCallControl(container: ParentNode, selector: string) {
-  if (selector === ".chat-call-cta") {
-    // On the home, Steve in the tab bar opens the chat bar; the call button
-    // sits in its header.
-    const steve = container.querySelector(".app-tab-steve");
-    if (steve instanceof HTMLButtonElement) await act(async () => steve.click());
-    selector = ".chat-thread-call";
-  }
   const button = container.querySelector(selector);
   if (!(button instanceof HTMLButtonElement)) throw new Error(`missing call control ${selector}`);
   await act(async () => button.click());
@@ -470,7 +513,7 @@ it("fills each message avatar with its photo and drops the white frame", async (
     ),
   );
   try {
-    const view = await mount(await RootLayout({ children: createElement(ChatPage) }));
+    const view = await mount(await RootLayout({ children: createElement(ChatPage, { mode: "conversation" }) }));
     const field = writingField(view.container);
     if (!(field instanceof HTMLTextAreaElement)) {
       throw new Error("missing composer");
@@ -549,7 +592,7 @@ it("shows the suggestion and the reply after a chip tap", async () => {
   );
   expect(view.container.querySelector('[aria-label="Steve is typing"]')).toBeNull();
   expect(view.container.textContent).toContain("Je peux vous aider à préparer ça.");
-  expect(view.container.querySelector('[aria-label="Back"]')).not.toBeNull();
+  expect(view.container.querySelector('[aria-label="Fermer"]')).not.toBeNull();
 });
 
 it("renders an assistant bubble without a model label, a speak button, or a footer", async () => {
@@ -599,150 +642,6 @@ it("renders an assistant bubble without a model label, a speak button, or a foot
   }
 });
 
-it("shows the thread when the home leave animation never ends", async () => {
-  vi.stubGlobal(
-    "fetch",
-    vi.fn<typeof fetch>(() => new Promise(() => {})),
-  );
-  const view = await mount();
-  await openConversation(view);
-
-  expect(view.container.querySelector(".chat-hero")).not.toBeNull();
-  await act(async () => {
-    await new Promise((resolve) => {
-      setTimeout(resolve, 300);
-    });
-  });
-
-  expect(view.container.querySelector(".chat-hero")).toBeNull();
-  expect(view.container.querySelector(".chat-user")?.textContent).toContain("Hello");
-  expect(view.container.querySelector('[aria-label="Back"]')).not.toBeNull();
-});
-
-it("drops the covering home sheet when its leave animation is cancelled", async () => {
-  vi.stubGlobal(
-    "fetch",
-    vi.fn<typeof fetch>(() => new Promise(() => {})),
-  );
-  const view = await mount();
-  await openConversation(view);
-  const hero = view.container.querySelector(".chat-hero");
-  if (!(hero instanceof HTMLElement)) {
-    throw new Error("missing hero");
-  }
-
-  await act(async () => {
-    hero.dispatchEvent(
-      new AnimationEvent("animationcancel", {
-        animationName: "chat-home-out",
-        bubbles: true,
-      }),
-    );
-  });
-
-  expect(view.container.querySelector(".chat-hero")).toBeNull();
-  expect(view.container.querySelector(".chat-user")?.textContent).toContain(
-    "Hello",
-  );
-});
-
-it("drops the covering home sheet when its leave animation ends", async () => {
-  vi.stubGlobal(
-    "fetch",
-    vi.fn<typeof fetch>(() => new Promise(() => {})),
-  );
-  const view = await mount();
-  await openConversation(view);
-  const hero = view.container.querySelector(".chat-hero");
-  if (!(hero instanceof HTMLElement)) {
-    throw new Error("missing hero");
-  }
-
-  await act(async () => {
-    hero.dispatchEvent(
-      new AnimationEvent("animationend", {
-        animationName: "chat-home-out",
-        bubbles: true,
-      }),
-    );
-  });
-
-  expect(view.container.querySelector(".chat-hero")).toBeNull();
-  expect(view.container.querySelector(".chat-user")?.textContent).toContain(
-    "Hello",
-  );
-});
-
-it("ignores a home leave animationend that arrives after Retour", async () => {
-  vi.stubGlobal(
-    "fetch",
-    vi.fn<typeof fetch>(() => new Promise(() => {})),
-  );
-  const captured: Array<{
-    node: HTMLElement;
-    listener: (event: Event) => void;
-  }> = [];
-  const original = HTMLElement.prototype.addEventListener;
-  const spy = vi
-    .spyOn(HTMLElement.prototype, "addEventListener")
-    .mockImplementation(function (
-      this: HTMLElement,
-      type: string,
-      listener: EventListenerOrEventListenerObject | null,
-      options?: boolean | AddEventListenerOptions,
-    ): void {
-      if (listener === null) {
-        return;
-      }
-      if (type === "animationend" && typeof listener === "function") {
-        captured.push({
-          node: this,
-          listener,
-        });
-      }
-      if (options === undefined) {
-        original.call(this, type, listener);
-        return;
-      }
-      original.call(this, type, listener, options);
-    });
-  try {
-    const view = await mount();
-    await openConversation(view);
-    const back = view.container.querySelector('[aria-label="Back"]');
-    if (!(back instanceof HTMLButtonElement)) {
-      throw new Error("missing back");
-    }
-    await act(async () => {
-      back.click();
-    });
-    const homeLeave = captured.find((item) =>
-      item.node.classList.contains("chat-hero"),
-    );
-    if (homeLeave === undefined) {
-      throw new Error("missing animationend listener");
-    }
-    const event = new AnimationEvent("animationend", {
-      animationName: "chat-home-out",
-    });
-    Object.defineProperty(event, "target", {
-      configurable: true,
-      value: homeLeave.node,
-    });
-    await act(async () => {
-      homeLeave.listener.call(homeLeave.node, event);
-    });
-    expect(view.container.querySelector(".chat-greeting")).toBeNull();
-    expect(view.container.querySelector(".chat-hero")).not.toBeNull();
-    expect(view.container.querySelector(".chat-thread")?.textContent).toContain(
-      "Hello",
-    );
-    expect(view.container.querySelector(".chat-column-leave")).not.toBeNull();
-  } finally {
-    spy.mockRestore();
-  }
-});
-
 it("reverses the home open motion for the column exit", () => {
   expect(chatCss).toContain(
     "animation: chat-column-out var(--motion-scene) var(--motion-ease) both;",
@@ -753,7 +652,7 @@ it("reverses the home open motion for the column exit", () => {
   );
 });
 
-it("sends the home draft when Enter is pressed", async () => {
+it("sends the draft when Enter is pressed", async () => {
   const fetchMock = vi.fn<typeof fetch>(async () =>
     Response.json({
       reply: "D'accord.",
@@ -778,7 +677,7 @@ it("sends the home draft when Enter is pressed", async () => {
   );
 });
 
-it("adds the exit state on Retour and resets to the empty home when that animation ends", async () => {
+it("keeps the conversation visible until the close animation ends", async () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   stubReply();
   const view = await mount();
@@ -799,20 +698,19 @@ it("adds the exit state on Retour and resets to the empty home when that animati
     "Hello",
   );
   expect(field.value).toBe("brouillon");
-  expectNoHistoryChange();
+  expect(router.replace).not.toHaveBeenCalled();
 
   await act(async () => {
     endColumnExit(column);
   });
 
-  expectEmptyHome(view.container);
-  expectNoHistoryChange();
+  expect(router.replace).toHaveBeenCalledExactlyOnceWith("/");
 });
 
-it("resets to the empty home when the exit animation never ends", async () => {
+it("returns to the origin when the exit animation never ends", async () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   stubReply();
-  const view = await mount();
+  const view = await mount(await Page({ searchParams: Promise.resolve({ from: "documents" }) }));
   const back = await openConversation(view);
 
   await act(async () => {
@@ -823,7 +721,7 @@ it("resets to the empty home when the exit animation never ends", async () => {
     true,
   );
   expect(view.container.querySelector(".chat-greeting")).toBeNull();
-  expectNoHistoryChange();
+  expect(router.replace).not.toHaveBeenCalled();
   await act(async () => {
     vi.advanceTimersByTime(239);
   });
@@ -831,21 +729,19 @@ it("resets to the empty home when the exit animation never ends", async () => {
   expect(view.container.querySelector(".chat-thread")?.textContent).toContain(
     "Hello",
   );
-  expectNoHistoryChange();
+  expect(router.replace).not.toHaveBeenCalled();
   await act(async () => {
     vi.advanceTimersByTime(1);
   });
-  expectEmptyHome(view.container);
-  expectNoHistoryChange();
+  expect(router.replace).toHaveBeenCalledExactlyOnceWith("/documents");
 
   await act(async () => {
     endColumnExit(columnOf(view.container));
   });
-  expectEmptyHome(view.container);
-  expectNoHistoryChange();
+  expect(router.replace).toHaveBeenCalledExactlyOnceWith("/documents");
 });
 
-it("resets to the empty home immediately when motion is reduced", async () => {
+it("closes once without an animation when motion is reduced", async () => {
   stubReducedMotion();
   stubReply();
   const view = await mount();
@@ -856,11 +752,11 @@ it("resets to the empty home immediately when motion is reduced", async () => {
     back.click();
   });
 
-  expectEmptyHome(view.container);
-  expectNoHistoryChange();
+  expect(view.container.querySelector(".chat-column-leave")).toBeNull();
+  expect(router.replace).toHaveBeenCalledExactlyOnceWith("/");
 });
 
-it("resets to the empty home once when Retour is tapped twice", async () => {
+it("closes once when the close button is pressed twice", async () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   stubReply();
   const view = await mount();
@@ -879,8 +775,7 @@ it("resets to the empty home once when Retour is tapped twice", async () => {
     endColumnExit(column);
     vi.advanceTimersByTime(240);
   });
-  expectEmptyHome(view.container);
-  expectNoHistoryChange();
+  expect(router.replace).toHaveBeenCalledExactlyOnceWith("/");
 });
 
 it("ignores a child animationend while the column exit plays", async () => {
@@ -923,14 +818,13 @@ it("ignores a child animationend while the column exit plays", async () => {
   expect(column.classList.contains("chat-column-leave")).toBe(true);
   expect(view.container.querySelector(".chat-greeting")).toBeNull();
   expect(thread.textContent).toContain("Hello");
-  expectNoHistoryChange();
+  expect(router.replace).not.toHaveBeenCalled();
 
   await act(async () => {
     endColumnExit(column);
   });
 
-  expectEmptyHome(view.container);
-  expectNoHistoryChange();
+  expect(router.replace).toHaveBeenCalledExactlyOnceWith("/");
 });
 
 it("does not send when Enter is pressed during the column exit", async () => {
@@ -974,96 +868,42 @@ it("does not send when Enter is pressed during the column exit", async () => {
   await act(async () => {
     endColumnExit(columnOf(view.container));
   });
-  expectEmptyHome(view.container);
+  expect(router.replace).toHaveBeenCalledExactlyOnceWith("/");
+  await act(async () => view.root.unmount());
 
-  const homeField = composerField(view.container);
+  const reopened = await mount();
+  const reopenedField = composerField(reopened.container);
+  expect(reopenedField.value).toBe("");
   await act(async () => {
-    setField(homeField, "Pharmacie de garde");
+    setField(reopenedField, "Pharmacie de garde");
   });
   await act(async () => {
-    pressEnter(homeField);
+    pressEnter(reopenedField);
   });
 
   expect(fetchMock).toHaveBeenCalledTimes(2);
-  expect(view.container.querySelector(".chat-user")?.textContent).toContain(
+  expect(reopened.container.querySelector(".chat-user")?.textContent).toContain(
     "Pharmacie de garde",
   );
-  expectNoHistoryChange();
 });
 
-it("remounts the home hero when Retour finishes after the hero has left", async () => {
+it("clears the pending exit timeout when the route unmounts", async () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-  stubReply();
-  const view = await mount();
-  await openConversation(view);
-  expect(view.container.querySelector(".chat-hero")).not.toBeNull();
+  const first = await mount();
+  await act(async () => closeButton(first.container).click());
+  await act(async () => first.root.unmount());
+  await act(async () => { vi.advanceTimersByTime(100); });
 
-  await act(async () => {
-    vi.advanceTimersByTime(240);
-  });
+  const second = await mount(await Page({ searchParams: Promise.resolve({ from: "agenda" }) }));
+  await act(async () => closeButton(second.container).click());
+  await act(async () => { vi.advanceTimersByTime(140); });
+  expect(router.replace).not.toHaveBeenCalled();
 
-  expect(view.container.querySelector(".chat-hero")).toBeNull();
-  const back = view.container.querySelector('[aria-label="Back"]');
-  if (!(back instanceof HTMLButtonElement)) {
-    throw new Error("missing back");
-  }
-  await act(async () => {
-    back.click();
-  });
-  expect(view.container.querySelector(".chat-hero")).toBeNull();
-  expect(columnOf(view.container).classList.contains("chat-column-leave")).toBe(
-    true,
-  );
-
-  await act(async () => {
-    endColumnExit(columnOf(view.container));
-  });
-
-  expectEmptyHome(view.container);
-  expectNoHistoryChange();
+  await act(async () => endColumnExit(columnOf(second.container)));
+  expect(router.replace).toHaveBeenCalledExactlyOnceWith("/agenda");
 });
 
-it("does not finish a later Retour with the previous exit timeout", async () => {
-  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-  stubReply();
-  const view = await mount();
-  const first = await openConversation(view);
-
-  await act(async () => {
-    first.click();
-  });
-  await act(async () => {
-    endColumnExit(columnOf(view.container));
-  });
-  expectEmptyHome(view.container);
-
-  await act(async () => {
-    vi.advanceTimersByTime(100);
-  });
-
-  await openConversation(view);
-  const second = view.container.querySelector('[aria-label="Back"]');
-  if (!(second instanceof HTMLButtonElement)) {
-    throw new Error("missing back");
-  }
-  await act(async () => {
-    second.click();
-  });
-  await act(async () => {
-    vi.advanceTimersByTime(140);
-  });
-
-  expect(columnOf(view.container).classList.contains("chat-column-leave")).toBe(
-    true,
-  );
-  expect(view.container.querySelector(".chat-greeting")).toBeNull();
-  expect(view.container.querySelector(".chat-thread")?.textContent).toContain(
-    "Hello",
-  );
-  expectNoHistoryChange();
-});
-
-it("stops dictation when Retour starts", async () => {
+it("stops dictation when closing starts", async () => {
   installDictation();
   stubReply();
   const view = await mount();
@@ -1079,12 +919,8 @@ it("stops dictation when Retour starts", async () => {
     "Stop dictation",
   );
 
-  const back = view.container.querySelector('[aria-label="Back"]');
-  if (!(back instanceof HTMLButtonElement)) {
-    throw new Error("missing back");
-  }
   await act(async () => {
-    back.click();
+    closeButton(view.container).click();
   });
 
   expect(dictateButton(view.container).getAttribute("aria-label")).toBe(
@@ -1122,82 +958,16 @@ it("does not start dictation from the keyboard while the column exit plays", asy
   await act(async () => {
     endColumnExit(columnOf(view.container));
   });
-  expectEmptyHome(view.container);
-  writingField(view.container);
+  expect(router.replace).toHaveBeenCalledExactlyOnceWith("/");
+  await act(async () => view.root.unmount());
+  const reopened = await mount();
 
   await act(async () => {
-    activateDictationFromKeyboard(dictateButton(view.container));
+    activateDictationFromKeyboard(dictateButton(reopened.container));
   });
-  expect(dictateButton(view.container).getAttribute("aria-label")).toBe(
+  expect(dictateButton(reopened.container).getAttribute("aria-label")).toBe(
     "Stop dictation",
   );
-});
-
-it("returns home from Retour, starts another conversation, and returns home again", async () => {
-  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-  stubReply();
-  const view = await mount();
-  const first = await openConversation(view);
-  expect(view.container.querySelector(".chat-badge")).not.toBeNull();
-
-  await act(async () => {
-    first.click();
-  });
-  expect(columnOf(view.container).classList.contains("chat-column-leave")).toBe(
-    true,
-  );
-
-  await act(async () => {
-    endColumnExit(columnOf(view.container));
-  });
-  expectEmptyHome(view.container);
-
-  const pending = deferred<Response>();
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(() => pending.promise),
-  );
-  await openConversation(view);
-
-  expect(view.container.querySelector(".chat-badge")).toBeNull();
-  expect(view.container.querySelector(".chat-user")?.textContent).toContain(
-    "Hello",
-  );
-  const second = view.container.querySelector('[aria-label="Back"]');
-  if (!(second instanceof HTMLButtonElement)) {
-    throw new Error("missing back");
-  }
-
-  await act(async () => {
-    second.click();
-  });
-  expect(columnOf(view.container).classList.contains("chat-column-leave")).toBe(
-    true,
-  );
-  expect(view.container.querySelector(".chat-greeting")).toBeNull();
-  expect(view.container.querySelector(".chat-thread")?.textContent).toContain(
-    "Hello",
-  );
-
-  await act(async () => {
-    endColumnExit(columnOf(view.container));
-  });
-  expectEmptyHome(view.container);
-  expectNoHistoryChange();
-
-  pending.resolve(
-    Response.json({
-      reply: "Tardive.",
-      mocked: true,
-      model: "mock",
-    }),
-  );
-  await act(async () => {
-    await pending.promise;
-  });
-
-  expect(view.container.textContent).not.toContain("Tardive.");
-  expectEmptyHome(view.container);
 });
 
 it("keeps the keyboard pin while the column exit plays", async () => {
@@ -1243,7 +1013,7 @@ it("keeps the keyboard pin while the column exit plays", async () => {
     expect(view.container.querySelector(".chat-thread")?.textContent).toContain(
       "Hello",
     );
-    expectNoHistoryChange();
+    expect(router.replace).not.toHaveBeenCalled();
   } finally {
     viewport.restore();
   }
@@ -1687,74 +1457,27 @@ it("stops following the visual viewport after the chat unmounts", async () => {
   }
 });
 
-it("drops a late reply after Retour and returns to the empty home", async () => {
+it("drops a late reply after closing starts and before navigation completes", async () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   const reply = deferred<Response>();
-  const fetchMock = vi.fn<typeof fetch>();
-  fetchMock.mockImplementationOnce(() => reply.promise);
-  fetchMock.mockImplementation(async () =>
-    Response.json({
-      reply: "Deuxième.",
-      mocked: false,
-      model: "mock",
-    }),
-  );
-  vi.stubGlobal("fetch", fetchMock);
+  vi.stubGlobal("fetch", vi.fn<typeof fetch>(() => reply.promise));
   const view = await mount();
-  const header = () => view.container.querySelector(".chat-header");
-  await openConversation(view);
+  const close = await openConversation(view);
+  expect(view.container.querySelector(".chat-thread")?.textContent).toContain("Hello");
 
-  expect(view.container.querySelector(".chat-thread")?.textContent).toContain(
-    "Hello",
-  );
-  const back = header()?.querySelector('[aria-label="Back"]');
-  expect(back).not.toBeNull();
-  expect(view.container.querySelector(".chat-greeting")).toBeNull();
-
-  await act(async () => {
-    back?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-  });
-
-  expect(view.container.querySelector(".chat-greeting")).toBeNull();
+  await act(async () => close.click());
   expect(view.container.querySelector(".chat-column-leave")).not.toBeNull();
-  expect(view.container.querySelector(".chat-thread")?.textContent).toContain(
-    "Hello",
-  );
-  expectNoHistoryChange();
+  expect(router.replace).not.toHaveBeenCalled();
 
   await act(async () => {
-    vi.advanceTimersByTime(240);
-  });
-
-  expectEmptyHome(view.container);
-  expectNoHistoryChange();
-
-  reply.resolve(
-    new Response(
-      JSON.stringify({
-        reply: "Réponse tardive.",
-        mocked: true,
-        model: "mock",
-      }),
-      { status: 200, headers: { "content-type": "application/json" } },
-    ),
-  );
-  await act(async () => {
+    reply.resolve(Response.json({ reply: "Réponse tardive.", mocked: true, model: "mock" }));
     await reply.promise;
   });
-
-  expect(view.container.textContent).not.toContain("Réponse tardive.");
-  expectEmptyHome(view.container);
-
-  await openConversation(view);
-
-  expect(view.container.querySelector(".chat-user")?.textContent).toContain(
-    "Hello",
-  );
-  expect(view.container.textContent).toContain("Deuxième.");
   expect(view.container.textContent).not.toContain("Réponse tardive.");
   expect(view.container.querySelector(".chat-badge")).toBeNull();
-  expectNoHistoryChange();
+
+  await act(async () => { vi.advanceTimersByTime(240); });
+  expect(router.replace).toHaveBeenCalledExactlyOnceWith("/");
 });
 
 it("keeps the scroll position and shows a new-message pill when a reply arrives above the bottom", async () => {
@@ -2100,67 +1823,25 @@ it("shows the pill when an error reply arrives above the bottom", async () => {
   }
 });
 
-it("returns to the top of home with no pill after Retour from an unread reply", async () => {
+it.each([false, true])("hides the unread pill when closing (reduced motion: %s)", async (reduced) => {
+  stubReducedMotion(reduced);
   const session = await pendingThread();
   try {
     session.scrolled.top = 400;
     session.thread.dispatchEvent(new Event("scroll"));
     await session.release("Voici la suite.");
     expect(newMessagePill(session.container)).not.toBeNull();
-    const back = session.container.querySelector('[aria-label="Back"]');
-    if (!(back instanceof HTMLButtonElement)) {
-      throw new Error("missing back");
-    }
-    await act(async () => {
-      back.click();
-    });
-    expect(session.container.querySelector(".chat-column-leave")).not.toBeNull();
-    expect(session.container.querySelector(".chat-greeting")).toBeNull();
-    expect(session.container.querySelector(".chat-thread")?.textContent).toContain(
-      "Voici la suite.",
-    );
-    expect(session.scrolled.top).toBe(400);
-    expect(newMessagePill(session.container)).toBeNull();
-    await act(async () => {
-      endColumnExit(columnOf(session.container));
-    });
-    expect(newMessagePill(session.container)).toBeNull();
-    expect(session.scrolled.top).toBe(0);
-    expect(session.container.querySelector(".chat-greeting")?.textContent).toBe(
-      "Hello",
-    );
-    expectNoHistoryChange();
 
-    const restoreMotion = stubReducedMotion(true);
-    try {
-      const field = writingField(session.container);
-      if (!(field instanceof HTMLTextAreaElement)) {
-        throw new Error("missing composer");
-      }
-      await act(async () => setField(field, "Bonjour encore"));
-      const send = session.container.querySelector('button[aria-label="Send"]');
-      if (!(send instanceof HTMLButtonElement)) throw new Error("missing send button");
-      await act(async () => send.click());
-      session.scrolled.top = 400;
-      session.thread.dispatchEvent(new Event("scroll"));
-      await session.release("Encore.");
-      expect(newMessagePill(session.container)).not.toBeNull();
-      const again = session.container.querySelector('[aria-label="Back"]');
-      if (!(again instanceof HTMLButtonElement)) {
-        throw new Error("missing back");
-      }
-      await act(async () => {
-        again.click();
-      });
-      expect(newMessagePill(session.container)).toBeNull();
-      expect(session.scrolled.top).toBe(0);
-      expect(session.container.querySelector(".chat-greeting")?.textContent).toBe(
-        "Hello",
-      );
-      expectNoHistoryChange();
-    } finally {
-      restoreMotion();
+    await act(async () => closeButton(session.container).click());
+    expect(newMessagePill(session.container)).toBeNull();
+    if (!reduced) {
+      expect(session.container.querySelector(".chat-column-leave")).not.toBeNull();
+      expect(session.container.querySelector(".chat-thread")?.textContent).toContain("Voici la suite.");
+      expect(session.scrolled.top).toBe(400);
+      expect(router.replace).not.toHaveBeenCalled();
+      await act(async () => endColumnExit(columnOf(session.container)));
     }
+    expect(router.replace).toHaveBeenCalledExactlyOnceWith("/");
   } finally {
     session.restore();
   }
@@ -2202,47 +1883,15 @@ async function openConversation(view: {
   await act(async () => {
     send.click();
   });
-  const back = view.container.querySelector('[aria-label="Back"]');
-  if (!(back instanceof HTMLButtonElement)) {
-    throw new Error("missing back");
+  return closeButton(view.container);
+}
+
+function closeButton(container: ParentNode): HTMLButtonElement {
+  const close = container.querySelector('[aria-label="Fermer"]');
+  if (!(close instanceof HTMLButtonElement)) {
+    throw new Error("missing close control");
   }
-  return back;
-}
-
-function expectNoHistoryChange(): void {
-  expect(vi.mocked(history.pushState)).not.toHaveBeenCalled();
-  expect(vi.mocked(history.replaceState)).not.toHaveBeenCalled();
-}
-
-function expectEmptyHome(container: ParentNode): void {
-  const hero = container.querySelector(".chat-hero");
-  const field = container.querySelector(".chat-field");
-  const column = container.querySelector(".chat-column");
-  expect({
-    greeting: container.querySelector(".chat-greeting")?.textContent ?? null,
-    back: container.querySelector('[aria-label="Back"]'),
-    thread: container.querySelector(".chat-thread"),
-    hero: hero instanceof HTMLElement && !hero.classList.contains("chat-hero-leave"),
-    mascot: container.querySelector(".chat-hero-mascot") instanceof HTMLElement,
-    draft: field instanceof HTMLTextAreaElement ? field.value : "",
-    callCta: container.querySelector(".app-tab-steve") instanceof HTMLElement,
-    leaving: column?.classList.contains("chat-column-leave") ?? null,
-    profile:
-      container.querySelector('.chat-header [aria-label="Profil"]') instanceof
-      HTMLElement,
-    badge: container.querySelector(".chat-badge"),
-  }).toEqual({
-    greeting: "Hello",
-    back: null,
-    thread: null,
-    hero: true,
-    mascot: true,
-    draft: "",
-    callCta: true,
-    leaving: false,
-    profile: false,
-    badge: null,
-  });
+  return close;
 }
 
 function composerField(container: ParentNode): HTMLTextAreaElement {
@@ -2726,7 +2375,7 @@ async function flushFrame(): Promise<void> {
 }
 
 async function mount(
-  node: ReturnType<typeof createElement> = createElement(ChatPage),
+  node: ReturnType<typeof createElement> = createElement(ChatPage, { mode: "conversation" }),
 ): Promise<{ container: HTMLDivElement; root: Root }> {
   const container = document.createElement("div");
   document.body.appendChild(container);

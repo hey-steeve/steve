@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import { headerAvatarSrc } from "../chat/faces";
-import { appTabs, tabIndexFor } from "./tabs";
+import { useT } from "../i18n";
+import { appTabs, steveHref, tabIndexFor } from "./tabs";
 import "./tab-bar.css";
 
 export { appTabs, tabIndexFor };
@@ -16,13 +17,14 @@ export type SteveActions = {
   readonly onWrite: () => void;
 };
 
-export const writeHref = "/chat?ecrire=1";
+export const writeHref = `${steveHref}?ecrire=1`;
 
 export function AppTabBar(props: {
   readonly current: string;
   readonly floating?: boolean;
   readonly steve?: SteveActions;
 }) {
+  const t = useT();
   const target = tabIndexFor(props.current);
   const [shown, setShown] = useState<number | null>(() => lastTab ?? target);
 
@@ -50,12 +52,12 @@ export function AppTabBar(props: {
           <Link
             key={tab.href}
             href={tab.href}
-            aria-label={tab.label}
+            aria-label={t(`nav.${tab.id}`)}
             aria-current={index === target ? "page" : undefined}
             data-lit={index === shown ? "" : undefined}
             className="app-tab"
           >
-            {tabIcons[index]}
+            {tabIcons[tab.id]}
           </Link>
         ))}
       </nav>
@@ -91,31 +93,28 @@ function Svg({ children }: { readonly children: ReactNode }) {
   );
 }
 
-const tabIcons = [
-  <Svg key="home">
+const tabIcons = {
+  home: <Svg>
     <path d="M4 10.5 12 4l8 6.5V19a2 2 0 0 1-2 2h-3v-6H9v6H6a2 2 0 0 1-2-2z" />
   </Svg>,
-  <Svg key="challenges">
+  challenges: <Svg>
     <path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z" />
     <path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3" />
   </Svg>,
-  <Svg key="agenda">
+  agenda: <Svg>
     <rect x="3" y="5" width="18" height="16" rx="3" />
     <path d="M3 10h18M8 3v4M16 3v4" />
   </Svg>,
-  <Svg key="profile">
-    <circle cx="12" cy="8" r="4" />
-    <path d="M4 21a8 8 0 0 1 16 0" />
+  documents: <Svg>
+    <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM3 10h18" />
   </Svg>,
-];
+};
 
 function SteveFace() {
   return <img className="app-tab-fab-face" src={headerAvatarSrc} alt="" width={56} height={56} />;
 }
 
-// The round button at the end of the tab bar is Steve. On the home it opens
-// the chat bar straight away; elsewhere it goes to the home with the chat bar
-// open.
+// Legacy callers can supply their own action for the Steve button.
 function SteveLauncher(props: SteveActions) {
   return (
     <button

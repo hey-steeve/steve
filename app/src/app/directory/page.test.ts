@@ -46,7 +46,7 @@ function names() {
 }
 
 it("renders the default practitioners in distance order with their contact details", () => {
-  expect(container.querySelector('a[href="/chat"]')?.textContent).toContain("Back");
+  expect(container.querySelector('a[href="/"]')?.textContent).toContain("Back");
   expect(input('[aria-label="Specialty"]').value).toBe("General practitioner");
   expect(input('[autocomplete="postal-code"]').value).toBe("75011");
   expect(names()).toEqual(["Camille Lunéval", "Noé Brumelac"]);

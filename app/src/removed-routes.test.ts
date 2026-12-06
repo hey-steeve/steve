@@ -3,13 +3,14 @@ import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 import { featureNavItems } from "./app/feature-shell";
+import { appTabs } from "./app/tabs";
 import { homeAccountLinks, homeSpace } from "./chat/home-summary";
 import { premiumFeatures } from "./community/plan";
 import { baseSearchEntries, searchApp } from "./search/search";
 
-const removedPages = ["va" + "ult", "in" + "box"];
+const removedPages = ["va" + "ult"];
 const removedRoutePatterns = removedPages.map((page) => new RegExp(`(?<!@steve)/${page}\\b`));
-const removedPackages = removedPages.map((page) => `@steve/${page}`);
+const removedPackages = ["vault", "inbox"].map((name) => `@steve/${name}`);
 const srcDir = fileURLToPath(new URL(".", import.meta.url));
 const testFile = fileURLToPath(import.meta.url);
 
@@ -41,14 +42,14 @@ it.each(removedPages)("has no app directory for %s", (page) => {
 
 it.each([
   ['"/vault"', ["/vault"]],
-  ["'/inbox'", ["/inbox"]],
+  ["'/inbox'", []],
   ['`/vault/${id}`', ["/vault"]],
   ['"/vault?x=1"', ["/vault"]],
-  ['"/inbox#a"', ["/inbox"]],
+  ['"/inbox#a"', []],
   ['href="/vault"', ["/vault"]],
-  ['href={"/inbox"}', ["/inbox"]],
+  ['href={"/inbox"}', []],
   ["<span>/vault</span>", ["/vault"]],
-  ['"/account/inbox"', ["/inbox"]],
+  ['"/account/inbox"', []],
   ['"/reminders"', []],
   ['"/vaulted"', []],
 ] as const)("scans %s for removed routes", (source, expected) => {
@@ -72,9 +73,9 @@ it.each([
 it.each([
   ["app/page.tsx", '"/vault"', ["/vault"]],
   ["journey/zz.ts", '"/vault"', ["/vault"]],
-  ["server/zz.ts", '"/inbox"', ["/inbox"]],
-  ["journey/zz.ts", 'import "@steve/vault"; "/inbox"', ["/inbox"]],
-])("flags a removed route literal in %s", (path, source, expected) => {
+  ["server/zz.ts", '"/inbox"', []],
+  ["journey/zz.ts", 'import "@steve/vault"; "/inbox"', []],
+])("checks route literals in %s", (path, source, expected) => {
   expect(findRemovedViolations(path, source)).toEqual(expected);
 });
 
@@ -90,9 +91,15 @@ it("has no removed route literals or front package imports in app source", () =>
 
 it.each(removedPages)("keeps %s out of navigation, home, search, and premium features", (page) => {
   const route = `/${page}`;
+  expect(appTabs.map((item) => item.href)).not.toContain(route);
   expect(featureNavItems.map((item) => item.href)).not.toContain(route);
   expect(homeAccountLinks.map((item) => item.href)).not.toContain(route);
   expect(homeSpace.map((item) => item.href)).not.toContain(route);
   expect(searchApp(page, baseSearchEntries()).filter((item) => item.kind === "page")).toEqual([]);
   expect(Object.keys(premiumFeatures)).not.toContain(page);
+});
+
+it("keeps inbox out of app tabs and feature navigation", () => {
+  expect(appTabs.map((item) => item.href)).not.toContain("/inbox");
+  expect(featureNavItems.map((item) => item.href)).not.toContain("/inbox");
 });

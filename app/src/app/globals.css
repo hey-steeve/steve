@@ -21,6 +21,15 @@ main {
   padding: 2rem 1.25rem 3rem;
 }
 
+.app-nav {
+  position: fixed;
+  z-index: 20;
+  inset-inline: max(var(--space-scale-sm), env(safe-area-inset-left)) max(var(--space-scale-sm), env(safe-area-inset-right));
+  inset-block-end: calc(var(--space-scale-lg) + env(safe-area-inset-bottom));
+  max-inline-size: calc(9 * var(--space-scale-4xl));
+  margin-inline: auto;
+}
+
 h1 {
   margin: 0;
   color: var(--color-heading);

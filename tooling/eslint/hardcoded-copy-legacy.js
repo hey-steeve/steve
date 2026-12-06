@@ -24,5 +24,4 @@ export const legacyHardcodedCopySources = [
   "app/src/app/reminders/reminders-client.tsx",
   "app/src/app/search-bar.tsx",
   "app/src/app/tab-bar.tsx",
-  "app/src/app/tabs.ts",
 ];

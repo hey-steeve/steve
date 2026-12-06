@@ -7,6 +7,8 @@ import { afterEach, expect, it, vi } from "vitest";
 import { writingField } from "./test-writing.js";
 import ChatPage from "./chat-page.js";
 
+vi.mock("next/navigation", () => ({ useRouter: () => ({}) }));
+
 Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
 
 const fallbackReply = "I couldn’t answer. Please try again.";
@@ -38,7 +40,7 @@ async function renderPage(): Promise<HTMLDivElement> {
   const root = createRoot(container);
   roots.push(root);
   await act(async () => {
-    root.render(createElement(ChatPage));
+    root.render(createElement(ChatPage, { mode: "conversation" }));
   });
   return container;
 }
@@ -242,12 +244,10 @@ it("disables send while the chat request is in flight", async () => {
   });
 });
 
-it("keeps the composer off the home screen and focuses it from the Steve button", async () => {
+it("focuses the composer when a conversation opens", async () => {
   const container = await renderPage();
-  expect(container.querySelector(".chat-field")).toBeNull();
   expect(container.querySelector(".chat-thread")).toBeNull();
   const field = fieldIn(container);
-  await act(async () => {});
   expect(document.activeElement).toBe(field);
 });
 
@@ -327,6 +327,7 @@ it("keeps the transcript after finishing and clears it for the next conversation
 
   expect(container.querySelector(".chat-thread")).toBeNull();
   expect(fieldIn(container).value).toBe("");
+  expect(document.activeElement).toBe(fieldIn(container));
 });
 
 function buttonWithText(container: ParentNode, text: string): HTMLButtonElement {

@@ -1,5 +1,6 @@
-import { redirect } from "next/navigation";
+import { demoPatientFirstName } from "../server/demo/home-name";
+import ChatPage from "./chat/chat-page";
 
 export default function Page() {
-  redirect("/chat");
+  return <ChatPage mode="home" patientFirstName={demoPatientFirstName()} />;
 }

@@ -2,9 +2,11 @@
 
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { homeNotifications, homeUpcoming } from "../../chat/home-summary.js";
 import ChatPage from "./chat-page.js";
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({}) }));
 
 Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
 
@@ -49,25 +51,32 @@ it("stacks the home cards in order under the greeting", async () => {
 
 it("reaches every Steve space from the home screen", async () => {
   const view = await mount();
+  const account = view.querySelector('button[aria-label="My account"]');
+  if (!(account instanceof HTMLButtonElement)) throw new Error("missing account button");
+  await act(async () => account.click());
   const hrefs = new Set(
     [...view.querySelectorAll("a")].map((link) => link.getAttribute("href")),
   );
   for (const href of [
-    "/chat",
+    "/",
+    "/chat?from=home",
     "/directory",
     "/booking",
     "/agenda",
+    "/documents",
+    "/challenges",
     "/profile",
     "/reminders",
   ]) {
     expect(hrefs.has(href)).toBe(true);
   }
-  const tabs = [...view.querySelectorAll('nav[aria-label="Steve spaces"] a')];
-  expect(tabs.map((tab) => tab.getAttribute("aria-label"))).toEqual([
-    "Home",
-    "Challenges",
-    "Calendar",
-    "My profile",
+  const tabs = [...view.querySelectorAll('nav[aria-label="Navigation principale"] a')];
+  expect(tabs.map((tab) => tab.getAttribute("aria-label") ?? tab.textContent)).toEqual([
+    "Accueil",
+    "Agenda",
+    "Steve",
+    "Documents",
+    "Défis",
   ]);
   expect(tabs[0]?.getAttribute("aria-current")).toBe("page");
 });
@@ -140,7 +149,7 @@ async function mount(patientFirstName?: string): Promise<HTMLDivElement> {
   const root = createRoot(container);
   roots.push(root);
   await act(async () => {
-    root.render(createElement(ChatPage, patientFirstName === undefined ? {} : { patientFirstName }));
+    root.render(createElement(ChatPage, { mode: "home", ...(patientFirstName === undefined ? {} : { patientFirstName }) }));
   });
   return container;
 }

@@ -27,7 +27,7 @@ pnpm install
 pnpm --filter @steve/app dev
 ```
 
-Open http://localhost:3000. `/` redirects to `/chat`.
+Open http://localhost:3000 for Home. Talk to Steve at `/chat`.
 
 Port 3000 is the Next.js default. To use another port, pass `-p` with the new port number.
 
