@@ -1,4 +1,4 @@
-import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -13,6 +13,8 @@ beforeEach(() => {
 afterEach(() => {
   rmSync(dir, { recursive: true, force: true });
 });
+
+const hexName = (id: string): string => `${Buffer.from(id, "utf8").toString("hex")}.json`;
 
 const doc = (id: string, storedAt = "2026-11-23T20:00:00.000Z"): StoredDocument => ({
   id,
@@ -38,7 +40,7 @@ describe("createFileDocumentStorage", () => {
   it("reports capacity-exceeded at the listed limit", async () => {
     const storage = createFileDocumentStorage(dir);
     for (let i = 0; i < vaultLimits.listedDocuments; i += 1) {
-      writeFileSync(join(dir, `d${i}.json`), JSON.stringify({ ...doc(`d${i}`), content: "" }));
+      writeFileSync(join(dir, hexName(`d${i}`)), JSON.stringify({ ...doc(`d${i}`), content: "" }));
     }
     expect(await storage.create(doc("doc_over"))).toBe("capacity-exceeded");
   });
@@ -70,17 +72,38 @@ describe("createFileDocumentStorage", () => {
     expect(await storage.create({ ...doc("doc_c"), contentDigest: "digest-doc_a" })).toBe("created");
   });
 
+  it("keeps ids that differ only by case distinct and case-safe on disk", async () => {
+    const storage = createFileDocumentStorage(dir);
+    expect(await storage.create(doc("Doc_A"))).toBe("created");
+    expect(await storage.create(doc("doc_a"))).toBe("created");
+    const names = readdirSync(dir).sort();
+    expect(names).toEqual([hexName("Doc_A"), hexName("doc_a")].sort());
+    expect(names.every((name) => name === name.toLowerCase())).toBe(true);
+    const fresh = createFileDocumentStorage(dir);
+    expect((await fresh.list(10)).map((item) => item.id).sort()).toEqual(["Doc_A", "doc_a"]);
+    expect((await fresh.get("Doc_A"))?.id).toBe("Doc_A");
+    expect(await fresh.get("DOC_A")).toBeNull();
+    expect(await fresh.delete("DOC_A")).toBe("not-found");
+    expect(existsSync(join(dir, hexName("Doc_A")))).toBe(true);
+    expect(existsSync(join(dir, hexName("doc_a")))).toBe(true);
+  });
+
+  it("throws on a file above the size bound", async () => {
+    writeFileSync(join(dir, hexName("doc_big")), "x".repeat(3_000_000));
+    await expect(createFileDocumentStorage(dir).list(10)).rejects.toThrow("unreadable");
+  });
+
   it("persists across a new instance; a missing dir is empty", async () => {
     const path = join(dir, "vault");
     expect(await createFileDocumentStorage(path).list(10)).toEqual([]);
     await createFileDocumentStorage(path).create(doc("doc_a"));
     expect((await createFileDocumentStorage(path).list(10)).map((item) => item.id)).toEqual(["doc_a"]);
-    expect(readdirSync(path)).toEqual(["doc_a.json"]);
+    expect(readdirSync(path)).toEqual([hexName("doc_a")]);
   });
 
   it("throws on a corrupt file (fail closed)", async () => {
     const storage = createFileDocumentStorage(dir);
-    writeFileSync(join(dir, "doc_bad.json"), "{not json");
+    writeFileSync(join(dir, hexName("doc_bad")), "{not json");
     await expect(storage.get("doc_bad")).rejects.toThrow("corrupt");
     await expect(storage.list(10)).rejects.toThrow("corrupt");
     await expect(storage.create(doc("doc_a"))).rejects.toThrow("corrupt");
