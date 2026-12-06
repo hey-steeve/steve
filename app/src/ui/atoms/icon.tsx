@@ -6,9 +6,14 @@ const paths = {
   phone: "m6 3 4 4-2 3a15 15 0 0 0 6 6l3-2 4 4-2 3C11 22 2 13 3 5Z",
   search: "M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0Zm-2 5 5 5",
   "chevron-right": "m9 6 6 6-6 6",
+  "chevron-left": "m15 6-6 6 6 6",
   "arrow-right": "M4 12h15m-6-6 6 6-6 6",
   trophy: "M8 21h8m-4-4v4M7 3h10v6a5 5 0 0 1-10 0V3ZM7 5H3v2a4 4 0 0 0 4 4m10-6h4v2a4 4 0 0 1-4 4",
   bell: "M18 8a6 6 0 0 0-12 0c0 6-3 8-3 9h18c0-1-3-3-3-9m-8 12a2 2 0 0 0 4 0",
+  mic: "M9 6a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0ZM5 11v1a7 7 0 0 0 14 0v-1M12 19v3",
+  "mic-off": "M9 6a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0ZM5 11v1a7 7 0 0 0 14 0v-1M12 19v3M3 3l18 18",
+  transcript: "M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-8l-5 3v-3H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM7 9h10m-10 4h7",
+  plus: "M12 5v14M5 12h14",
 };
 
 type IconProps = {

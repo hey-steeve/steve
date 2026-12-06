@@ -9,12 +9,16 @@ import * as atoms from "../../ui/atoms";
 import * as molecules from "../../ui/molecules";
 import * as organisms from "../../ui/organisms";
 import * as templates from "../../ui/templates";
+import { ChatOrganismDemos } from "./chat-organism-demos";
 import { MoleculeDemos } from "./molecule-demos";
 import { OrganismDemos } from "./organism-demos";
 import GalleryPage, { dynamic } from "./page";
+import { TemplateDemos } from "./template-demos";
 
 vi.mock("./molecule-demos", { spy: true });
 vi.mock("./organism-demos", { spy: true });
+vi.mock("./chat-organism-demos", { spy: true });
+vi.mock("./template-demos", { spy: true });
 vi.mock("../../i18n/server", () => ({ getT: async () => createTranslator("fr") }));
 vi.mock("next/navigation", () => ({
   notFound: () => { throw new Error("Gallery not found"); },
@@ -55,12 +59,34 @@ it("shows every export of the four UI layers", async () => {
   vi.stubEnv("NODE_ENV", "development");
   const gallery = await GalleryPage();
   render(gallery);
-  const demos = [MoleculeDemos, OrganismDemos].flatMap((preview) =>
+  const demos = [MoleculeDemos, OrganismDemos, ChatOrganismDemos, TemplateDemos].flatMap((preview) =>
     vi.mocked(preview).mock.results.flatMap((result) => result.type === "return" ? [result.value] : []));
   expect(missingGalleryExports({ atoms, molecules, organisms, templates }, [gallery, ...demos])).toEqual([]);
   expect(screen.queryByRole("img", { name: "Utilisateur" })).toBeNull();
   expect(screen.getByRole("img", { name: "Trophée" })).toBeDefined();
   expect(screen.getByRole("img", { name: "Cloche" })).toBeDefined();
+  const t = createTranslator("fr");
+  for (const icon of ["mic", "mic-off", "transcript", "plus"] as const) {
+    expect(screen.getByRole("img", { name: t(`gallery.icon.${icon}`) })).toBeDefined();
+  }
+});
+
+it("shows the assembled chat and the individual chat states", () => {
+  const t = createTranslator("fr");
+  render(<LocaleProvider locale="fr"><ChatOrganismDemos /></LocaleProvider>);
+
+  const frame = screen.getByRole("region", { name: t("gallery.chat.composition") });
+  const chat = within(frame);
+  expect(frame.id).toBe("chat");
+  expect(chat.getByRole("group", { name: t("gallery.chat.controls") })).toBe(frame.firstElementChild);
+  expect(chat.getByRole("list", { name: t("gallery.chat.transcript") })).toBe(frame.children[1]);
+  expect(chat.getByRole("textbox", { name: t("gallery.chat.message") }).closest(".ui-composer")).toBe(frame.lastElementChild);
+  expect(chat.getByText(t("gallery.chat.footer"))).toBeDefined();
+
+  expect(screen.getByRole("button", { name: t("gallery.chat.stopDictation"), pressed: true })).toBeDefined();
+  expect(screen.getByRole("button", { name: t("gallery.chat.mute"), pressed: true })).toBeDefined();
+  expect(screen.getByRole("button", { name: t("gallery.chat.showTranscript"), pressed: true })).toBeDefined();
+  expect(screen.getByText(t("gallery.chat.connecting"))).toBeDefined();
 });
 
 it("previews every selection state and the assembled shell", () => {

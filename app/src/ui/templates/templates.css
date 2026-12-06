@@ -1,0 +1,85 @@
+.ui-tab-template,
+.ui-detail-template,
+.ui-flow-template {
+  background-color: var(--color-canvas);
+}
+
+.ui-tab-template { display: grid; }
+
+.ui-tab-template__nav {
+  position: sticky;
+  inset-block-end: var(--space-scale-xl);
+  z-index: 1;
+  margin: calc(-1 * (var(--space-scale-4xl) + var(--space-scale-3xl))) clamp(var(--space-scale-sm), 6%, var(--space-scale-2xl)) var(--space-scale-xl);
+}
+
+.ui-template-header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-scale-sm);
+  padding: var(--space-scale-lg) var(--space-scale-2xl);
+}
+
+.ui-template-header > .ui-heading {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--type-scale-size-section-heading);
+  letter-spacing: var(--type-scale-letter-spacing-section-heading);
+}
+
+.ui-template-header__trailing { margin-inline-start: auto; }
+
+.ui-template-header__back {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  min-inline-size: calc(var(--space-scale-4xl) + var(--space-scale-xs));
+  min-block-size: calc(var(--space-scale-4xl) + var(--space-scale-xs));
+  border-radius: var(--radius-scale-pill);
+  background-color: var(--color-indigo-50);
+  color: var(--color-indigo-700);
+}
+
+.ui-template-header__back:focus-visible {
+  outline: calc(var(--space-scale-xs) / 2) solid var(--color-primary);
+  outline-offset: var(--space-scale-xs);
+}
+
+.ui-tab-template > .ui-sheet:last-child,
+.ui-detail-template > .ui-sheet,
+.ui-flow-template > .ui-sheet {
+  padding-block-end: var(--space-scale-2xl);
+}
+
+.ui-flow-template__progress {
+  display: flex;
+  gap: var(--space-scale-xs);
+  margin-inline: var(--space-scale-2xl);
+}
+
+.ui-flow-template__progress > span {
+  flex: 1;
+  block-size: var(--space-scale-xs);
+  border-radius: var(--radius-scale-pill);
+  background-color: var(--color-indigo-100);
+}
+
+.ui-flow-template__progress > [data-filled="true"] { background-color: var(--color-indigo-700); }
+.ui-flow-template__actions { margin-block-start: var(--space-scale-lg); }
+
+.ui-gallery:has(> .ui-gallery-templates),
+.ui-gallery-templates,
+.ui-gallery-templates > section {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.ui-gallery-template-frame {
+  /* Match the phone reference and center it across the gallery gutters. */
+  inline-size: min(100vw, calc(var(--space-scale-4xl) * 9.75));
+  justify-self: center;
+}
+
+.ui-gallery-template-frame .ui-sheet h4 {
+  font-size: var(--type-scale-size-section-heading);
+  letter-spacing: var(--type-scale-letter-spacing-section-heading);
+}
