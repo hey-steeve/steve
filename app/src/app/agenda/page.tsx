@@ -52,6 +52,7 @@ export default async function AgendaPage({ searchParams }: { searchParams: Promi
           <AgendaExports appointments={view.groups.flatMap(({ appointments }) => appointments.map(({ id, title }) => ({ id, title })))} />
           <CalendarActions
             book={{ href: "/booking", title: t("agenda.book.title"), subtitle: t("agenda.book.subtitle") }}
+            reminders={{ href: "/reminders", title: t("reminders.link.title"), subtitle: t("reminders.link.subtitle") }}
             sync={{ id: "calendar-sync", label: t(`agenda.calendarSync.${data.calendarSync.state}`), source: data.calendarSync.source }}
           />
         </TabTemplate>

@@ -546,6 +546,11 @@
 
 .ui-gallery-booking-health { justify-self: center; max-inline-size: 100vw; margin-inline: 0; }
 
+.ui-action-panel > .ui-card-surface { display: grid; gap: var(--space-scale-sm); }
+.ui-action-panel__head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-scale-sm); }
+.ui-action-panel__group, .ui-action-panel__actions { display: flex; flex-wrap: wrap; gap: var(--space-scale-xs); }
+.ui-action-panel__message { margin: 0; color: var(--color-caption); }
+
 .ui-document-sections { display: grid; gap: var(--space-scale-lg); }
 .ui-document-sections__section { display: grid; gap: var(--space-scale-sm); justify-items: start; }
 .ui-document-sections__text { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
