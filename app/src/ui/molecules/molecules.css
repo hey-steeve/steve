@@ -39,6 +39,11 @@
 .ui-stat-card--peach > .ui-card-surface { background-color: var(--color-cream); }
 .ui-stat-card--mint > .ui-card-surface { background-color: var(--chip-teal-tint); }
 
+.ui-stat-card__icons { display: flex; justify-content: space-between; gap: var(--space-scale-xs); inline-size: 100%; }
+.ui-stat-card .ui-text { overflow-wrap: anywhere; }
+a.ui-stat-card { border-radius: var(--radius-scale-card-large); }
+a.ui-stat-card, a.ui-list-row { text-decoration: none; }
+
 .ui-stat-card .ui-text--label,
 .ui-list-row .ui-text--label {
   color: var(--color-heading);
@@ -110,7 +115,8 @@ button.ui-list-row:active { background-color: var(--color-indigo-50); }
 .ui-search-field input::-webkit-search-cancel-button { display: none; }
 
 .ui-day-chip:focus-visible,
-button.ui-list-row:focus-visible,
+:is(a, button).ui-list-row:focus-visible,
+a.ui-stat-card:focus-visible,
 .ui-search-field input:focus-visible {
   outline: calc(var(--space-scale-xs) / 2) solid var(--color-primary);
   outline-offset: var(--space-scale-xs);

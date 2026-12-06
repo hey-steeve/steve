@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useLocale, useT } from "../../i18n";
-import { Avatar, CardSurface, Heading, Icon, IconChip, Text, TimePill } from "../../ui/atoms";
+import { CardSurface, Heading, Icon, IconChip, Text, TimePill } from "../../ui/atoms";
 import { ListRow, StatCard } from "../../ui/molecules";
 import { CardGrid, CardGridItem, HeroHeader, PillNav, Sheet, AppointmentList, WeekStrip } from "../../ui/organisms";
 import { agendaAppointments } from "./agenda-fixtures";
@@ -28,7 +28,7 @@ export function OrganismDemos() {
     bigNumber: { value: String(2), caption: t("gallery.number.caption") },
     action: <a href="#shell-agenda">{t("gallery.button.agenda")} <Icon name="arrow-right" /></a>,
     mascot: <img alt="" src="/mascot/bubbles-hd.webp" />,
-    trailing: <Avatar alt="" src={mascotAvatar} />,
+    avatarLink: { href: "#shell", label: t("nav.profile"), src: mascotAvatar },
   };
   const cards = (
     <CardGrid data-ui-preview="organisms/CardGridItem">
@@ -62,7 +62,7 @@ export function OrganismDemos() {
         <Heading level={2}>{t("gallery.hero")}</Heading>
         <div className="ui-gallery-stack" data-ui-preview="organisms/HeroHeader">
           <HeroHeader headingLevel={3} {...hero} />
-          <HeroHeader headingLevel={3} title={hero.title} />
+          <HeroHeader headingLevel={3} title={hero.title} bigNumber={{ caption: t("home.week.error") }} />
         </div>
       </CardSurface>
       <CardSurface>
@@ -99,7 +99,10 @@ export function OrganismDemos() {
                 <TimePill variant="soft" date={t("gallery.time.date")} time={t("gallery.time.morning")} />
               </div>
             </CardSurface>
-            {cards}
+            <CardGrid cards={[
+              { href: "#gallery-nav-documents", icon: "folder", tone: "lavender", title: t("gallery.stat.documents"), caption: t("gallery.stat.documentsCaption") },
+              { href: "#shell", icon: "mail", tone: "peach", title: t("gallery.stat.inbox"), caption: t("gallery.stat.inboxCaption"), badge: String(1) },
+            ]} row={{ href: "#shell-agenda", icon: "phone", tone: "mint", title: t("gallery.listRow.book"), subtitle: t("gallery.listRow.subtitle") }} />
           </Sheet>
           <PillNav items={items} center={center} active="home" />
         </div>
@@ -115,7 +118,7 @@ export function OrganismDemos() {
         <Heading level={2}>{appointmentLabel}</Heading>
         <div className="ui-gallery-stack" data-ui-preview="organisms/AppointmentList">
           <AppointmentList groups={groups} headingLevel={3} />
-          <AppointmentList groups={[]} headingLevel={3} empty={{
+          <AppointmentList groups={[]} title={t("gallery.agenda.card")} headingLevel={3} empty={{
             icon: "calendar", title: t("gallery.agenda.empty.title"), description: t("gallery.agenda.empty.description"),
           }} />
         </div>

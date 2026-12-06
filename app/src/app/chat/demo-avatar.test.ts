@@ -6,6 +6,9 @@ import { afterEach, expect, it, vi } from "vitest";
 import { demoUserAvatarSrc } from "../../chat/demo-user-avatar.js";
 import ChatPage from "./chat-page.js";
 import { writingField } from "./test-writing.js";
+import { LocaleProvider } from "../../i18n";
+import { HomeScreen } from "../home-screen.js";
+import { homeTestProps } from "../home-test-fixture.js";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({}) }));
 
@@ -22,9 +25,9 @@ afterEach(() => {
 
 it("does not render the user's photo in the home header", async () => {
   expect(demoUserAvatarSrc).toBe("/demo/user-avatar.webp");
-  const view = await mount("home");
-  expect(view.container.querySelector(".chat-header-home .chat-profile")).toBeNull();
-  const photos = [...view.container.querySelectorAll(".chat-header-home img")];
+  const view = await mountHome();
+  expect(view.container.querySelector(".chat-profile")).toBeNull();
+  const photos = [...view.container.querySelectorAll(`.ui-hero-header img[src="${demoUserAvatarSrc}"]`)];
   expect(photos).toEqual([]);
   expect(view.container.querySelector(".ui-pill-nav__steve img")?.getAttribute("src")).toBe(
     "/mascot/pfp-lavender-profile.webp",
@@ -59,13 +62,24 @@ it("shows the demo photo on the user message avatar", async () => {
   expect(avatar.querySelector("svg")).toBeNull();
 });
 
-async function mount(mode: "home" | "conversation" = "conversation"): Promise<{ container: HTMLDivElement }> {
+async function mount(): Promise<{ container: HTMLDivElement }> {
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container);
   roots.push(root);
   await act(async () => {
-    root.render(createElement(ChatPage, { mode }));
+    root.render(createElement(ChatPage, { mode: "conversation" }));
+  });
+  return { container };
+}
+
+async function mountHome(): Promise<{ container: HTMLDivElement }> {
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  roots.push(root);
+  await act(async () => {
+    root.render(createElement(LocaleProvider, { locale: "fr", children: createElement(HomeScreen, homeTestProps) }));
   });
   return { container };
 }

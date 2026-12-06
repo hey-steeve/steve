@@ -42,11 +42,8 @@ export const screens: readonly Screen[] = [
   {
     name: "home",
     route: "/",
-    heading: /^Hello/,
-    storage: {
-      "steve.plan.v1": "alan",
-      "steve.community.v1": JSON.stringify({ berries: 120, invited: 0, joined: [] }),
-    },
+    heading: fr["home.greeting"].replace("{name}", "Peter"),
+    storage: {},
     scenarios: { error: { action: "chat-error", route: "/chat?ecrire=1", heading: "Steve" } },
   },
   {

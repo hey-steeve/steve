@@ -7,6 +7,9 @@ import { expect, it } from "vitest";
 const appDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const chatCss = readFileSync(path.join(appDir, "src/app/chat/chat.css"), "utf8");
 const homeCss = readFileSync(path.join(appDir, "src/app/globals.css"), "utf8");
+const uiCss = ["atoms", "molecules", "organisms"]
+  .map((layer) => readFileSync(path.join(appDir, `src/ui/${layer}/${layer}.css`), "utf8"))
+  .join("\n");
 
 const controlRadius = {
   ".chat-back": "var(--radius-md)",
@@ -53,6 +56,20 @@ it("rounds message avatars with the profile frame radius", () => {
 it("rejects a raw border-radius length in chat and home styles", () => {
   const offenders = [...rawBorderRadius(chatCss), ...rawBorderRadius(homeCss)];
   expect(offenders).toEqual([]);
+});
+
+it("rounds the Home cards, booking row, hero action and avatar with radius tokens", () => {
+  const homeRadius = {
+    ".ui-card-surface": "var(--radius-scale-card-large)",
+    "a.ui-stat-card": "var(--radius-scale-card-large)",
+    ".ui-list-row": "var(--radius-scale-card-large)",
+    ".ui-hero-header__summary > a": "var(--radius-scale-pill)",
+    ".ui-hero-header__avatar-link .ui-avatar": "var(--radius-scale-pill)",
+  } as const;
+  for (const [selector, radius] of Object.entries(homeRadius)) {
+    expect(declaration(uiCss, selector, "border-radius")).toBe(radius);
+  }
+  expect(rawBorderRadius(uiCss).filter((value) => value !== "inherit")).toEqual([]);
 });
 
 function rawBorderRadius(css: string): string[] {

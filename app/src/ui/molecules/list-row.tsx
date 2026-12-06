@@ -6,10 +6,11 @@ type ListRowProps = {
   tone: NonNullable<ComponentProps<typeof IconChip>["tone"]>;
   title: string;
   subtitle?: string;
+  href?: string;
   onClick?: () => void;
 };
 
-export function ListRow({ icon, tone, title, subtitle, onClick }: ListRowProps) {
+export function ListRow({ icon, tone, title, subtitle, href, onClick }: ListRowProps) {
   const content = (
     <>
       <IconChip name={icon} tone={tone} />
@@ -20,6 +21,7 @@ export function ListRow({ icon, tone, title, subtitle, onClick }: ListRowProps) 
       <Icon name="chevron-right" />
     </>
   );
+  if (href) return <a className="ui-list-row" href={href}>{content}</a>;
   return onClick
     ? <button className="ui-list-row" type="button" onClick={onClick}>{content}</button>
     : <div className="ui-list-row">{content}</div>;
