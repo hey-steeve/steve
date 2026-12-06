@@ -35,10 +35,10 @@ async function advanceOnce(): Promise<AdvanceOutcome> {
 }
 
 /** Demo only: move the demo clock forward to the next pending notification and send what is due. One advance runs at a time. */
-export function advanceDemoClock(): Promise<AdvanceOutcome> {
+export async function advanceDemoClock(): Promise<AdvanceOutcome> {
   const run = advanceChain.then(advanceOnce, advanceOnce);
   advanceChain = run;
-  return run;
+  return await run;
 }
 
 export async function answerFollowUp(notificationId: unknown, value: unknown): Promise<AnswerOutcome> {
