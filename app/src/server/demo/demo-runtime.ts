@@ -143,7 +143,7 @@ export function getDemoRuntime(): DemoRuntime {
   const closeFn: unknown = previous === undefined || previous.runtime === null || typeof previous.runtime !== "object" ? undefined : Reflect.get(previous.runtime, "close");
   const oldClosed = typeof closeFn === "function" ? settle(() => Reflect.apply(closeFn, previous?.runtime, [])) : undefined;
   const clock = createDemoClock({ start: new Date(demoStartIso) });
-  const created = createDemoRuntime({ dataDir, clock, ...buildDemoMail(() => clock.now()), ...(oldClosed === undefined ? {} : { startAfter: oldClosed }) });
+  const created = createDemoRuntime({ dataDir, clock, ...buildDemoMail(() => clock.now(), dataDir), ...(oldClosed === undefined ? {} : { startAfter: oldClosed }) });
   const entry = { token: moduleToken, runtime: created };
   Reflect.set(globalThis, slot, entry);
   // A failed start frees the slot, if it still holds this instance, so the next call builds a fresh runtime.

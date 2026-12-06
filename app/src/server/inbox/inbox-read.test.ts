@@ -23,7 +23,7 @@ afterEach(async () => {
 
 const make = () => {
   const clock = createDemoClock({ start: new Date(demoStartIso) });
-  const demo = createDemoRuntime({ dataDir: dir, clock, ...buildDemoMail(() => clock.now()) });
+  const demo = createDemoRuntime({ dataDir: dir, clock, ...buildDemoMail(() => clock.now(), dir) });
   open.push(demo);
   return demo;
 };

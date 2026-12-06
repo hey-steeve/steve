@@ -1,6 +1,10 @@
 /** Server only. Scripted inbox and vault for the demo. Synthetic data: no network, no live model, no text parsing. */
 import { InMemoryInboxStorage, ScriptedInboundMessageClassifier, ScriptedMailGateway, createInbox } from "@steve/inbox";
-import { InMemoryDocumentStorage, ScriptedSummarizer, createVault } from "@steve/vault";
+import { ScriptedSummarizer, createVault } from "@steve/vault";
+import type { ScriptedSummaryScenario } from "@steve/vault";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { createFileDocumentStorage } from "../persistence/document-file.ts";
 import type { JourneyRuntimeOptions } from "../../journey/runtime.ts";
 import { demoAppointments } from "./demo-seeds.ts";
 
@@ -52,7 +56,17 @@ const knownStep = {
   practitionerName: seeded.practitioner.name,
 };
 
-export function buildDemoMail(now: () => Date): Pick<JourneyRuntimeOptions, "inbox" | "vault"> {
+/** Optional `<dataDir>/demo-summaries.json`. Missing or invalid file: no scripted summary. */
+function summarizer(dataDir: string): ScriptedSummarizer {
+  try {
+    const parsed: ScriptedSummaryScenario[] = JSON.parse(readFileSync(join(dataDir, "demo-summaries.json"), "utf8"));
+    return new ScriptedSummarizer(parsed);
+  } catch {
+    return new ScriptedSummarizer([]);
+  }
+}
+
+export function buildDemoMail(now: () => Date, dataDir: string): Pick<JourneyRuntimeOptions, "inbox" | "vault"> {
   const classifier = new ScriptedInboundMessageClassifier([
     { providerMessageId: "demo-mail-confirmation-1", steps: [step("DEMO-MAIL-1", "2026-12-08T09:00:00Z", "2026-12-08T09:30:00Z")] },
     { providerMessageId: "demo-mail-confirmation-2", steps: [step("DEMO-MAIL-2", "2026-12-09T14:00:00Z", "2026-12-09T14:30:00Z")] },
@@ -64,6 +78,6 @@ export function buildDemoMail(now: () => Date): Pick<JourneyRuntimeOptions, "inb
     mailGateway: new ScriptedMailGateway([]),
     clock: { now: () => now().toISOString() },
   });
-  const vault = createVault({ storage: new InMemoryDocumentStorage(), now, summarizer: new ScriptedSummarizer([]) });
+  const vault = createVault({ storage: createFileDocumentStorage(join(dataDir, "vault")), now, summarizer: summarizer(dataDir) });
   return { inbox, vault };
 }
