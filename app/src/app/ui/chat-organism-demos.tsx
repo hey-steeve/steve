@@ -1,0 +1,66 @@
+"use client";
+
+import { useState } from "react";
+import { useT } from "../../i18n";
+import { Avatar, CardSurface, Heading, Text } from "../../ui/atoms";
+import { CallBar, Composer, Transcript } from "../../ui/organisms";
+
+function demoAction() {}
+
+export function ChatOrganismDemos() {
+  const t = useT();
+  const [homeDraft, setHomeDraft] = useState("");
+  const [threadDraft, setThreadDraft] = useState<string>();
+  const [listening, setListening] = useState(true);
+  const messages = [
+    { id: "question", role: "user", text: t("gallery.chat.user") },
+    { id: "reply", role: "agent", text: t("gallery.chat.agent"), footer: <Text variant="caption">{t("gallery.chat.footer")}</Text> },
+    { id: "error", role: "error", text: t("gallery.chat.error") },
+    { id: "partial", role: "agent", text: t("gallery.chat.pending"), pending: true },
+  ] as const;
+  const label = t("gallery.chat.message");
+  const thread = {
+    label, placeholder: label, variant: "thread", value: threadDraft ?? t("gallery.chat.draft"), onChange: setThreadDraft,
+    onSubmit: () => setThreadDraft(""), attach: { label: t("gallery.chat.attach") },
+    action: { kind: "send", label: t("gallery.chat.send") },
+  } as const;
+  const labels = { mute: t("gallery.chat.mute"), transcript: t("gallery.chat.showTranscript"), end: t("gallery.chat.end") };
+  const bar = {
+    groupLabel: t("gallery.chat.controls"), title: t("app.name"),
+    avatar: <Avatar src="/demo/steve-call-avatar.webp" alt="" />,
+    live: true, muted: false, transcriptShown: false, labels, titles: labels,
+    onToggleMute: demoAction, onToggleTranscript: demoAction, onEnd: demoAction,
+  };
+  const listeningBar = { ...bar, activity: "listening", subtitle: t("gallery.chat.listening") } as const;
+
+  return (
+    <>
+      <CardSurface>
+        <section className="ui-gallery-stack" data-ui-preview="organisms/Transcript">
+          <Heading level={2}>{t("gallery.chat.transcript")}</Heading>
+          <Transcript label={t("gallery.chat.transcript")} messages={messages} />
+        </section>
+        <section className="ui-gallery-stack" data-ui-preview="organisms/Composer">
+          <Heading level={2}>{t("gallery.chat.composer")}</Heading>
+          <Composer label={label} placeholder={label} variant="home" value={homeDraft} onChange={setHomeDraft} onSubmit={() => setHomeDraft("")}
+            action={{ kind: "dictate", supported: true, listening, label: t(listening ? "gallery.chat.stopDictation" : "gallery.chat.dictate") }}
+            onAction={() => setListening(!listening)} />
+          <Composer {...thread} />
+        </section>
+        <section className="ui-gallery-stack" data-ui-preview="organisms/CallBar">
+          <Heading level={2}>{t("gallery.chat.controls")}</Heading>
+          <CallBar {...listeningBar} />
+          <CallBar {...bar} muted activity="speaking" subtitle={t("gallery.chat.speaking")}
+            titles={{ ...labels, mute: t("gallery.chat.unmute") }} />
+          <CallBar {...bar} live={false} title={t("gallery.chat.connecting")} />
+          <CallBar {...listeningBar} transcriptShown titles={{ ...labels, transcript: t("gallery.chat.hideTranscript") }} />
+        </section>
+      </CardSurface>
+      <section id="chat" className="ui-gallery-shell ui-gallery-chat" aria-label={t("gallery.chat.composition")}>
+        <CallBar {...listeningBar} />
+        <Transcript label={t("gallery.chat.transcript")} messages={messages} />
+        <Composer {...thread} />
+      </section>
+    </>
+  );
+}
