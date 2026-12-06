@@ -55,3 +55,14 @@ it("terminal: one Cancel button, no confirm and no retry", () => {
   expect(onCancel).toHaveBeenCalledTimes(1);
   expect(screen.getAllByRole("button", { name: "Cancel" })).toHaveLength(1);
 });
+
+it("shows the Demo tag only for a scripted result", () => {
+  view({ result: { title: "Cannot be sent" } });
+  expect(screen.queryByText("Demo")).toBeNull();
+  cleanup();
+  view({ result: { title: "Not sent", retryable: true } });
+  expect(screen.queryByText("Demo")).toBeNull();
+  cleanup();
+  view({ step: "done", result: { title: "Document sent", source: "scripted" } });
+  expect(screen.getAllByText("Demo")).toHaveLength(1);
+});

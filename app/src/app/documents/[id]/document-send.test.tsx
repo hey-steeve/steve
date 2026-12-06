@@ -114,6 +114,28 @@ it("a double click sends once", async () => {
   await act(async () => release({ status: "sent", deduplicated: false, sentAt }));
 });
 
+it("two clicks in one batch send once, even before React disables the button", async () => {
+  let release: (value: SendOutcome) => void = () => undefined;
+  send.mockReturnValue(new Promise((resolve) => { release = resolve; }));
+  view();
+  pick("Dr Alpha"); next();
+  const button = screen.getByRole("button", { name: "Confirm and send" });
+  act(() => { button.click(); button.click(); });
+  expect(send).toHaveBeenCalledTimes(1);
+  await act(async () => release({ status: "sent", deduplicated: false, sentAt }));
+});
+
+it("after a sent result the confirmation panel is gone and the result heading stays", async () => {
+  view();
+  pick("Dr Alpha"); next();
+  expect(screen.getByRole("note")).toBeTruthy();
+  confirm();
+  await waitFor(() => expect(within(region()).getByRole("heading", { name: "Document sent" })).toBeTruthy());
+  expect(screen.queryByRole("note")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Confirm and send" })).toBeNull();
+  expect(screen.queryAllByRole("radio")).toHaveLength(0);
+});
+
 it("resets when the document changes", () => {
   const { rerender } = view();
   pick("Dr Alpha"); next();
