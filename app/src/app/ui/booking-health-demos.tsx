@@ -1,6 +1,9 @@
 import type { CatalogKey } from "../../i18n";
 import { CardSurface, Heading } from "../../ui/atoms";
-import { ActionLogTimeline, HeroHeader, PillNav, Sheet, TrendChart, type ActionLogTimelineItem } from "../../ui/organisms";
+import {
+  ActionLogTimeline, BookingCallButton, HeroHeader, PillNav, PractitionerDetail, PractitionerResults,
+  PractitionerSearch, Sheet, TrendChart, type ActionLogTimelineItem,
+} from "../../ui/organisms";
 
 const navItems = [
   { id: "home", href: "#booking-health", icon: "home" },
@@ -11,6 +14,8 @@ const navItems = [
 
 export function BookingHealthDemos({ t }: { t: (key: CatalogKey) => string }) {
   const bookingLabel = t("gallery.booking.title");
+  const practitioner = { id: "gallery-practitioner", name: t("gallery.shell.clinician"),
+    specialty: t("gallery.shell.specialty"), location: "69001 Lyon", source: "scripted" } as const;
   const bookings = [
     { id: "booked", source: "live", title: t("gallery.booking.booked"), when: t("gallery.booking.bookedAt"),
       actor: t("gallery.booking.actor"), detail: t("gallery.booking.detail"),
@@ -40,6 +45,18 @@ export function BookingHealthDemos({ t }: { t: (key: CatalogKey) => string }) {
 
   return (
     <>
+      <CardSurface>
+        <div className="ui-gallery-stack" data-ui-preview="organisms/PractitionerSearch">
+          <Heading level={2}>{t("booking.title")}</Heading>
+          <PractitionerSearch action="/booking" values={{}} labels={{ specialty: t("booking.specialty"),
+            example: t("booking.specialty.example"), postalCode: t("booking.postalCode"), submit: t("booking.search") }} />
+          <div data-ui-preview="organisms/PractitionerResults"><PractitionerResults label={t("booking.results")}
+            items={[{ ...practitioner, href: "#gallery-practitioner" }]} /></div>
+          <div id="gallery-practitioner" data-ui-preview="organisms/PractitionerDetail"><PractitionerDetail
+            item={practitioner} sector={t("booking.sector.secteur-1")} /></div>
+          <div data-ui-preview="organisms/BookingCallButton"><BookingCallButton label={t("booking.call")} /></div>
+        </div>
+      </CardSurface>
       <CardSurface>
         <section id="booking-history" className="ui-gallery-stack" data-ui-preview="organisms/ActionLogTimeline">
           <Heading level={2}>{bookingLabel}</Heading>
