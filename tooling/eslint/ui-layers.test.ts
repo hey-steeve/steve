@@ -16,6 +16,7 @@ const { uiLayersLegacy }: { uiLayersLegacy: { file: string; layer: string }[] } 
 let tempRoot: string;
 let config: string;
 let eslint: ESLint;
+let repoLint: ESLint;
 
 beforeAll(() => {
   tempRoot = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), "ui-layers-"));
@@ -33,6 +34,7 @@ export default [{
 }];
 `);
   eslint = new ESLint({ cwd: tempRoot, overrideConfigFile: config });
+  repoLint = new ESLint({ cwd: repoRoot, overrideConfigFile: config, cache: false });
 });
 
 afterAll(() => {
@@ -221,11 +223,10 @@ it("enables the rule as an error in the repo ESLint config", async () => {
 });
 
 it("finds zero errors in the real app/src files", async () => {
-  const repoEslint = new ESLint({ cwd: repoRoot, overrideConfigFile: config });
-  const results = await repoEslint.lintFiles("app/src/**");
+  const results = await repoLint.lintFiles("app/src/**");
   expect(results.length).toBeGreaterThan(0);
   const errors = results.flatMap(({ filePath, messages }) =>
     messages.filter(({ severity }) => severity === 2).map(({ message }) => ({ filePath, message })),
   );
   expect(errors).toEqual([]);
-});
+}, 30_000);

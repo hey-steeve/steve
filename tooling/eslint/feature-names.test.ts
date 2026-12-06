@@ -32,6 +32,7 @@ function writeConfig(): string {
 async function report(root: string, source: string): Promise<string[]> {
   const eslint = new ESLint({
     cwd: root,
+    cache: false,
     overrideConfigFile: writeConfig(),
   });
   const results = await eslint.lintText(`import "${source}";\n`, {
@@ -54,4 +55,4 @@ it("counts only directories with a tsconfig.json as feature public indexes", asy
 
 it("accepts live features in the real repo", async () => {
   expect(await report(repoRoot, "@steve/profile")).toEqual([]);
-});
+}, 30000);
