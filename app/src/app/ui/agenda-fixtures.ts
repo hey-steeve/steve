@@ -6,7 +6,7 @@ export function agendaAppointments(t: (key: CatalogKey) => string, locale: Local
   const time = new Intl.DateTimeFormat(locale, { timeStyle: "short", timeZone: "UTC" });
   return [
     {
-      id: "general-practice", source: "scripted", headingLevel: 5,
+      id: "general-practice", source: "scripted",
       title: t("gallery.agenda.doctor"),
       subtitle: t("gallery.agenda.specialty"),
       detail: t("gallery.agenda.doctorAddress"),
@@ -14,7 +14,7 @@ export function agendaAppointments(t: (key: CatalogKey) => string, locale: Local
       reminder: { label, when: t("gallery.agenda.reminderToday") },
     },
     {
-      id: "dental-practice", source: "live", headingLevel: 5,
+      id: "dental-practice", source: "live",
       title: t("gallery.agenda.dentist"),
       detail: t("gallery.agenda.dentistAddress"),
       time: time.format(Date.UTC(2026, 11, 10, 14, 15)),

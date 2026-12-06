@@ -114,8 +114,8 @@ export function OrganismDemos() {
       <CardSurface>
         <Heading level={2}>{appointmentLabel}</Heading>
         <div className="ui-gallery-stack" data-ui-preview="organisms/AppointmentList">
-          <AppointmentList groups={groups} headingLevel={4} />
-          <AppointmentList groups={[]} empty={{
+          <AppointmentList groups={groups} headingLevel={3} />
+          <AppointmentList groups={[]} headingLevel={3} empty={{
             icon: "calendar", title: t("gallery.agenda.empty.title"), description: t("gallery.agenda.empty.description"),
           }} />
         </div>

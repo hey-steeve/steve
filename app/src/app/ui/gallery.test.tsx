@@ -138,6 +138,9 @@ it.each([
 ] as const)("shows selection states and the localized agenda composition in %s",
   (locale, agenda, appointments, week, monday, tuesday, firstDate, secondDate, tag, firstTime, secondTime) => {
     const { container } = render(<LocaleProvider locale={locale}><OrganismDemos /></LocaleProvider>);
+    const t = createTranslator(locale);
+    const doctor = t("gallery.agenda.doctor");
+    const dentist = t("gallery.agenda.dentist");
     const frame = container.querySelector<HTMLElement>("#agenda");
     if (!frame) throw new Error("Missing agenda composition");
     const composition = within(frame);
@@ -148,10 +151,27 @@ it.each([
     expect(days.getByRole("button", { name: tuesday, pressed: false }).querySelector(".ui-day-chip__dot")).not.toBeNull();
 
     const sheet = within(composition.getByRole("region", { name: appointments }));
-    expect(sheet.getAllByRole("heading", { level: 4 }).map((heading) => heading.textContent)).toEqual([firstDate, secondDate]);
+    expect(sheet.getAllByRole("heading")).toEqual([
+      sheet.getByRole("heading", { name: appointments, level: 3 }),
+      sheet.getByRole("heading", { name: firstDate, level: 4 }),
+      sheet.getByRole("heading", { name: doctor, level: 5 }),
+      sheet.getByRole("heading", { name: secondDate, level: 4 }),
+      sheet.getByRole("heading", { name: dentist, level: 5 }),
+    ]);
     expect(sheet.getAllByRole("article").map((article) => article.querySelector(".ui-tag--demo")?.textContent)).toEqual([tag, undefined]);
     expect(sheet.getByText(firstTime)).toBeDefined();
     expect(sheet.getByText(secondTime)).toBeDefined();
+
+    const appointmentPreviews = container.querySelector<HTMLElement>('[data-ui-preview="organisms/AppointmentList"]');
+    if (!appointmentPreviews) throw new Error("Missing appointment list previews");
+    const previews = within(appointmentPreviews);
+    expect(previews.getAllByRole("heading")).toEqual([
+      previews.getByRole("heading", { name: firstDate, level: 3 }),
+      previews.getByRole("heading", { name: doctor, level: 4 }),
+      previews.getByRole("heading", { name: secondDate, level: 3 }),
+      previews.getByRole("heading", { name: dentist, level: 4 }),
+      previews.getByRole("heading", { name: t("gallery.agenda.empty.title"), level: 3 }),
+    ]);
 
     const [selectable, unselected] = screen.getAllByRole("list", { name: week });
     if (!selectable || !unselected) throw new Error("Missing week selection previews");

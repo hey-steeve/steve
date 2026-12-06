@@ -65,6 +65,21 @@ it("keeps the supplied group and card order, skipping empty groups and the empty
   expect(list.queryByRole("heading", { name: empty.title })).toBeNull();
 });
 
+it.each<{ listLevel: 4 | 6; cardLevel: number }>([
+  { listLevel: 4, cardLevel: 5 },
+  { listLevel: 6, cardLevel: 6 },
+])("derives card heading levels from a level $listLevel date heading and preserves overrides", ({ listLevel, cardLevel }) => {
+  render(
+    <LocaleProvider locale="en">
+      <AppointmentList headingLevel={listLevel} groups={[
+        { id: "thu", heading: "Thursday", appointments: [first, { ...second, headingLevel: 4 }] },
+      ]} />
+    </LocaleProvider>,
+  );
+  expect(screen.getByRole("heading", { name: first.title, level: cardLevel })).toBeDefined();
+  expect(screen.getByRole("heading", { name: second.title, level: 4 })).toBeDefined();
+});
+
 it("leaves out a blank heading on a populated date", () => {
   render(
     <LocaleProvider locale="en">
