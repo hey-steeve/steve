@@ -539,3 +539,7 @@
 }
 
 .ui-gallery-booking-health { justify-self: center; max-inline-size: 100vw; margin-inline: 0; }
+
+.ui-document-sections { display: grid; gap: var(--space-scale-lg); }
+.ui-document-sections__section { display: grid; gap: var(--space-scale-sm); justify-items: start; }
+.ui-document-sections__text { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }

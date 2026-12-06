@@ -21,7 +21,7 @@ afterEach(() => {
 
 type Wrap = (runtime: JourneyRuntime) => JourneyRuntime;
 function make(wrap: Wrap = (r) => r) {
-  const runtime = wrap(createJourneyRuntime({ dataDir: dir, now, ...buildDemoMail(now) }));
+  const runtime = wrap(createJourneyRuntime({ dataDir: dir, now, ...buildDemoMail(now, dir) }));
   const intake = createScriptedMailIntake({ demo: { mutate: (task) => Promise.resolve(task(runtime)) }, dataDir: dir });
   return { runtime, intake };
 }

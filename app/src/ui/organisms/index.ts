@@ -6,6 +6,7 @@ export { CardGrid, CardGridItem } from "./card-grid";
 export { Composer } from "./composer";
 export { ConfirmationCard } from "./confirmation-card";
 export { DocumentList } from "./document-list";
+export { DocumentSections } from "./document-sections";
 export { HeroHeader } from "./hero-header";
 export { PillNav } from "./pill-nav";
 export { BookingCallButton, PractitionerDetail, PractitionerResults, PractitionerSearch } from "./practitioner";

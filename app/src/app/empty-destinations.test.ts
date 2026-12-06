@@ -6,12 +6,15 @@ import { createTranslator } from "../i18n";
 import DocumentsPage from "./documents/page";
 import InboxPage from "./inbox/page";
 
-vi.mock("../i18n/server", () => ({ getT: async () => createTranslator("fr") }));
+vi.mock("../i18n/server", () => ({ getT: async () => createTranslator("fr"), getLocale: async () => "fr" }));
+vi.mock("../server/demo/demo-runtime", () => ({ getDemoRuntime: () => ({}) }));
+vi.mock("../server/documents/documents-read", () => ({ readDocumentList: async () => ({ status: "ok", count: 0, items: [] }) }));
 
 it("renders the empty Documents tab with its own chat origin", async () => {
   const host = document.createElement("div");
   host.innerHTML = renderToStaticMarkup(await DocumentsPage());
-  expect(host.querySelector("main .ui-tab-template h1")?.textContent).toBe("Aucun document");
+  expect(host.querySelector("main .ui-tab-template h1")?.textContent).toBe("Documents");
+  expect(host.querySelector(".ui-empty-state h2")?.textContent).toBe("Aucun document");
   expect(host.querySelector(".ui-empty-state")?.textContent).toContain("Tes documents apparaîtront ici.");
   const active = host.querySelector('.ui-pill-nav [aria-current="page"]');
   expect(active?.getAttribute("href")).toBe("/documents");

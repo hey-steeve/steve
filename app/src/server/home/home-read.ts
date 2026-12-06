@@ -2,6 +2,7 @@
 import type { HomeCount, HomeData, HomeNext } from "../../app/home-data.ts";
 import { parisDay, readAgendaView } from "../agenda/agenda-read.ts";
 import type { DemoRuntime } from "../demo/demo-runtime.ts";
+import { readReceivedDocuments } from "../documents/documents-read.ts";
 
 const DAY_MS = 86_400_000;
 
@@ -31,12 +32,8 @@ async function readAgenda(demo: DemoRuntime, now: Date, today: string): Promise<
 }
 
 async function readDocuments(demo: DemoRuntime): Promise<HomeCount> {
-  try {
-    const result = await demo.read((runtime) => runtime.receivedDocuments());
-    return result.status === "ok" ? { status: "ok", count: result.items.length } : error;
-  } catch {
-    return error;
-  }
+  const result = await readReceivedDocuments(demo);
+  return result.status === "ok" ? { status: "ok", count: result.items.length } : error;
 }
 
 async function readInbox(demo: DemoRuntime): Promise<HomeCount> {

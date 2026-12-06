@@ -91,6 +91,15 @@ export type ReceivedDocumentsResult =
   | { readonly status: "ok"; readonly items: readonly ReceivedItem[] }
   | { readonly status: "error"; readonly reason: "dependency-unavailable" | "vault-failure" };
 
+export type ReadDocumentResult =
+  | {
+      readonly status: "ok";
+      readonly document: ReceivedItem & { readonly text: string };
+      readonly summary: { readonly status: "ok"; readonly assertions: readonly string[] } | { readonly status: "unavailable" };
+    }
+  | { readonly status: "not-found" }
+  | { readonly status: "error"; readonly reason: "dependency-unavailable" | "vault-failure" };
+
 export type JourneyRuntime = {
   readonly actionLog: ActionLog;
   readonly notifications: NotificationService;
@@ -105,6 +114,8 @@ export type JourneyRuntime = {
   /** Single source for Inbox and the Home badge. */
   pendingConfirmations(): Promise<PendingConfirmationsView>;
   receivedDocuments(): Promise<ReceivedDocumentsResult>;
+  /** One received document with its text and factual summary. Not-found outside inbox attachments. */
+  readDocument(id: string): Promise<ReadDocumentResult>;
   receiveInboundMessage(message: unknown): Promise<ReceiveInboundMessageResult>;
 };
 
@@ -262,6 +273,29 @@ export function createJourneyRuntime(options: JourneyRuntimeOptions): JourneyRun
       const items = listed.value.filter((d) => d.provenance.kind === "inbox-attachment").map(toReceivedItem);
       items.sort((a, b) => (a.storedAt === b.storedAt ? compareText(a.documentId, b.documentId) : compareText(b.storedAt, a.storedAt)));
       return { status: "ok", items };
+    },
+    async readDocument(id) {
+      if (typeof id !== "string" || id.length === 0 || id.length > 64) return { status: "not-found" };
+      if (vault === undefined) return { status: "error", reason: "dependency-unavailable" };
+      let got: Awaited<ReturnType<typeof vault.get>>;
+      try {
+        got = await vault.get(id);
+      } catch {
+        return { status: "error", reason: "vault-failure" };
+      }
+      if (!got.ok) return got.error.code === "DOCUMENT_NOT_FOUND" || got.error.code === "INVALID_DOCUMENT" ? { status: "not-found" } : { status: "error", reason: "vault-failure" };
+      if (got.value.provenance.kind !== "inbox-attachment") return { status: "not-found" };
+      const document = { ...toReceivedItem(got.value), text: got.value.extractedText };
+      let summary: { readonly status: "ok"; readonly assertions: readonly string[] } | { readonly status: "unavailable" } = { status: "unavailable" };
+      try {
+        const summarized = await vault.summarize(id);
+        if (summarized.ok && summarized.value.assertions.length > 0) {
+          summary = { status: "ok", assertions: summarized.value.assertions.map((assertion) => assertion.text) };
+        }
+      } catch {
+        // The document still shows without a summary.
+      }
+      return { status: "ok", document, summary };
     },
     receiveInboundMessage: inboundDocuments.receiveInboundMessage,
 

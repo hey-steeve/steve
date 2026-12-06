@@ -20,7 +20,7 @@ afterEach(() => {
 
 const make = (dataDir = dir) => {
   const clock = createDemoClock({ start: new Date(demoStartIso) });
-  return createDemoRuntime({ dataDir, clock, ...buildDemoMail(() => clock.now()) });
+  return createDemoRuntime({ dataDir, clock, ...buildDemoMail(() => clock.now(), dataDir) });
 };
 const [first] = demoAppointments;
 if (first === undefined) throw new Error("no seed");
