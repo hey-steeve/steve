@@ -3,7 +3,6 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
-import BookingClient from "../app/booking/booking-client.js";
 import RemindersClient from "../app/reminders/reminders-client.js";
 import { setPlan, type PremiumFeature } from "./plan.js";
 
@@ -52,20 +51,6 @@ async function settle(): Promise<void> {
 
 // Each action returns true when the premium action ran.
 const actions: readonly { feature: PremiumFeature; run: () => Promise<boolean> }[] = [
-  {
-    feature: "booking-call",
-    run: async () => {
-      const container = await mount(createElement(BookingClient, { callDelayMs: 0 }));
-      await act(async () => {
-        buttonWithText(container, "No free slot").click();
-      });
-      await act(async () => {
-        buttonWithText(container, "Start the call to the practice").click();
-      });
-      await settle();
-      return container.textContent?.includes("No slot confirmed") === true;
-    },
-  },
   {
     feature: "phone-reminders",
     run: async () => {

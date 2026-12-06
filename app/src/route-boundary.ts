@@ -6,7 +6,6 @@ const appDir = "app/src/app/";
 // Shrink-only: later screen issues remove rows, never add.
 export const allowlist = [
   "app/src/app/agenda/agenda-client.tsx -> app/src/app/challenges/community-ui",
-  "app/src/app/booking/booking-client.tsx -> app/src/app/directory/demo-practitioners",
   "app/src/app/chat/home-community.tsx -> app/src/app/challenges/community-ui",
   "app/src/app/chat/home-customize.tsx -> app/src/app/challenges/community-ui",
   "app/src/app/chat/home-memory.tsx -> app/src/app/challenges/community-ui",

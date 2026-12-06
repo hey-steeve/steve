@@ -70,7 +70,6 @@ const BASELINE = Object.freeze({
   ]),
   css: Object.freeze([
     "app/src/app/agenda/agenda.css",
-    "app/src/app/booking/booking.css",
     "app/src/app/challenges/challenges.css",
     "app/src/app/challenges/community-ui.css",
     "app/src/app/chat/chat.css",
