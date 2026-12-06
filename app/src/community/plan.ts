@@ -1,11 +1,13 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { isPlan, planCookieString } from "./plan-cookie";
+import type { Plan } from "./plan-cookie";
+
+export type { Plan };
 
 // The demo runs two profiles side by side: an Alan member, who gets every
 // feature, and a free account, who sees the premium features locked in grey.
-export type Plan = "alan" | "free";
-
 export const plans: readonly Plan[] = ["alan", "free"];
 
 export const planLabels: Record<Plan, string> = {
@@ -36,8 +38,13 @@ const storageKey = "steve.plan.v1";
 const listeners = new Set<() => void>();
 let current: Plan | null = null;
 
-function isPlan(value: unknown): value is Plan {
-  return value === "alan" || value === "free";
+// The server reads the plan from this cookie, so a free account is gated there too.
+function writeCookie(plan: Plan): void {
+  try {
+    document.cookie = planCookieString(plan);
+  } catch {
+    // Cookies can be blocked; the client gate still holds.
+  }
 }
 
 function read(): Plan {
@@ -45,10 +52,14 @@ function read(): Plan {
   current = "alan";
   try {
     const saved = window.localStorage.getItem(storageKey);
-    if (isPlan(saved)) current = saved;
+    if (isPlan(saved)) {
+      current = saved;
+    }
   } catch {
     current = "alan";
   }
+  // No valid saved plan: align the cookie with the default so a stale "free" cookie cannot lock the server.
+  writeCookie(current);
   return current;
 }
 
@@ -69,6 +80,7 @@ export function setPlan(plan: Plan): void {
   } catch {
     // Storage can be blocked; the plan still holds for this session.
   }
+  writeCookie(plan);
   for (const listener of listeners) listener();
 }
 
