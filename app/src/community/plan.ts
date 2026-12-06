@@ -54,11 +54,12 @@ function read(): Plan {
     const saved = window.localStorage.getItem(storageKey);
     if (isPlan(saved)) {
       current = saved;
-      writeCookie(saved);
     }
   } catch {
     current = "alan";
   }
+  // No valid saved plan: align the cookie with the default so a stale "free" cookie cannot lock the server.
+  writeCookie(current);
   return current;
 }
 

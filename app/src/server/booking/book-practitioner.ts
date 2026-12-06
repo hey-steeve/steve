@@ -61,14 +61,14 @@ export async function bookSelectedPractitioner(input: unknown, deps: BookSelecte
   if (selection.kind !== "selected") return selection;
   const { practitioner } = selection;
 
-  const now = await deps.demo.now();
-  const { day, window, slot } = tomorrowSlot(now);
-  const requestId = `${practitioner.rpps}-${day.replaceAll("-", "")}T1000`;
-  const candidate = { practitionerId: practitioner.rpps, displayName: `${practitioner.firstName} ${practitioner.lastName}` };
-  const caller = new ScriptedPracticeCaller([{ practitionerId: practitioner.rpps, steps: steps(parsed.scenario, `DEMO-${requestId}`, slot) }]);
-  const { line, postalCode, city } = practitioner.address;
-  const address = `${line === undefined ? "" : `${line}, `}${postalCode} ${city}`;
   try {
+    const now = await deps.demo.now();
+    const { day, window, slot } = tomorrowSlot(now);
+    const requestId = `${practitioner.rpps}-${day.replaceAll("-", "")}T1000`;
+    const candidate = { practitionerId: practitioner.rpps, displayName: `${practitioner.firstName} ${practitioner.lastName}` };
+    const caller = new ScriptedPracticeCaller([{ practitionerId: practitioner.rpps, steps: steps(parsed.scenario, `DEMO-${requestId}`, slot) }]);
+    const { line, postalCode, city } = practitioner.address;
+    const address = `${line === undefined ? "" : `${line}, `}${postalCode} ${city}`;
     return await deps.demo.mutate((runtime) =>
       runtime.bookPractitioner({ requestId, requestedWindow: window, practitioner: candidate, caller, location: { kind: "physical", address } }),
     );

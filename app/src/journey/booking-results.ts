@@ -61,7 +61,8 @@ function parseResult(value: unknown): BookPractitionerResult {
 /** Capped file store. Missing file is empty. A corrupt or unreadable file throws (fail closed). */
 export function createBookingResultStore(options: { readonly path: string; readonly max?: number }) {
   const { path } = options;
-  const max = options.max ?? MAX_BOOKING_RESULTS;
+  const max = options.max === undefined ? MAX_BOOKING_RESULTS : options.max;
+  if (!Number.isInteger(max) || max < 1) throw new RangeError("journey: booking results max must be an integer of at least 1");
   function readAll(): Stored[] {
     let raw: string;
     try {

@@ -94,6 +94,23 @@ describe("bookSelectedPractitioner", () => {
     expect(await bookingIds()).toHaveLength(1);
   });
 
+  it("recovery after a lost results file: confirmed with reminder planned, one appointment, one reminder", async () => {
+    const first = await book({ practitioner: rpps });
+    rmSync(resultsPath());
+    const again = await book({ practitioner: rpps });
+    expect(first).toMatchObject({ kind: "confirmed", reminder: "planned" });
+    expect(again).toMatchObject({ kind: "confirmed", reminder: "planned" });
+    const stored: unknown = JSON.parse(readFileSync(resultsPath(), "utf8"));
+    expect(stored).toEqual([{ requestId: expect.any(String), result: again }]);
+    expect(await bookingIds()).toHaveLength(1);
+    expect((await readAgendaView(demo)).reminders.filter((r) => r.appointmentId.startsWith("booking-"))).toHaveLength(1);
+  });
+
+  it("closed demo runtime: booking-failed, not a rejection", async () => {
+    await demo.close();
+    expect(await book({ practitioner: rpps })).toEqual({ kind: "failure", reason: "booking-failed" });
+  });
+
   it("corrupt result file fails closed", async () => {
     writeFileSync(resultsPath(), "{not json");
     expect(await book({ practitioner: rpps })).toEqual({ kind: "failure", reason: "results-unreadable" });

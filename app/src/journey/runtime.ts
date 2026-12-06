@@ -393,7 +393,10 @@ export function createJourneyRuntime(options: JourneyRuntimeOptions): JourneyRun
       }
       return result;
     };
-    const remind = async (appointmentId: string): Promise<"planned" | "failed"> => ((await planReminder(appointmentId)).ok ? "planned" : "failed");
+    const remind = async (appointmentId: string): Promise<"planned" | "failed"> => {
+      const planned = await planReminder(appointmentId);
+      return planned.ok || planned.error.code === "DUPLICATE_REMINDER" ? "planned" : "failed";
+    };
 
     try {
       const stored = results.get(requestId);
