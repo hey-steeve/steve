@@ -40,14 +40,15 @@ export default async function BookingPage({ searchParams }: {
 
   if (rpps !== undefined) {
     const selection = await resolvePractitionerSelection(rpps);
+    const scenario = parseScenario(params?.["scenario"]);
     const item = selection.kind === "selected" && selection.practitioner;
     return (
       <main>
         <FlowTemplate title={title} step={{ ...step, current: 2 }} backHref={searchHref} backLabel={t("common.back")}>
           {item && <PractitionerDetail item={practitionerView(item)} phone={item.phone}
             sector={t(`booking.sector.${item.conventionnement ?? "unknown"}`)} />}
-          {item && <BookingCall rpps={item.rpps} practitionerName={`${item.firstName} ${item.lastName}`}
-            scenario={parseScenario(params?.["scenario"])} searchHref={searchHref} />}
+          {item && <BookingCall key={`${item.rpps}:${scenario}`} rpps={item.rpps} practitionerName={`${item.firstName} ${item.lastName}`}
+            scenario={scenario} searchHref={searchHref} />}
           {selection.kind === "not-found" && <EmptyState icon="search" title={t("booking.notFound")}
             actionHref={searchHref} actionLabel={t("booking.backToSearch")} />}
           {selection.kind === "error" && directoryError(selection.reason, bookingHref(filters, rpps))}

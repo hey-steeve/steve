@@ -47,6 +47,17 @@ it.each([
   expect(result.links.some((link) => link.href === "/agenda")).toBe(agenda);
 });
 
+it.each(["refused", "unavailable", "failure"] as const)("%s is a scripted outcome tagged scripted", (kind) => {
+  expect(view(done(kind === "failure" ? { kind, reason: "call-failed" } : { kind })).source).toBe("scripted");
+});
+
+it("confirmed repeats the date once and uses a numeric Paris day", () => {
+  const result = view(done(confirmed));
+  expect(result.links[0]?.href).toMatch(/^\/agenda\?week=\d{4}-\d{2}-\d{2}$/);
+  expect(result.items.find((item) => item.id === "slot")?.detail).toBeUndefined();
+  expect(result.items.every((item) => item.actor === t("app.name"))).toBe(true);
+});
+
 it("locked names the Alan plan, has no timeline and no retry", () => {
   const result = view(done({ kind: "locked", feature: "booking-call" }));
   expect(result.title).toContain("Alan");

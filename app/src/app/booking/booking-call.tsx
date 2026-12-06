@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
+import { allowPremiumAction } from "../../community/plan";
 import { useLocale, useT } from "../../i18n";
 import { BookingCallButton, BookingCallResult } from "../../ui/organisms";
 import { bookPractitionerAction } from "./actions";
@@ -14,13 +15,24 @@ export function BookingCall({ rpps, practitionerName, scenario, searchHref }: {
   const locale = useLocale();
   const [pending, startTransition] = useTransition();
   const [outcome, setOutcome] = useState<CallState>();
-  const run = () => startTransition(async () => {
-    try {
-      setOutcome({ kind: "done", outcome: await bookPractitionerAction({ practitioner: rpps, scenario }) });
-    } catch {
-      setOutcome({ kind: "done", outcome: { kind: "failure", reason: "booking-failed" } });
-    }
-  });
+  const inFlight = useRef(false);
+  const run = () => {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    startTransition(async () => {
+      try {
+        if (!allowPremiumAction("booking-call")) {
+          setOutcome({ kind: "done", outcome: { kind: "locked", feature: "booking-call" } });
+          return;
+        }
+        setOutcome({ kind: "done", outcome: await bookPractitionerAction({ practitioner: rpps, scenario }) });
+      } catch {
+        setOutcome({ kind: "done", outcome: { kind: "failure", reason: "booking-failed" } });
+      } finally {
+        inFlight.current = false;
+      }
+    });
+  };
   const state = pending ? { kind: "pending" as const } : outcome;
   const view = state && callView(state, t, locale, practitionerName, searchHref);
   return (
