@@ -8,15 +8,16 @@ type DetailTemplateProps = {
   headingLevel?: ComponentProps<typeof Heading>["level"];
   backHref: string;
   backLabel: string;
+  onBack?: (() => void) | undefined;
   trailing?: ReactNode;
   sheetLabel?: string | undefined;
   children: ReactNode;
 };
 
-export function DetailTemplate({ title, headingLevel, backHref, backLabel, trailing, sheetLabel = "", children }: DetailTemplateProps) {
+export function DetailTemplate({ title, headingLevel, backHref, backLabel, onBack, trailing, sheetLabel = "", children }: DetailTemplateProps) {
   return (
     <div className="ui-detail-template">
-      <TemplateHeader title={title} headingLevel={headingLevel} backHref={backHref} backLabel={backLabel} trailing={trailing} />
+      <TemplateHeader title={title} headingLevel={headingLevel} backHref={backHref} backLabel={backLabel} onBack={onBack} trailing={trailing} />
       <Sheet label={sheetLabel}>{children}</Sheet>
     </div>
   );
