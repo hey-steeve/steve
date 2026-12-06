@@ -22,7 +22,7 @@ import {
 import { chatRequestLimits, parseChatCalls, parseChatReply, toProviderMessages } from "../../chat/request";
 import { useDictation } from "../../chat/speech";
 import { useT } from "../../i18n";
-import { Composer, Transcript } from "../../ui/organisms";
+import { CallPanel, Composer, Transcript } from "../../ui/organisms";
 import { DetailTemplate } from "../../ui/templates";
 import type { CallDeps, ThreadMessage } from "../../voice/live-call";
 import { createBrowserCallDeps } from "../../voice/mock-call";
@@ -717,21 +717,15 @@ function ChatScreen(props: ChatPageProps & {
         ) : null}
         <div className="chat-dock chat-dock-enter">
           {ended ? (
-            <section className="chat-ended" aria-labelledby="chat-ended-title">
-              <img
-                className="chat-ended-mascot"
-                src={steveFace.done}
-                alt=""
-                width={84}
-                height={84}
-              />
-              <h2 id="chat-ended-title">Conversation ended</h2>
-              <button ref={newConversationRef} type="button" onClick={() => {
+            <CallPanel
+              image={<img src={steveFace.done} alt="" width={84} height={84} />}
+              heading={t("chat.ended.title")}
+              actionLabel={t("chat.ended.restart")}
+              actionRef={newConversationRef}
+              onAction={() => {
                 if (!closing.current) props.onNewConversation();
-              }}>
-                New conversation
-              </button>
-            </section>
+              }}
+            />
           ) : (
             <>
               {disclaimerLine}

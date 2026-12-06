@@ -152,67 +152,8 @@
   background: transparent;
 }
 
-.chat-ended button {
-  min-height: var(--hit-min);
-  padding: 0 var(--space-3);
-  border: var(--card-line);
-  border-radius: var(--radius-pill);
-  background: var(--color-canvas);
-  color: var(--color-primary);
-  font: inherit;
-  font-size: 13px;
-  font-weight: var(--font-weight-heading);
-  cursor: pointer;
-}
-
-.chat-call-bar-copy {
-  display: grid;
-  min-width: 0;
-  gap: 2px;
-}
-
-.chat-call-bar {
-  display: flex;
-  align-items: center;
-  gap: var(--safe-gap);
-  flex: none;
-  min-height: 68px;
-  padding: 8px var(--page-pad);
-  border-top: var(--card-line);
-  border-bottom: var(--card-line);
-  background: var(--color-canvas);
-  animation: chat-enter-fade var(--motion-scene) var(--motion-ease) both;
-}
-
-.chat-call-bar-avatar {
-  flex: none;
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  object-fit: cover;
-}
-
-.chat-call-bar-title {
-  color: var(--color-heading);
-  font-size: 13px;
-  font-weight: var(--font-weight-heading);
-}
-
-.chat-call-bar-subtitle {
-  color: var(--color-caption);
-  font-size: 11px;
-}
-
-.chat-call-controls {
-  display: flex;
-  gap: 2px;
-  margin-left: auto;
-}
-
 .chat-thread-call,
-.chat-finish,
-.chat-call-control,
-.chat-call-end {
+.chat-finish {
   display: grid;
   flex: none;
   place-items: center;
@@ -226,52 +167,13 @@
   cursor: pointer;
 }
 
-.chat-finish:hover,
-.chat-call-control[aria-pressed="true"] {
+.chat-finish:hover {
   background: var(--color-indigo-50);
 }
 
-.chat-call-control:disabled,
 .chat-finish:disabled {
   opacity: 0.45;
   cursor: default;
-}
-
-.chat-call-end {
-  background: var(--color-danger);
-  color: var(--color-canvas);
-}
-
-.chat-call-end svg {
-  transform: rotate(135deg);
-}
-
-.chat-call-wave {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 2px;
-  height: 16px;
-  color: var(--color-primary);
-}
-
-.chat-call-wave span {
-  width: 2px;
-  height: 6px;
-  border-radius: var(--radius-pill);
-  background: currentColor;
-}
-
-.chat-call-wave span:nth-child(2) {
-  height: 10px;
-}
-
-.chat-call-wave[data-activity="speaking"] span {
-  height: 10px;
-}
-
-.chat-call-wave[data-activity="speaking"] span:nth-child(2) {
-  height: 16px;
 }
 
 .chat-profile {
@@ -559,85 +461,6 @@
   padding: 0 var(--page-pad) calc(var(--page-pad) + env(safe-area-inset-bottom));
 }
 
-.chat-ended {
-  display: grid;
-  justify-items: center;
-  gap: var(--space-3);
-  padding: var(--card-pad);
-  border: var(--card-line);
-  border-radius: var(--radius-card);
-  background: var(--color-canvas);
-  box-shadow: var(--shadow-faint);
-  text-align: center;
-}
-
-.chat-ended-mascot {
-  display: block;
-  width: 84px;
-  height: 84px;
-  object-fit: contain;
-}
-
-.chat-ended h2 {
-  margin: 0;
-  color: var(--color-heading);
-  font-size: 18px;
-  font-weight: var(--font-weight-heading);
-}
-
-.chat-ended button {
-  width: 100%;
-  border-color: transparent;
-  background: var(--color-primary);
-  color: var(--color-canvas);
-}
-
-
-
-
-
-.chat-call-error {
-  display: grid;
-  justify-items: center;
-  gap: var(--safe-gap);
-  margin: var(--safe-gap) var(--page-pad) 0;
-  padding: var(--card-pad);
-  border: var(--card-line);
-  border-radius: var(--radius-card);
-  background: var(--color-canvas);
-  box-shadow: var(--shadow-faint);
-  text-align: center;
-}
-
-.chat-call-error-mascot {
-  display: block;
-  width: 64px;
-  height: 64px;
-  object-fit: contain;
-}
-
-.chat-call-retry {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  min-height: var(--hit-min);
-  padding: 0 var(--card-pad);
-  border: 0;
-  border-radius: var(--radius-pill);
-  background: var(--color-primary);
-  color: var(--color-canvas);
-  font: inherit;
-  font-size: var(--caption);
-  font-weight: var(--font-weight-heading);
-  cursor: pointer;
-}
-
-.chat-call-retry:focus-visible {
-  outline: 2px solid var(--color-primary);
-  outline-offset: 2px;
-}
-
 .chat-dock-enter {
   animation: chat-enter-fade var(--motion-scene) var(--motion-ease) backwards;
 }
@@ -676,8 +499,6 @@
 .chat-emergency-calls a:focus-visible,
 .chat-thread-call:focus-visible,
 .chat-finish:focus-visible,
-.chat-call-control:focus-visible,
-.chat-call-end:focus-visible,
 .chat-profile:focus-visible,
 .chat-chip:focus-visible {
   outline: 2px solid var(--color-primary);
@@ -774,5 +595,4 @@
 @media (hover: hover) {
   .chat-thread-call:hover { background: var(--color-call-strong); }
 }
-
 

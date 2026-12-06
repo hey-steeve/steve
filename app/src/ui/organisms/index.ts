@@ -4,6 +4,7 @@ export { ActionLogTimeline, type ActionLogTimelineItem } from "./action-log-time
 export { ActionPanel } from "./action-panel";
 export { BookingCallResult } from "./booking-call-result";
 export { CallBar } from "./call-bar";
+export { CallPanel } from "./call-panel";
 export { CardGrid, CardGridItem } from "./card-grid";
 export { Composer } from "./composer";
 export { ConfirmationCard } from "./confirmation-card";

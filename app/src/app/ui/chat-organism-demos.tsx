@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useT } from "../../i18n";
 import { Avatar, CardSurface, Heading, Text } from "../../ui/atoms";
-import { CallBar, Composer, Transcript } from "../../ui/organisms";
+import { CallBar, CallPanel, Composer, Transcript } from "../../ui/organisms";
 
 function demoAction() {}
 
@@ -54,6 +54,10 @@ export function ChatOrganismDemos() {
             titles={{ ...labels, mute: t("gallery.chat.unmute") }} />
           <CallBar {...bar} live={false} title={t("gallery.chat.connecting")} />
           <CallBar {...listeningBar} transcriptShown titles={{ ...labels, transcript: t("gallery.chat.hideTranscript") }} />
+        </section>
+        <section className="ui-gallery-stack" data-ui-preview="organisms/CallPanel">
+          <CallPanel image={<img src="/mascot/state-listening.webp" alt="" width={64} height={64} />}
+            status={t("gallery.chat.error")} actionLabel={t("common.retry")} onAction={() => undefined} />
         </section>
       </CardSurface>
       <section id="chat" className="ui-gallery-shell ui-gallery-chat" aria-label={t("gallery.chat.composition")}>
