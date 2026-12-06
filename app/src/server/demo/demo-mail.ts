@@ -2,6 +2,7 @@
 import { InMemoryInboxStorage, ScriptedInboundMessageClassifier, ScriptedMailGateway, createInbox } from "@steve/inbox";
 import { InMemoryDocumentStorage, ScriptedSummarizer, createVault } from "@steve/vault";
 import type { JourneyRuntimeOptions } from "../../journey/runtime.ts";
+import { demoAppointments } from "./demo-seeds.ts";
 
 const practitioner = "Dr Synthetic Demo";
 
@@ -23,6 +24,7 @@ const mail = (providerMessageId: string, subject: string): CatalogEntry => ({
 export const scriptedMailCatalog: readonly CatalogEntry[] = [
   mail("demo-mail-confirmation-1", "Synthetic appointment confirmation"),
   mail("demo-mail-confirmation-2", "Synthetic appointment confirmation, second"),
+  mail("demo-mail-confirmation-3", "Synthetic appointment confirmation, known"),
 ];
 
 export const scriptedMailIds: readonly string[] = scriptedMailCatalog.map((entry) => entry.mailId);
@@ -39,10 +41,22 @@ const step = (reference: string, startsAt: string, endsAt: string) => ({
   practitionerName: practitioner,
 });
 
+/** Same reference, time and practitioner as the first seeded appointment: validating it links, no new location. */
+const seeded = demoAppointments[0];
+if (seeded === undefined) throw new Error("demo mail: no seeded appointment");
+const knownStep = {
+  type: "appointment-confirmation" as const,
+  reference: seeded.confirmation.reference,
+  startsAt: seeded.startsAt,
+  endsAt: seeded.endsAt,
+  practitionerName: seeded.practitioner.name,
+};
+
 export function buildDemoMail(now: () => Date): Pick<JourneyRuntimeOptions, "inbox" | "vault"> {
   const classifier = new ScriptedInboundMessageClassifier([
     { providerMessageId: "demo-mail-confirmation-1", steps: [step("DEMO-MAIL-1", "2026-12-08T09:00:00Z", "2026-12-08T09:30:00Z")] },
     { providerMessageId: "demo-mail-confirmation-2", steps: [step("DEMO-MAIL-2", "2026-12-09T14:00:00Z", "2026-12-09T14:30:00Z")] },
+    { providerMessageId: "demo-mail-confirmation-3", steps: [knownStep] },
   ]);
   const inbox = createInbox({
     classifier,
