@@ -106,7 +106,7 @@ const rows: readonly (readonly [string, () => Promise<void>])[] = [
   }],
   ["PR 300: a corrupt outbox row with the catalog id does not lose the confirmation", async () => {
     writeFileSync(join(dir, "inbound-confirmation-outbox.json"), JSON.stringify([{ id: mailId, event: {} }]));
-    const runtime = createJourneyRuntime({ dataDir: dir, now: at, ...buildDemoMail(at) });
+    const runtime = createJourneyRuntime({ dataDir: dir, now: at, ...buildDemoMail(at, dir) });
     const intake = createScriptedMailIntake({ demo: { mutate: (task) => Promise.resolve(task(runtime)) }, dataDir: dir });
     await intake.receive(findScriptedMail(mailId));
     expect((await runtime.pendingConfirmations()).items.map((p) => p.id)).toEqual([mailId]);
@@ -116,7 +116,7 @@ const rows: readonly (readonly [string, () => Promise<void>])[] = [
     const path = join(dir, "inbound-confirmation-outbox.json");
     const stale = JSON.stringify([{ id: mailId, event: {} }]);
     writeFileSync(path, stale);
-    const base = createJourneyRuntime({ dataDir: dir, now: at, ...buildDemoMail(at) });
+    const base = createJourneyRuntime({ dataDir: dir, now: at, ...buildDemoMail(at, dir) });
     let blocked = false;
     let handoffs = 0;
     const runtime = {
@@ -175,7 +175,7 @@ const rows: readonly (readonly [string, () => Promise<void>])[] = [
   }],
   ["PR 306: scripted-mail-intake same-id replace-all with duplicate outbox rows", async () => {
     writeFileSync(join(dir, "inbound-confirmation-outbox.json"), JSON.stringify([{ id: mailId, event: {} }, { id: mailId, event: {} }, { id: mailId, event: {} }]));
-    const runtime = createJourneyRuntime({ dataDir: dir, now: at, ...buildDemoMail(at) });
+    const runtime = createJourneyRuntime({ dataDir: dir, now: at, ...buildDemoMail(at, dir) });
     const intake = createScriptedMailIntake({ demo: { mutate: (task) => Promise.resolve(task(runtime)) }, dataDir: dir });
     const result = await intake.receive(findScriptedMail(mailId));
     expect(result.handoffs).toEqual([{ id: mailId, status: "pending" }]);
@@ -197,7 +197,7 @@ const rows: readonly (readonly [string, () => Promise<void>])[] = [
   ["PR 306: scripted-mail-intake crash-window replay of a lost confirmation", async () => {
     const intents = join(dir, "inbound-confirmation-intents.json");
     writeFileSync(intents, JSON.stringify([{ id: mailId, message: findScriptedMail(mailId) }]));
-    const runtime = createJourneyRuntime({ dataDir: dir, now: at, ...buildDemoMail(at) });
+    const runtime = createJourneyRuntime({ dataDir: dir, now: at, ...buildDemoMail(at, dir) });
     const intake = createScriptedMailIntake({ demo: { mutate: (task) => Promise.resolve(task(runtime)) }, dataDir: dir });
     const result = await intake.receive(findScriptedMail("demo-mail-confirmation-2"));
     expect(result.handoffs.map((h) => h.id).sort()).toEqual([mailId, "demo-mail-confirmation-2"]);
@@ -208,7 +208,7 @@ const rows: readonly (readonly [string, () => Promise<void>])[] = [
   ["PR 306: scripted-mail-intake an intent held only in memory is never dropped before the outbox write", async () => {
     const outboxPath = join(dir, "inbound-confirmation-outbox.json");
     const intentPath = join(dir, "inbound-confirmation-intents.json");
-    const base = createJourneyRuntime({ dataDir: dir, now: at, ...buildDemoMail(at) });
+    const base = createJourneyRuntime({ dataDir: dir, now: at, ...buildDemoMail(at, dir) });
     let blocked = false;
     let handoffs = 0;
     const runtime = {

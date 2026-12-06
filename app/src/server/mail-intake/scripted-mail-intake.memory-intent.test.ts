@@ -33,7 +33,7 @@ afterEach(() => {
 
 describe("intent whose event lives only in memory", () => {
   it("stays on disk while the outbox write fails, and its confirmation lands exactly once", async () => {
-    const runtime = createJourneyRuntime({ dataDir: dir, now, ...buildDemoMail(now) });
+    const runtime = createJourneyRuntime({ dataDir: dir, now, ...buildDemoMail(now, dir) });
     let handoffs = 0;
     const wrapped = {
       ...runtime,
