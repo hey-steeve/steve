@@ -9,6 +9,7 @@ import * as atoms from "../../ui/atoms";
 import * as molecules from "../../ui/molecules";
 import * as organisms from "../../ui/organisms";
 import * as templates from "../../ui/templates";
+import { BookingHealthDemos } from "./booking-health-demos";
 import { ChatOrganismDemos } from "./chat-organism-demos";
 import { MoleculeDemos } from "./molecule-demos";
 import { OrganismDemos } from "./organism-demos";
@@ -18,6 +19,7 @@ import { TemplateDemos } from "./template-demos";
 vi.mock("./molecule-demos", { spy: true });
 vi.mock("./organism-demos", { spy: true });
 vi.mock("./chat-organism-demos", { spy: true });
+vi.mock("./booking-health-demos", { spy: true });
 vi.mock("./template-demos", { spy: true });
 vi.mock("../../i18n/server", () => ({ getT: async () => createTranslator("fr") }));
 vi.mock("next/navigation", () => ({
@@ -59,7 +61,7 @@ it("shows every export of the four UI layers", async () => {
   vi.stubEnv("NODE_ENV", "development");
   const gallery = await GalleryPage();
   render(gallery);
-  const demos = [MoleculeDemos, OrganismDemos, ChatOrganismDemos, TemplateDemos].flatMap((preview) =>
+  const demos = [MoleculeDemos, OrganismDemos, ChatOrganismDemos, TemplateDemos, BookingHealthDemos].flatMap((preview) =>
     vi.mocked(preview).mock.results.flatMap((result) => result.type === "return" ? [result.value] : []));
   expect(missingGalleryExports({ atoms, molecules, organisms, templates }, [gallery, ...demos])).toEqual([]);
   expect(screen.queryByRole("img", { name: "Utilisateur" })).toBeNull();

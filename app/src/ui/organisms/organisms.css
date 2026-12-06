@@ -296,3 +296,102 @@
   border-radius: var(--radius-scale-sheet);
   background: var(--hero-gradient);
 }
+
+.ui-action-log,
+.ui-trend-chart__sources ul {
+  display: grid;
+  gap: var(--space-scale-sm);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ui-action-log__item {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-scale-sm);
+}
+
+.ui-action-log__item:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  inset-block: var(--space-scale-4xl) calc(-1 * var(--space-scale-sm));
+  inset-inline-start: calc(var(--space-scale-4xl) / 2 - var(--space-scale-xs) / 4);
+  border-inline-start: calc(var(--space-scale-xs) / 2) solid var(--color-indigo-100);
+}
+
+.ui-action-log__body {
+  display: grid;
+  gap: var(--space-scale-xs);
+  padding: var(--space-scale-sm) var(--space-scale-md);
+  border: calc(var(--space-scale-xs) / 4) solid var(--color-border);
+  border-radius: var(--radius-scale-card);
+  background-color: var(--color-canvas);
+  overflow-wrap: anywhere;
+}
+
+.ui-action-log__row,
+.ui-trend-chart__title,
+.ui-trend-chart__latest,
+.ui-trend-chart__readings {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-scale-xs) var(--space-scale-sm);
+}
+
+.ui-action-log__row:empty,
+.ui-trend-chart__title:empty { display: none; }
+.ui-trend-chart > .ui-card-surface { display: grid; gap: var(--space-scale-sm); overflow-wrap: anywhere; }
+
+.ui-trend-chart__plot {
+  display: block;
+  inline-size: 100%;
+  max-block-size: calc(var(--space-scale-4xl) * 4);
+  border-radius: var(--radius-scale-md);
+  background-color: var(--color-indigo-50);
+}
+
+.ui-trend-chart__plot polyline {
+  fill: none;
+  stroke: var(--color-indigo-700);
+  stroke-width: calc(var(--space-scale-xs) / 2);
+  stroke-linejoin: round;
+}
+
+.ui-trend-chart__plot circle { r: var(--space-scale-xs); fill: var(--color-indigo-700); }
+
+.ui-trend-chart__readings { margin: 0; padding: 0; list-style: none; }
+
+.ui-trend-chart__reference {
+  margin: 0;
+  padding-inline-start: var(--space-scale-sm);
+  border-inline-start: calc(var(--space-scale-xs) / 2) solid var(--color-indigo-100);
+}
+
+.ui-trend-chart__sources {
+  display: grid;
+  gap: var(--space-scale-xs);
+  padding-block-start: var(--space-scale-sm);
+  border-block-start: calc(var(--space-scale-xs) / 4) solid var(--color-border);
+}
+
+.ui-trend-chart__sources li { display: grid; justify-items: start; }
+.ui-trend-chart__sources a {
+  display: inline-flex;
+  align-items: center;
+  min-inline-size: calc(var(--space-scale-4xl) + var(--space-scale-xs));
+  min-block-size: calc(var(--space-scale-4xl) + var(--space-scale-xs));
+  border-radius: var(--radius-scale-xs);
+  color: var(--color-indigo-700);
+  font-size: var(--type-scale-size-body);
+}
+
+.ui-trend-chart__sources a:focus-visible {
+  outline: calc(var(--space-scale-xs) / 2) solid var(--color-primary);
+  outline-offset: var(--space-scale-xs);
+}
+
+.ui-gallery-booking-health { justify-self: center; max-inline-size: 100vw; margin-inline: 0; }
