@@ -43,8 +43,8 @@ export function PractitionerDetail({ item, sector, phone }: {
   );
 }
 
-export function BookingCallButton({ label }: { label: string }) {
-  return <Button disabled leadingIcon="phone">{label}</Button>;
+export function BookingCallButton({ label, onClick, pending = false }: { label: string; onClick?: () => void; pending?: boolean }) {
+  return <Button leadingIcon="phone" onClick={onClick} disabled={pending} loading={pending}>{label}</Button>;
 }
 
 export function PractitionerSearch({ action, labels, values, error }: {

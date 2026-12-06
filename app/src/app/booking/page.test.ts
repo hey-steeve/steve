@@ -11,6 +11,7 @@ import BookingLoading from "./loading";
 import BookingPage from "./page";
 
 vi.mock("../../i18n/server", () => ({ getLocale: vi.fn(), getT: vi.fn() }));
+vi.mock("./actions", () => ({ bookPractitionerAction: vi.fn() }));
 vi.mock("../../server/booking/practitioners", () => ({
   resolvePractitionerSelection: vi.fn(),
   searchBookingPractitioners: vi.fn(),
@@ -126,7 +127,7 @@ it.each([
 it.each([
   ["fr", demo, "Camille Lunéval", "Secteur 2 avec Optam", "Steve appelle pour toi", "Retour"],
   ["en", live, "Noé Brumelac", "Sector 2 with Optam", "Steve calls for you", "Back"],
-] as const)("shows the selected practitioner and disabled call action in %s", async (locale, item, name, sector, call, back) => {
+] as const)("shows the selected practitioner and call action in %s", async (locale, item, name, sector, call, back) => {
   resolve.mockResolvedValue({ kind: "selected", practitioner: item });
   const fromSearch = locale === "fr" ? filters : {};
   const { container } = await renderBooking({ practitioner: item.rpps, ...fromSearch }, locale);
@@ -141,8 +142,7 @@ it.each([
   expect(details.getByText("00 00 00 00 01")).toBeDefined();
   expectDemoTags(container, [{ id: item.rpps, source: item.source }], locale);
   const action = screen.getByRole("button", { name: call });
-  expect(action.hasAttribute("disabled")).toBe(true);
-  expect(action.closest("footer")).not.toBeNull();
+  expect(action.hasAttribute("disabled")).toBe(false);
   expect(screen.getByRole("link", { name: back }).getAttribute("href")).toBe(locale === "fr" ? searchHref : "/booking");
 });
 
