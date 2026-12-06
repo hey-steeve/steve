@@ -103,3 +103,12 @@ it.each([
   fireEvent.click(screen.getByRole("button", { name: "Avancer le temps" }));
   await waitFor(() => expect(within(document.body).getByRole(role).textContent).toBe(text));
 });
+
+it("shows the reminder controls only for a scheduled reminder, and the clock only with items", async () => {
+  const sent: ReminderItem = { ...answered, reminder: { ...base.reminder, status: "sent" } };
+  await renderPage([upcoming, sent]);
+  expect(screen.getAllByRole("button", { name: "Modifier le rappel" })).toHaveLength(1);
+  cleanup();
+  await renderPage([]);
+  expect(screen.queryByRole("button", { name: "Avancer le temps" })).toBeNull();
+});

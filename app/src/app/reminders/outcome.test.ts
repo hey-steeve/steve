@@ -13,17 +13,16 @@ it.each([["done", "done"], ["not-done", "not-done"], ["Done", undefined], ["", u
   },
 );
 
-it("picks the earliest pending dueAt strictly after now", () => {
-  const now = new Date("2026-12-05T10:00:00Z");
+it("picks the earliest pending dueAt, even when it is already due", () => {
   const items = [
     { dueAt: "2026-12-05T10:00:00Z", state: { status: "pending" } },
     { dueAt: "2026-12-06T10:00:00Z", state: { status: "pending" } },
     { dueAt: "2026-12-05T12:00:00Z", state: { status: "pending" } },
     { dueAt: "2026-12-05T11:00:00Z", state: { status: "sent" } },
   ];
-  expect(nextDueAt(items, now)?.toISOString()).toBe("2026-12-05T12:00:00.000Z");
-  expect(nextDueAt(items.slice(3), now)).toBeUndefined();
-  expect(nextDueAt([], now)).toBeUndefined();
+  expect(nextDueAt(items)?.toISOString()).toBe("2026-12-05T10:00:00.000Z");
+  expect(nextDueAt(items.slice(3))).toBeUndefined();
+  expect(nextDueAt([])).toBeUndefined();
 });
 
 it("counts only sent outcomes", () => {

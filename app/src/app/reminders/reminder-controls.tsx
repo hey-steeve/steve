@@ -34,6 +34,7 @@ export function ReminderControls({ appointmentId, practitionerName, startsAt, re
   const [editing, setEditing] = useState(false);
   const [channel, setChannel] = useState<ReminderChannel>("sms");
   const [at, setAt] = useState(remindAt);
+  const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState<string>();
   const [error, setError] = useState<string>();
   const slots = reminderSlots(startsAt, now);
@@ -41,8 +42,9 @@ export function ReminderControls({ appointmentId, practitionerName, startsAt, re
   useEffect(() => {
     let mounted = true;
     void createDemoReminderSchedule({ appointmentId, practitionerName, startsAt, remindAt }, now).then(({ service, initial }) => {
+      if (!mounted) return;
       schedule.current = service;
-      if (mounted && initial !== undefined) setActive(initial);
+      if (initial !== undefined) setActive(initial);
     });
     return () => {
       mounted = false;
@@ -50,6 +52,16 @@ export function ReminderControls({ appointmentId, practitionerName, startsAt, re
   }, [appointmentId, practitionerName, startsAt, remindAt, now]);
 
   async function save() {
+    if (saving) return;
+    setSaving(true);
+    try {
+      await saveOnce();
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function saveOnce() {
     setError(undefined);
     setStatus(undefined);
     if (channel === "call" && !allowPremiumAction("phone-reminders")) return setError(t("reminders.controls.premium"));
@@ -84,7 +96,7 @@ export function ReminderControls({ appointmentId, practitionerName, startsAt, re
       ] : []}
       actions={editing ? [
         { id: "cancel", label: t("reminders.controls.cancel"), variant: "secondary", onClick: () => { setEditing(false); setError(undefined); } },
-        { id: "save", label: t("reminders.controls.save"), onClick: () => void save() },
+        { id: "save", label: t("reminders.controls.save"), disabled: saving, onClick: () => void save() },
       ] : [{ id: "edit", label: t("reminders.controls.edit"), onClick: () => { setChannel(active.channel); setAt(active.remindAt); setEditing(true); setStatus(undefined); } }]}
       {...(status && { status })}
       {...(error && { error })}

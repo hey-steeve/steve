@@ -58,7 +58,7 @@ export default async function RemindersPage() {
               initial={item.followUp}
               source={item.source}
             />
-            {item.reminder && view.status === "ok" && (
+            {item.reminder?.status === "scheduled" && view.status === "ok" && (
               <ReminderControls
                 key={`${item.reminder.status}-${item.reminder.dueAt}`}
                 appointmentId={item.appointmentId}
@@ -70,7 +70,7 @@ export default async function RemindersPage() {
             )}
           </section>
         ))}
-        {view.status === "ok" && <AdvanceClock />}
+        {view.status === "ok" && view.items.length > 0 && <AdvanceClock headingLevel={2} />}
       </DetailTemplate>
     </main>
   );

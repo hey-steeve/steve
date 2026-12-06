@@ -1,5 +1,6 @@
 "use client";
 
+import type { ComponentProps } from "react";
 import { useState, useTransition } from "react";
 import { useT } from "../../i18n";
 import { ActionPanel } from "../../ui/organisms";
@@ -8,7 +9,7 @@ import { advanceMessageKey } from "./outcome";
 import type { AdvanceOutcome } from "./outcome";
 
 /** Demo control: the clock jump is scripted, so the panel carries the Demo tag. */
-export function AdvanceClock() {
+export function AdvanceClock({ headingLevel }: { headingLevel?: ComponentProps<typeof ActionPanel>["headingLevel"] }) {
   const t = useT();
   const [outcome, setOutcome] = useState<AdvanceOutcome>();
   const [pending, startTransition] = useTransition();
@@ -16,6 +17,7 @@ export function AdvanceClock() {
   return (
     <ActionPanel
       id="advance-clock"
+      {...(headingLevel && { headingLevel })}
       title={t("reminders.advance.title")}
       source="scripted"
       text={t("reminders.advance.text")}

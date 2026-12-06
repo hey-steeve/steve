@@ -17,15 +17,14 @@ export function parseAnswerValue(input: unknown): NotificationAnswerValue | unde
   return notificationAnswerValues.find((value) => value === input);
 }
 
-/** The earliest pending dueAt strictly after now. */
+/** The earliest pending dueAt, past or future. */
 export function nextDueAt(
   notifications: readonly { readonly dueAt: string; readonly state: { readonly status: string } }[],
-  now: Date,
 ): Date | undefined {
   const times = notifications
     .filter((item) => item.state.status === "pending")
     .map((item) => Date.parse(item.dueAt))
-    .filter((time) => Number.isFinite(time) && time > now.getTime());
+    .filter((time) => Number.isFinite(time));
   return times.length === 0 ? undefined : new Date(Math.min(...times));
 }
 

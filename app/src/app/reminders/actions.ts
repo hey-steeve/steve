@@ -9,23 +9,36 @@ function refresh() {
   for (const path of ["/reminders", "/agenda", "/"]) revalidatePath(path);
 }
 
-/** Demo only: jump the demo clock to the next pending notification and send what is due. */
-export async function advanceDemoClock(): Promise<AdvanceOutcome> {
+let advanceChain: Promise<unknown> = Promise.resolve();
+
+async function advanceOnce(): Promise<AdvanceOutcome> {
+  const demo = getDemoRuntime();
+  let moved = false;
   try {
-    const demo = getDemoRuntime();
     const now = await demo.now();
     const listed = await demo.read((runtime) => runtime.notifications.list());
     if (!listed.ok) return { status: "error" };
-    const target = nextDueAt(listed.value, now);
+    const target = nextDueAt(listed.value);
     if (target === undefined) return { status: "nothing-due" };
-    await demo.setTime(target);
+    if (target.getTime() > now.getTime()) {
+      await demo.advanceTime(target.getTime() - now.getTime());
+      moved = true;
+    }
     const report = await demo.mutate((runtime) => runtime.notifications.dispatchDue());
     if (!report.ok) return { status: "error" };
-    refresh();
     return dispatchedOutcome(report.value.outcomes);
   } catch {
     return { status: "error" };
+  } finally {
+    if (moved) refresh();
   }
+}
+
+/** Demo only: move the demo clock forward to the next pending notification and send what is due. One advance runs at a time. */
+export function advanceDemoClock(): Promise<AdvanceOutcome> {
+  const run = advanceChain.then(advanceOnce, advanceOnce);
+  advanceChain = run;
+  return run;
 }
 
 export async function answerFollowUp(notificationId: unknown, value: unknown): Promise<AnswerOutcome> {
