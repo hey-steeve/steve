@@ -2,7 +2,7 @@
 
 import type { EmergencyCalls } from "@steve/triage";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ComponentProps } from "react";
 import { composerControl, type ComposerControl } from "../../chat/composer-control";
 import { demoUserAvatarSrc } from "../../chat/demo-user-avatar";
 import { parseDirectoryFilters, type DirectoryFilters } from "../../chat/directory-query";
@@ -22,6 +22,7 @@ import {
 import { chatRequestLimits, parseChatCalls, parseChatReply, toProviderMessages } from "../../chat/request";
 import { useDictation } from "../../chat/speech";
 import { useT } from "../../i18n";
+import { Composer, Transcript } from "../../ui/organisms";
 import { DetailTemplate } from "../../ui/templates";
 import type { CallDeps, ThreadMessage } from "../../voice/live-call";
 import { createBrowserCallDeps } from "../../voice/mock-call";
@@ -42,6 +43,9 @@ const clientTimeoutMs = 35_000;
 const closeAnimationMs = 240;
 const keyboardOpenGap = 120;
 const nearBottomGap = 80;
+
+type TranscriptMessages = ComponentProps<typeof Transcript>["messages"][number][];
+type ComposerProps = ComponentProps<typeof Composer>;
 
 type UiMessage = { readonly voice?: true } & (
   | {
@@ -565,51 +569,33 @@ function ChatScreen(props: ChatPageProps & {
     ]);
   }
 
+  const dictate = () => {
+    if (closing.current) {
+      return;
+    }
+    if (!dictation.supported) {
+      fieldRef.current?.focus();
+      return;
+    }
+    dictation.toggle();
+  };
   const composer = (
-    <div className="chat-composer">
-      <button type="button" className="chat-plus" aria-label="Add an attachment" disabled>
-        +
-      </button>
-      <textarea
-        ref={fieldRef}
-        className="chat-field"
-        value={draft}
-        rows={1}
-        maxLength={chatRequestLimits.maxMessageChars}
-        placeholder={refining ? "Add the area or postcode" : "Ask anything"}
-        aria-label="Message for Steve"
-        onChange={(event) => {
-          setDraft(event.target.value);
-        }}
-        onKeyDown={(event) => {
-          if (
-            event.key === "Enter" &&
-            !event.shiftKey &&
-            !event.nativeEvent.isComposing
-          ) {
-            event.preventDefault();
-            send(draft);
-          }
-        }}
-      />
-      <ComposerAction
-        control={control}
-        pending={exchange === "awaiting"}
-        onDictate={() => {
-          if (closing.current) {
-            return;
-          }
-          if (!dictation.supported) {
-            fieldRef.current?.focus();
-            return;
-          }
-          dictation.toggle();
-        }}
-        onSend={() => {
-          send(draft);
-        }}
-      />
-    </div>
+    <Composer
+      variant="thread"
+      fieldRef={fieldRef}
+      value={draft}
+      onChange={setDraft}
+      onSubmit={() => {
+        send(draft);
+      }}
+      maxLength={chatRequestLimits.maxMessageChars}
+      placeholder={refining ? "Add the area or postcode" : "Ask anything"}
+      label="Message for Steve"
+      attach={{ label: "Add an attachment" }}
+      action={composerAction(control)}
+      onAction={dictate}
+      actionDisabled={control.kind === "send" && exchange === "awaiting"}
+    />
   );
 
   const disclaimerLine = <p className="chat-disclaimer">{disclaimer}</p>;
@@ -639,6 +625,68 @@ function ChatScreen(props: ChatPageProps & {
     return callOpen ? showTranscript : message.transcript === "final";
   });
 
+  const transcriptMessages: TranscriptMessages = visibleMessages.map((message) => {
+    if (message.role === "user") {
+      return { id: message.id, role: "user", text: message.content, avatar: <UserAvatar /> };
+    }
+    const actions = <EmergencyCallActions calls={message.calls} />;
+    const header = message.trace === undefined ? undefined : <TraceSummary trace={message.trace} />;
+    if (message.role === "error") {
+      return { id: message.id, role: "error", text: message.content, avatar: <SteveAvatar />, footer: actions };
+    }
+    if (message.directory !== undefined) {
+      const { filters, result } = message.directory;
+      return {
+        id: message.id, role: "agent", text: message.content, avatar: <SteveAvatar />, header,
+        footer: result.kind === "found" ? (
+          <DirectoryWidget
+            filters={filters}
+            practitioners={result.practitioners}
+            demo={result.demo}
+            onRefine={message === visibleMessages.at(-1) && !ended ? () => {
+              setRefining(true);
+              fieldRef.current?.focus();
+            } : undefined}
+          />
+        ) : undefined,
+      };
+    }
+    return {
+      id: message.id, role: "agent", text: message.content, avatar: <SteveAvatar />, header, footer: actions,
+      urgent: message.calls !== undefined && message.calls.length > 0,
+      body: (
+        <div className="chat-agent-text">
+          {message.forcedSentences === undefined ? (
+            <ChatMarkdown text={message.content} />
+          ) : (
+            message.forcedSentences.map((sentence) => <p key={sentence}>{sentence}</p>)
+          )}
+        </div>
+      ),
+    };
+  });
+  if (liveTrace !== undefined && pendingDirectory !== undefined) {
+    transcriptMessages.push({
+      id: "live-trace", role: "agent", text: "", avatar: <SteveAvatar />,
+      footer: (
+        <div role="status" aria-live="polite" aria-label="Steve is thinking">
+          <LiveTrace steps={liveTrace.steps} startedAt={liveTrace.startedAt} />
+        </div>
+      ),
+    });
+  } else if (exchange === "awaiting") {
+    transcriptMessages.push({
+      id: "typing", role: "agent", text: "", avatar: <SteveAvatar />,
+      footer: (
+        <div className="chat-typing" role="status" aria-live="polite" aria-label="Steve is typing">
+          <span className="chat-dot" />
+          <span className="chat-dot" />
+          <span className="chat-dot" />
+        </div>
+      ),
+    });
+  }
+
   function renderBody() {
     return (
       <>
@@ -650,84 +698,9 @@ function ChatScreen(props: ChatPageProps & {
         />
         <div className="chat-scroll" ref={threadRef}>
           {(messages.length > 0 || callOpen) && (
-            <ol className="chat-thread" aria-live="polite">
-              {visibleMessages.map((message) =>
-                message.role === "user" ? (
-                  <li key={message.id} className="chat-row chat-row-user">
-                    <div className="chat-user">{message.content}</div>
-                    <UserAvatar />
-                  </li>
-                ) : message.role === "error" ? (
-                  <li key={message.id} className="chat-row chat-row-agent" tabIndex={-1}>
-                    <SteveAvatar />
-                    <div className={message.calls !== undefined && message.calls.length > 0 ? "chat-error chat-urgent-card" : "chat-error"}>
-                      <span role="alert">{message.content}</span>
-                      <EmergencyCallActions calls={message.calls} />
-                    </div>
-                  </li>
-                ) : message.directory !== undefined ? (
-                  <li key={message.id} className="chat-directory-turn" tabIndex={-1}>
-                    {message.trace === undefined ? null : (
-                      <div className="chat-trace-row">
-                        <TraceSummary trace={message.trace} />
-                      </div>
-                    )}
-                    <div className="chat-row chat-row-agent">
-                      <SteveAvatar />
-                      <div className="chat-agent chat-agent-text"><p>{message.content}</p></div>
-                    </div>
-                    {message.directory.result.kind === "found" && (
-                      <DirectoryWidget
-                        filters={message.directory.filters}
-                        practitioners={message.directory.result.practitioners}
-                        demo={message.directory.result.demo}
-                        onRefine={message === visibleMessages.at(-1) && !ended ? () => {
-                          setRefining(true);
-                          fieldRef.current?.focus();
-                        } : undefined}
-                      />
-                    )}
-                  </li>
-                ) : (
-                  <li key={message.id} className="chat-row chat-row-agent" tabIndex={-1}>
-                    <SteveAvatar />
-                    {message.trace === undefined ? (
-                      <AgentBubble message={message} />
-                    ) : (
-                      <div className="chat-agent-stack">
-                        <TraceSummary trace={message.trace} />
-                        <AgentBubble message={message} />
-                      </div>
-                    )}
-                  </li>
-                ),
-              )}
-              {liveTrace !== undefined && pendingDirectory !== undefined ? (
-                <li
-                  className="chat-row chat-row-agent"
-                  role="status"
-                  aria-live="polite"
-                  aria-label="Steve is thinking"
-                >
-                  <SteveAvatar />
-                  <LiveTrace steps={liveTrace.steps} startedAt={liveTrace.startedAt} />
-                </li>
-              ) : exchange === "awaiting" ? (
-                <li
-                  className="chat-row chat-row-agent"
-                  role="status"
-                  aria-live="polite"
-                  aria-label="Steve is typing"
-                >
-                  <SteveAvatar />
-                  <div className="chat-typing">
-                    <span className="chat-dot" />
-                    <span className="chat-dot" />
-                    <span className="chat-dot" />
-                  </div>
-                </li>
-              ) : null}
-            </ol>
+            <div className="chat-transcript">
+              <Transcript messages={transcriptMessages} />
+            </div>
           )}
         </div>
         {unseenReply ? (
@@ -840,43 +813,16 @@ function isPartialTranscript(message: UiMessage): boolean {
   return message.role === "user" && message.transcript === "partial";
 }
 
-function ComposerAction(props: {
-  readonly control: ComposerControl;
-  readonly pending: boolean;
-  readonly onDictate: () => void;
-  readonly onSend: () => void;
-}) {
-  const send = props.control.kind === "send";
-  const listening = props.control.kind === "dictate" && props.control.listening;
-  const supported = props.control.kind === "send" || props.control.supported;
-  return (
-    <button
-      type="button"
-      className={send ? "chat-action chat-action-send" : "chat-action"}
-      aria-label={
-        send
-          ? "Send"
-          : listening
-            ? "Stop dictation"
-            : supported
-              ? "Dictate a message"
-              : "Type a message"
-      }
-      aria-pressed={send ? undefined : listening}
-      disabled={send && props.pending}
-      onClick={send ? props.onSend : props.onDictate}
-    >
-      <ActionIcon send={send} />
-    </button>
-  );
-}
-
-function ActionIcon(props: { readonly send: boolean }) {
-  return (
-    <span className="chat-action-icon" key={props.send ? "send" : "mic"} aria-hidden="true">
-      {props.send ? <SendIcon /> : <MicIcon />}
-    </span>
-  );
+function composerAction(control: ComposerControl): ComposerProps["action"] {
+  if (control.kind === "send") {
+    return { kind: "send", label: "Send" };
+  }
+  return {
+    kind: "dictate",
+    listening: control.listening,
+    supported: control.supported,
+    label: control.listening ? "Stop dictation" : control.supported ? "Dictate a message" : "Type a message",
+  };
 }
 
 function SteveAvatar() {
@@ -909,30 +855,8 @@ function UserAvatar() {
   );
 }
 
-function SendIcon() {
-  return (
-    <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
-      <path
-        fill="currentColor"
-        d="M12 4.2 5.2 11l1.4 1.4L11 8.1V20h2V8.1l4.4 4.3 1.4-1.4L12 4.2z"
-      />
-    </svg>
-  );
-}
-
-function MicIcon() {
-  return (
-    <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
-      <path
-        fill="currentColor"
-        d="M12 14a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v5a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"
-      />
-    </svg>
-  );
-}
-
 function focusNewestReply(thread: HTMLElement): void {
-  const newest = thread.querySelector(".chat-thread > li:last-child");
+  const newest = thread.querySelector(".ui-transcript > li:last-child");
   if (!(newest instanceof HTMLElement)) {
     return;
   }
@@ -980,29 +904,6 @@ function errorText(body: unknown): string {
     return fallbackReply;
   }
   return error;
-}
-
-function AgentBubble({ message }: {
-  readonly message: {
-    readonly content: string;
-    readonly calls?: EmergencyCalls | undefined;
-    readonly forcedSentences?: readonly string[];
-  };
-}) {
-  return (
-    <div className={message.calls !== undefined && message.calls.length > 0 ? "chat-agent chat-urgent-card" : "chat-agent"}>
-      {message.content === "" ? null : (
-        <div className="chat-agent-text">
-          {message.forcedSentences === undefined ? (
-            <ChatMarkdown text={message.content} />
-          ) : (
-            message.forcedSentences.map((sentence) => <p key={sentence}>{sentence}</p>)
-          )}
-        </div>
-      )}
-      <EmergencyCallActions calls={message.calls} />
-    </div>
-  );
 }
 
 function triageLabel(response: Response): string | null {

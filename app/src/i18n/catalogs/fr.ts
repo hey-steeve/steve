@@ -55,7 +55,7 @@ export const fr = {
   "booking.result.invalid.title": "Cette demande de rendez-vous n'est pas valide",
   "booking.result.locked.title": "La réservation par Steve demande l'offre Alan",
   "booking.result.locked.cta": "Voir l'offre Alan",
-  "chat.callSteve": "Appeler Steve",
+  "chat.callSteve": "Lancer un chat vocal",
   "chat.endConversation": "Terminer la conversation",
   "chat.demoReplies": "Mode démo : réponses simulées",
   "gallery.title": "Galerie des composants",
