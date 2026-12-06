@@ -6,7 +6,8 @@ import { join } from "node:path";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import RemindersClient from "../app/reminders/reminders-client.js";
+import { ReminderControls } from "../app/reminders/reminder-controls.js";
+import { LocaleProvider } from "../i18n/index.js";
 import { demoPractitioners } from "../chat/demo-practitioners.js";
 import { bookSelectedPractitioner } from "../server/booking/book-practitioner.js";
 import { createDemoClock, demoStartIso } from "../server/demo/demo-clock.js";
@@ -81,12 +82,26 @@ const actions: readonly { feature: PremiumFeature; run: () => Promise<boolean> }
   {
     feature: "phone-reminders",
     run: async () => {
-      const container = await mount(createElement(RemindersClient));
+      const container = await mount(
+        createElement(
+          LocaleProvider,
+          {
+            locale: "en",
+            children: createElement(ReminderControls, {
+            appointmentId: "demo-apt-1",
+            practitionerName: "Dr Synthetic Alpha",
+            startsAt: "2026-12-08T10:00:00+01:00",
+            remindAt: "2026-12-08T09:00:00+01:00",
+            now: "2026-12-06T10:00:00Z",
+            }),
+          },
+        ),
+      );
       await act(async () => {
-        buttonWithText(container, "Edit the reminder").click();
+        buttonWithText(container, "Change the reminder").click();
       });
       await act(async () => {
-        buttonWithText(container, "By call").click();
+        buttonWithText(container, "By phone").click();
       });
       await act(async () => {
         buttonWithText(container, "Save").click();

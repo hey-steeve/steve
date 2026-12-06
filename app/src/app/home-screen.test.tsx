@@ -113,8 +113,8 @@ it("orders the hero, next visit, shortcuts, booking and merged navigation in one
   expect(nav.getByRole("link", { name: "Accueil", current: "page" }).getAttribute("href")).toBe("/");
   expect(nav.getByRole("link", { name: "Steve" }).getAttribute("href")).toBe("/chat?from=home");
   const links = within(main).getAllByRole("link");
-  expect(links.slice(0, 5).map((link) => link.getAttribute("href"))).toEqual([
-    "/profile", "/agenda", "/documents", "/inbox", "/booking",
+  expect(links.slice(0, 6).map((link) => link.getAttribute("href"))).toEqual([
+    "/profile", "/agenda", "/documents", "/inbox", "/booking", "/reminders",
   ]);
   const next = screen.getByRole("region", { name: "Prochain rendez-vous" });
   if (!hero) throw new Error("missing hero header");

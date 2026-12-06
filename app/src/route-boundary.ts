@@ -9,7 +9,6 @@ export const allowlist = [
   "app/src/app/profile/profile-client.tsx -> app/src/app/challenges/community-ui",
   "app/src/app/profile/profile-client.tsx -> app/src/app/chat/home-memory",
   "app/src/app/profile/profile-community.tsx -> app/src/app/challenges/community-ui",
-  "app/src/app/reminders/reminders-client.tsx -> app/src/app/agenda/demo-reminder-schedule",
 ];
 
 function routeOf(path: string): string | undefined {

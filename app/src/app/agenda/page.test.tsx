@@ -119,6 +119,7 @@ it("composes the French week, with Paris groups, the booking link, and one five-
   expect(card(beta.practitionerName).getByText("00:30")).toBeDefined();
   expect(card(beta.practitionerName).getByText("Consultation en vidéo")).toBeDefined();
   expect(sheet.getByRole("link", { name: "Prendre rendez-vous Steve appelle pour toi" }).getAttribute("href")).toBe("/booking");
+  expect(sheet.getByRole("link", { name: /Rappels et suivi/ }).getAttribute("href")).toBe("/reminders");
   expect(sheet.getByText("Synchronisation du calendrier · non connectée")).toBeDefined();
   const nav = within(screen.getByRole("navigation"));
   expect(nav.getAllByRole("link")).toHaveLength(5);
