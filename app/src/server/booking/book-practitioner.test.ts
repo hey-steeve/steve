@@ -106,6 +106,19 @@ describe("bookSelectedPractitioner", () => {
     expect((await readAgendaView(demo)).reminders.filter((r) => r.appointmentId.startsWith("booking-"))).toHaveLength(1);
   });
 
+  it("stored confirmed result is returned unchanged: no new agenda entry, no new call log entry", async () => {
+    const firstResult = await book({ practitioner: rpps });
+    if (firstResult.kind !== "confirmed") throw new Error("not confirmed");
+    const removed = await demo.mutate((r) => r.agenda.remove(firstResult.appointmentId));
+    expect(removed.status).toBe("success");
+    expect(await bookingIds()).toEqual([]);
+    const callsBefore = logLines().length;
+    const again = await book({ practitioner: rpps });
+    expect(again).toEqual(firstResult);
+    expect(await bookingIds()).toEqual([]);
+    expect(logLines()).toHaveLength(callsBefore);
+  });
+
   it("closed demo runtime: booking-failed, not a rejection", async () => {
     await demo.close();
     expect(await book({ practitioner: rpps })).toEqual({ kind: "failure", reason: "booking-failed" });
@@ -128,13 +141,13 @@ describe("bookSelectedPractitioner", () => {
     expect(stored.at(-1)).toMatchObject({ requestId: expect.stringContaining(rpps) });
   });
 
-  for (const used of [10_000, 9_999]) {
-    it(`action log with ${used} entries: failure, no agenda entry`, async () => {
+  for (const [used, reason] of [[10_000, "booking-failed"], [9_999, "action-log-failed"]] as const) {
+    it(`action log with ${used} entries: failure ${reason}, no agenda entry`, async () => {
       const entry = (seq: number) => JSON.stringify({ id: `e${seq}`, seq, actor: { kind: "steve" }, action: "proposal", at: "2026-01-01T00:00:00.000Z", outcome: { status: "success" }, subject: { kind: "proposal", id: "p" } });
       mkdirSync(dir, { recursive: true });
       writeFileSync(join(dir, "action-log.jsonl"), Array.from({ length: used }, (_, i) => entry(i + 1)).join("\n") + "\n");
       const result = await book({ practitioner: rpps });
-      expect(result.kind).toBe("failure");
+      expect(result).toEqual({ kind: "failure", reason });
       expect(await bookingIds()).toEqual([]);
     });
   }
