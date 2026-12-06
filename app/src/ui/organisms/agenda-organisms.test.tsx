@@ -145,7 +145,7 @@ it.each(locales)("counts actual tags when a live %s title or subtitle contains t
   expect(within(article).getByRole("heading", { name: item.title })).toBeDefined();
   expect(within(article).getByText(item.subtitle)).toBeDefined();
   expect(demoTags(article)).toEqual([]);
-  expect(() => expectDemoTags(container, [item], locale)).toThrow(/is live but shows/);
+  expect(() => expectDemoTags(container, [item], locale)).not.toThrow();
 });
 
 it("renders the hero children after the summary and omits the slot when absent", () => {
