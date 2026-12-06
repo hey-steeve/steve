@@ -17,7 +17,7 @@ export const fr = {
   "common.back": "Retour",
   "common.error": "Une erreur est survenue.",
   "common.empty": "Rien pour le moment.",
-  "chat.callSteve": "Appeler Steve",
+  "chat.callSteve": "Lancer un chat vocal",
   "chat.endConversation": "Terminer la conversation",
   "chat.demoReplies": "Mode démo : réponses simulées",
   "gallery.title": "Galerie des composants",

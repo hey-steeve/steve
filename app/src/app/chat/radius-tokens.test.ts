@@ -6,13 +6,12 @@ import { expect, it } from "vitest";
 
 const appDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const chatCss = readFileSync(path.join(appDir, "src/app/chat/chat.css"), "utf8");
+const organismsCss = readFileSync(path.join(appDir, "src/ui/organisms/organisms.css"), "utf8");
 const homeCss = readFileSync(path.join(appDir, "src/app/globals.css"), "utf8");
 
 const controlRadius = {
   ".chat-chip": "var(--radius-md)",
   ".chat-new-message": "var(--radius-md)",
-  ".chat-plus": "var(--radius-md)",
-  ".chat-action": "var(--radius-md)",
   ".chat-profile": "var(--radius-md)",
   ".chat-profile-face": "var(--radius-sm)",
   ".chat-profile-photo": "var(--radius-sm)",
@@ -37,6 +36,13 @@ it("rounds buttons, chips, and the profile frame with tokens", () => {
   );
 });
 
+it("rounds the composer attach and action buttons with the pill token", () => {
+  // Moved from .chat-plus and .chat-action: the Composer organism owns these controls.
+  expect(declaration(organismsCss, ".ui-composer .ui-button", "border-radius")).toBe(
+    "var(--radius-scale-pill)",
+  );
+});
+
 it("rounds message avatars with the profile frame radius", () => {
   expect(declaration(chatCss, ".chat-avatar", "border-radius")).toBe(
     "var(--radius-sm)",
@@ -47,7 +53,7 @@ it("rounds message avatars with the profile frame radius", () => {
 });
 
 it("rejects a raw border-radius length in chat and home styles", () => {
-  const offenders = [...rawBorderRadius(chatCss), ...rawBorderRadius(homeCss)];
+  const offenders = [...rawBorderRadius(chatCss), ...rawBorderRadius(organismsCss), ...rawBorderRadius(homeCss)];
   expect(offenders).toEqual([]);
 });
 
@@ -57,7 +63,7 @@ function rawBorderRadius(css: string): string[] {
     const value = match[1] ?? "";
     for (const part of value.trim().split(/\s+/)) {
       // 0 is the sheet's flat bottom corners. Every other length must be a radius token.
-      if (/^var\(--radius-[a-z0-9-]+\)$/.test(part) || part === "0" || part === "50%") {
+      if (/^var\(--radius-[a-z0-9-]+\)$/.test(part) || part === "0" || part === "50%" || part === "inherit") {
         continue;
       }
       offenders.push(value.trim());

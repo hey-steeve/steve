@@ -4,6 +4,8 @@ import { createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { act } from "react";
 import { afterEach, expect, it, vi } from "vitest";
+import { LocaleProvider } from "../../i18n";
+import { call15Now, call3114Now } from "../api/chat/emergency-templates.js";
 import { writingField } from "./test-writing.js";
 import ChatPage from "./chat-page.js";
 
@@ -34,13 +36,14 @@ function setField(field: HTMLTextAreaElement, value: string): void {
   field.dispatchEvent(new InputEvent("input", { bubbles: true }));
 }
 
-async function renderPage(): Promise<HTMLDivElement> {
+async function renderPage(locale?: "fr" | "en"): Promise<HTMLDivElement> {
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
   roots.push(root);
   await act(async () => {
-    root.render(createElement(ChatPage, { mode: "conversation" }));
+    const page = createElement(ChatPage, { mode: "conversation" });
+    root.render(locale === undefined ? page : createElement(LocaleProvider, { locale, children: page }));
   });
   return container;
 }
@@ -61,9 +64,9 @@ function sendButton(container: ParentNode): HTMLButtonElement {
   return button;
 }
 
-async function sendForReply(body: unknown, status: number): Promise<HTMLDivElement> {
+async function sendForReply(body: unknown, status: number, locale?: "fr" | "en"): Promise<HTMLDivElement> {
   vi.stubGlobal("fetch", vi.fn<typeof fetch>(async () => Response.json(body, { status })));
-  const container = await renderPage();
+  const container = await renderPage(locale);
   await act(async () => {
     setField(fieldIn(container), "Hello");
   });
@@ -73,12 +76,12 @@ async function sendForReply(body: unknown, status: number): Promise<HTMLDivEleme
   return container;
 }
 
-function expectCallActions(container: ParentNode, bubble: string, numbers: readonly string[]) {
+function expectCallActions(container: ParentNode, row: string, numbers: readonly string[]) {
   const links = [...container.querySelectorAll('a[href^="tel:"]')];
   expect(links.map((link) => ({
     href: link.getAttribute("href"),
     label: link.textContent,
-    inBubble: link.closest(bubble) !== null,
+    inBubble: link.closest(row) !== null,
   }))).toEqual(numbers.map((number) => ({
     href: `tel:${number}`,
     label: `Call ${number}`,
@@ -98,7 +101,7 @@ it.each([
   const container = await sendForReply({ reply, mocked: true, model: "mock", calls }, 200);
 
   expect(container.querySelector(".chat-agent-text")?.textContent).toBe(reply);
-  expectCallActions(container, ".chat-agent", numbers);
+  expectCallActions(container, ".ui-transcript__row--agent", numbers);
 });
 
 it.each([
@@ -120,7 +123,25 @@ it.each([
   const container = await sendForReply({ error, calls }, 502);
 
   expect(container.querySelector('[role="alert"]')?.textContent).toBe(error);
-  expectCallActions(container, ".chat-error", expected);
+  expectCallActions(container, ".ui-transcript__row--error", expected);
+  const row = container.querySelector(".ui-transcript__row--error .ui-transcript__body");
+  expect([...(row?.children ?? [])].map((child) => child.getAttribute("role") ?? child.className)).toEqual(
+    expected.length === 0 ? ["alert"] : ["alert", "chat-emergency-calls"],
+  );
+});
+
+it("keeps the emergency text and Call labels in English with French chrome", async () => {
+  const error = `${call3114Now} ${call15Now}`;
+  const calls = [{ type: "call", number: "3114" }, { type: "call", number: "15" }];
+  const container = await sendForReply({ error, calls }, 502, "fr");
+
+  expect(container.querySelector('[role="alert"]')?.textContent).toBe(error);
+  expectCallActions(container, ".ui-transcript__row--error", ["3114", "15"]);
+  const body = container.querySelector(".ui-transcript__row--error .ui-transcript__body");
+  expect([...(body?.children ?? [])].map((child) => child.getAttribute("role") ?? child.className)).toEqual([
+    "alert",
+    "chat-emergency-calls",
+  ]);
 });
 
 it("preserves the 500 error text and hides valid call actions", async () => {
@@ -129,7 +150,7 @@ it("preserves the 500 error text and hides valid call actions", async () => {
   const container = await sendForReply({ error, calls }, 500);
 
   expect(container.querySelector('[role="alert"]')?.textContent).toBe(error);
-  expectCallActions(container, ".chat-error", []);
+  expectCallActions(container, ".ui-transcript__row--error", []);
 });
 
 it("shows a typing indicator for a plain reply and attaches no trace", async () => {
@@ -246,7 +267,7 @@ it("disables send while the chat request is in flight", async () => {
 
 it("focuses the composer when a conversation opens", async () => {
   const container = await renderPage();
-  expect(container.querySelector(".chat-thread")).toBeNull();
+  expect(container.querySelector(".ui-transcript")).toBeNull();
   const field = fieldIn(container);
   expect(document.activeElement).toBe(field);
 });
@@ -317,7 +338,7 @@ it("keeps the transcript after finishing and clears it for the next conversation
 
   await act(async () => finish.click());
 
-  expect(container.querySelector(".chat-thread")?.textContent).toContain("Voici ma réponse.");
+  expect(container.querySelector(".ui-transcript")?.textContent).toContain("Voici ma réponse.");
   expect(container.querySelector("textarea")).toBeNull();
   expect(container.querySelector("h2")?.textContent).toBe("Conversation ended");
   const restart = buttonWithText(container, "New conversation");
@@ -325,7 +346,7 @@ it("keeps the transcript after finishing and clears it for the next conversation
 
   await act(async () => restart.click());
 
-  expect(container.querySelector(".chat-thread")).toBeNull();
+  expect(container.querySelector(".ui-transcript")).toBeNull();
   expect(fieldIn(container).value).toBe("");
   expect(document.activeElement).toBe(fieldIn(container));
 });

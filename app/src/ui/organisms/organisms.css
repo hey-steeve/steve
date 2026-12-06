@@ -292,10 +292,14 @@
 }
 
 .ui-transcript__row--user { justify-self: end; justify-items: end; }
+.ui-transcript__row--avatar { display: flex; align-items: flex-end; gap: var(--space-scale-sm); min-inline-size: 0; }
+.ui-transcript__row--avatar.ui-transcript__row--user { justify-content: flex-end; }
+.ui-transcript__body { display: grid; justify-items: start; gap: var(--space-scale-xs); min-inline-size: 0; }
+.ui-transcript__row--user .ui-transcript__body { justify-items: end; }
 
 .ui-message-bubble {
   margin: 0;
-  padding: var(--space-scale-md) var(--space-scale-lg);
+  padding: var(--space-scale-md);
   border-radius: var(--radius-scale-card);
   background-color: var(--color-canvas);
   box-shadow: var(--elevation-faint);
@@ -311,6 +315,8 @@
   background-color: var(--color-cream-card);
   border-inline-start: var(--space-scale-xs) solid var(--color-danger);
 }
+.ui-message-bubble--rich { white-space: normal; }
+.ui-message-bubble--urgent { border-inline-start: var(--space-scale-xs) solid var(--color-danger); }
 .ui-message-bubble[aria-busy="true"] { color: var(--color-caption); }
 .ui-message-bubble--user[aria-busy="true"] { color: var(--color-foreground); }
 
