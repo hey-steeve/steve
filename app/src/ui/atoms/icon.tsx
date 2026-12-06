@@ -8,6 +8,7 @@ const paths = {
   "chevron-right": "m9 6 6 6-6 6",
   "arrow-right": "M4 12h15m-6-6 6 6-6 6",
   trophy: "M8 21h8m-4-4v4M7 3h10v6a5 5 0 0 1-10 0V3ZM7 5H3v2a4 4 0 0 0 4 4m10-6h4v2a4 4 0 0 1-4 4",
+  bell: "M18 8a6 6 0 0 0-12 0c0 6-3 8-3 9h18c0-1-3-3-3-9m-8 12a2 2 0 0 0 4 0",
 };
 
 type IconProps = {
