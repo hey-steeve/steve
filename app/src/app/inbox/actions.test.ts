@@ -44,4 +44,18 @@ describe("inbox actions", () => {
     expect(await validateConfirmation("m1")).toEqual({ status: "error" });
     expect(revalidatePath).not.toHaveBeenCalled();
   });
+
+  it("does not revalidate when the runtime returns an error outcome", async () => {
+    runtime.validateEmailConfirmation.mockResolvedValue({ status: "error" });
+    runtime.ignoreEmailConfirmation.mockResolvedValue({ status: "error" });
+    await validateConfirmation("m1");
+    await ignoreConfirmation("m1");
+    expect(revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it("does not revalidate when mutate rejects", async () => {
+    mutate.mockRejectedValue(new Error("down"));
+    expect(await ignoreConfirmation("m1")).toEqual({ status: "error" });
+    expect(revalidatePath).not.toHaveBeenCalled();
+  });
 });

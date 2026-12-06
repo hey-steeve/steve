@@ -94,7 +94,7 @@ export function InboxList({ items, empty }: { items: readonly InboxPendingItem[]
       {Object.entries(settled).map(([id, outcome]) => (
         <p key={id} role="status">
           {t(messages[outcome.status])}{" "}
-          {outcome.status === "validated" && <Link href="/agenda">{t("inbox.agendaLink")}</Link>}
+          {outcome.status === "validated" && <Link className="ui-button ui-button--secondary" href="/agenda">{t("inbox.agendaLink")}</Link>}
         </p>
       ))}
     </div>

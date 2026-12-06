@@ -176,3 +176,17 @@ it("orders headings h1, then h2 sections, then h3 cards", async () => {
   expect(levels.slice(0, 2)).toEqual(["H1", "H2"]);
   expect(screen.getByRole("heading", { level: 2, name: catalogs.fr["inbox.pending.title"] })).toBeTruthy();
 });
+
+it("disables both card buttons while the action is unresolved, then re-enables them", async () => {
+  let resolve: (value: unknown) => void = () => {};
+  actions.validateConfirmation.mockReturnValue(new Promise((r) => { resolve = r; }));
+  await mount();
+  const card = screen.getByText("Dr Synthetic Beta").closest("article");
+  if (!card) throw new Error("no card");
+  fireEvent.click(within(card).getByRole("button", { name: "Valider" }));
+  await waitFor(() => expect(within(card).getByRole("button", { name: "Ignorer" })).toHaveProperty("disabled", true));
+  expect(within(card).getByRole("button", { name: "Valider" })).toHaveProperty("disabled", true);
+  resolve({ status: "still-pending", reason: "missing-location" });
+  await waitFor(() => expect(within(card).getByRole("button", { name: "Ignorer" })).toHaveProperty("disabled", false));
+  expect(within(card).getByRole("button", { name: "Valider" })).toHaveProperty("disabled", false);
+});
