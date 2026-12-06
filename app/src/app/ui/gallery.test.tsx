@@ -121,7 +121,7 @@ it("previews every selection state and the assembled shell", () => {
   expect(sheet.getByRole("heading", { name: "Prochain rendez-vous" })).toBeDefined();
   expect(sheet.getByText("Documents")).toBeDefined();
   expect(sheet.getByText("Boîte de réception")).toBeDefined();
-  expect(sheet.getByRole("button", { name: "Prendre rendez-vous Steve appelle pour toi" })).toBeDefined();
+  expect(sheet.getByRole("link", { name: "Prendre rendez-vous Steve appelle pour toi" })).toBeDefined();
 });
 
 it.each([
@@ -217,7 +217,8 @@ it.each([
       previews.getByRole("heading", { name: doctor, level: 4 }),
       previews.getByRole("heading", { name: secondDate, level: 3 }),
       previews.getByRole("heading", { name: dentist, level: 4 }),
-      previews.getByRole("heading", { name: t("gallery.agenda.empty.title"), level: 3 }),
+      previews.getByRole("heading", { name: t("gallery.agenda.card"), level: 3 }),
+      previews.getByRole("heading", { name: t("gallery.agenda.empty.title"), level: 4 }),
     ]);
 
     const [selectable, unselected] = screen.getAllByRole("list", { name: week });

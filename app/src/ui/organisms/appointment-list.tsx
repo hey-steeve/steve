@@ -7,6 +7,7 @@ type HeadingLevel = ComponentProps<typeof Heading>["level"];
 type AppointmentListProps = {
   groups: readonly { id: string; heading: string; appointments: readonly AppointmentCardProps[] }[];
   label?: string;
+  title?: string;
   empty?: Pick<ComponentProps<typeof EmptyState>, "icon" | "title" | "description">;
   headingLevel?: HeadingLevel;
 };
@@ -20,12 +21,14 @@ const cardHeadingLevels: Record<HeadingLevel, HeadingLevel> = {
   6: 6,
 };
 
-export function AppointmentList({ groups, label, empty, headingLevel = 2 }: AppointmentListProps) {
+export function AppointmentList({ groups, label, title, empty, headingLevel = 2 }: AppointmentListProps) {
   const populated = groups.filter((group) => group.appointments.length > 0);
-  if (!populated.length && !empty) return null;
+  const sectionTitle = title?.trim();
+  if (!populated.length && !empty && !sectionTitle) return null;
 
   return (
-    <section className="ui-appointment-list" aria-label={label?.trim() || undefined}>
+    <section className="ui-appointment-list" aria-label={label?.trim() || sectionTitle || undefined}>
+      {sectionTitle && <Heading level={headingLevel}>{sectionTitle}</Heading>}
       {populated.length ? populated.map(({ id, heading, appointments }) => (
         <div key={id} className="ui-appointment-list__group">
           {heading.trim() && <Heading level={headingLevel}><Text variant="label">{heading.trim()}</Text></Heading>}
@@ -37,7 +40,7 @@ export function AppointmentList({ groups, label, empty, headingLevel = 2 }: Appo
             />
           ))}
         </div>
-      )) : empty && <EmptyState {...empty} level={headingLevel} />}
+      )) : empty && <EmptyState {...empty} level={sectionTitle ? cardHeadingLevels[headingLevel] : headingLevel} />}
     </section>
   );
 }

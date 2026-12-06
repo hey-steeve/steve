@@ -36,7 +36,7 @@ const LEGACY_VARIABLES = {
 };
 
 const LEGACY_UNRESOLVED = new Set([
-  // home-customize.css already uses this name with a fallback on origin/main.
+  // The retired Home styles used this name with a fallback on origin/main.
   "--color-grey-300",
 ]);
 

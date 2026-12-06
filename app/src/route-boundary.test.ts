@@ -7,10 +7,7 @@ import { allowlist, boundaryProblems, crossRouteImports, importSpecifiers, route
 const repoRoot = fileURLToPath(new URL("../..", import.meta.url));
 const appDir = join(repoRoot, "app/src/app");
 const BASELINE = Object.freeze([
-  "app/src/app/chat/home-community.tsx -> app/src/app/challenges/community-ui",
-  "app/src/app/chat/home-customize.tsx -> app/src/app/challenges/community-ui",
   "app/src/app/chat/home-memory.tsx -> app/src/app/challenges/community-ui",
-  "app/src/app/chat/home-view.tsx -> app/src/app/challenges/community-ui",
   "app/src/app/profile/profile-client.tsx -> app/src/app/challenges/community-ui",
   "app/src/app/profile/profile-client.tsx -> app/src/app/chat/home-memory",
   "app/src/app/profile/profile-community.tsx -> app/src/app/challenges/community-ui",
@@ -46,7 +43,7 @@ describe("route boundary on the repo", () => {
 
   it("only shrinks the frozen baseline", () => {
     expect(allowlist.every((row) => BASELINE.includes(row))).toBe(true);
-    expect(BASELINE).toHaveLength(8);
+    expect(BASELINE).toHaveLength(5);
   });
 });
 
@@ -104,9 +101,9 @@ describe("route boundary check", () => {
   });
 
   it.each([
-    ["same route", "./home-view"],
+    ["same route", "./discuss-prompts"],
     ["ui module", "../../ui/button"],
-    ["chat module", "../../chat/home-summary"],
+    ["chat module", "../../chat/faces"],
     ["community module", "../../community/plan"],
     ["@steve package", "@steve/triage"],
     ["api route", "../api/chat/route"],
