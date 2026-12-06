@@ -65,8 +65,8 @@ it.each([["missing", {}], ["blank", { label: " \t\n " }]] as const)("renders she
 const items = [
   { id: "home", href: "/sample/home", icon: "home" },
   { id: "agenda", href: "/sample/agenda", icon: "calendar" },
+  { id: "documents", href: "/sample/documents", icon: "folder" },
   { id: "challenges", href: "/sample/challenges", icon: "trophy" },
-  { id: "profile", href: "/sample/profile", icon: "user" },
 ] as const;
 const center = { href: "/sample/ask-steve" };
 
@@ -74,11 +74,12 @@ const center = { href: "/sample/ask-steve" };
 expectTypeOf<[typeof items[0], typeof items[1], typeof items[2], typeof items[2]]>().toExtend<ComponentProps<typeof PillNav>["items"]>();
 
 it.each([
-  ["fr", "Navigation principale", ["Accueil", "Agenda", "Steve", "Défis", "Profil"]],
-  ["en", "Main navigation", ["Home", "Calendar", "Steve", "Challenges", "Profile"]],
+  ["fr", "Navigation principale", ["Accueil", "Agenda", "Steve", "Documents", "Défis"]],
+  ["en", "Main navigation", ["Home", "Calendar", "Steve", "Documents", "Challenges"]],
 ] as const)("shows the five named links in order with the caller's hrefs in %s", (locale, name, labels) => {
   render(<LocaleProvider locale={locale}><PillNav items={items} center={center} active={undefined} /></LocaleProvider>);
   const nav = within(screen.getByRole("navigation", { name }));
+  expect(nav.queryByRole("link", { name: /^(Profil|Profile)$/ })).toBeNull();
   const links = labels.map((label) => nav.getByRole("link", { name: label }));
   expect(nav.getAllByRole("link")).toEqual(links);
   expect(links.map((link) => link.getAttribute("href"))).toEqual([
@@ -100,7 +101,7 @@ it.each([
 
 it.each([
   ["home", "Accueil"], ["agenda", "Agenda"], ["steve", "Steve"],
-  ["challenges", "Défis"], ["profile", "Profil"], [undefined, undefined],
+  ["documents", "Documents"], ["challenges", "Défis"], [undefined, undefined],
 ] as const)("sets aria-current for active state %s", (active, label) => {
   render(<LocaleProvider locale="fr"><PillNav items={items} center={center} active={active} /></LocaleProvider>);
   const nav = within(screen.getByRole("navigation", { name: "Navigation principale" }));

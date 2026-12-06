@@ -9,11 +9,11 @@ const mascotAvatar = "/mascot/pfp-lavender-profile.webp";
 const items = [
   { id: "home", href: "#shell", icon: "home" },
   { id: "agenda", href: "#shell-agenda", icon: "calendar" },
+  { id: "documents", href: "#gallery-nav-documents", icon: "folder" },
   { id: "challenges", href: "#gallery-nav-challenges", icon: "trophy" },
-  { id: "profile", href: "#gallery-nav-profile", icon: "user" },
 ] as const;
 const center = { href: "#gallery-nav-steve" };
-const activeStates = ["home", "agenda", "steve", "challenges", "profile", undefined] as const;
+const activeStates = ["home", "agenda", "steve", "documents", "challenges", undefined] as const;
 
 function demoAction() {}
 

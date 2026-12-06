@@ -4,7 +4,7 @@ import type { ComponentProps } from "react";
 import { useT } from "../../i18n";
 import { Avatar, Icon } from "../atoms";
 
-type TabId = "home" | "agenda" | "challenges" | "profile";
+type TabId = "home" | "agenda" | "documents" | "challenges";
 type NavItem<Id extends TabId = TabId> = {
   id: Id;
   href: string;
@@ -12,14 +12,14 @@ type NavItem<Id extends TabId = TabId> = {
 };
 
 type PillNavProps = {
-  items: readonly [NavItem<"home">, NavItem<"agenda">, NavItem<"challenges">, NavItem<"profile">];
+  items: readonly [NavItem<"home">, NavItem<"agenda">, NavItem<"documents">, NavItem<"challenges">];
   center: { href: string };
   active: TabId | "steve" | undefined;
 };
 
 export function PillNav({ items, center, active }: PillNavProps) {
   const t = useT();
-  const [home, agenda, challenges, profile] = items;
+  const [home, agenda, documents, challenges] = items;
 
   function tab({ id, href, icon }: NavItem) {
     return (
@@ -38,8 +38,8 @@ export function PillNav({ items, center, active }: PillNavProps) {
         aria-current={active === "steve" ? "page" : undefined}>
         <Avatar src="/mascot/pfp-lavender-profile.webp" alt="" />
       </a>
+      {tab(documents)}
       {tab(challenges)}
-      {tab(profile)}
     </nav>
   );
 }

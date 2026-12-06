@@ -8,7 +8,7 @@ import { OrganismDemos } from "./organism-demos";
 export const dynamic = "force-dynamic";
 
 const headingLevels = [3, 4, 5, 6] as const;
-const iconNames = ["home", "calendar", "folder", "mail", "phone", "search", "chevron-right", "arrow-right", "trophy", "user"] as const;
+const iconNames = ["home", "calendar", "folder", "mail", "phone", "search", "chevron-right", "arrow-right", "trophy"] as const;
 const mascotAvatar = "/mascot/pfp-lavender-profile.webp";
 
 export default async function GalleryPage() {

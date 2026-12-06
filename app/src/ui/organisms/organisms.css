@@ -59,6 +59,7 @@
   font-size: var(--type-scale-size-subhead);
   font-weight: var(--type-scale-weight-button);
   text-decoration: none;
+  white-space: nowrap;
 }
 
 .ui-sheet {
@@ -100,7 +101,7 @@
   padding-block: var(--space-scale-xs);
   border-radius: var(--radius-scale-pill);
   color: inherit;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
   text-align: center;
   text-decoration: none;
 }
@@ -144,7 +145,7 @@
 .ui-gallery-shell {
   display: grid;
   /* Match the 390px mobile reference frame. */
-  inline-size: min(100%, calc(var(--space-scale-4xl) * 9.75));
+  inline-size: calc(var(--space-scale-4xl) * 9.75);
   margin-inline: auto;
   background-color: var(--color-canvas);
 }

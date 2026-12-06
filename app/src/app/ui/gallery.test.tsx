@@ -58,15 +58,15 @@ it("shows every export of the four UI layers", async () => {
   const demos = [MoleculeDemos, OrganismDemos].flatMap((preview) =>
     vi.mocked(preview).mock.results.flatMap((result) => result.type === "return" ? [result.value] : []));
   expect(missingGalleryExports({ atoms, molecules, organisms, templates }, [gallery, ...demos])).toEqual([]);
+  expect(screen.queryByRole("img", { name: "Utilisateur" })).toBeNull();
   expect(screen.getByRole("img", { name: "Trophée" })).toBeDefined();
-  expect(screen.getByRole("img", { name: "Utilisateur" })).toBeDefined();
 });
 
 it("previews every selection state and the assembled shell", () => {
   render(<LocaleProvider locale="fr"><OrganismDemos /></LocaleProvider>);
   const navs = screen.getAllByRole("navigation", { name: "Navigation principale" });
   expect(navs.map((nav) => within(nav).queryByRole("link", { current: "page" })?.getAttribute("href"))).toEqual([
-    "#shell", "#shell-agenda", "#gallery-nav-steve", "#gallery-nav-challenges", "#gallery-nav-profile", undefined, "#shell",
+    "#shell", "#shell-agenda", "#gallery-nav-steve", "#gallery-nav-documents", "#gallery-nav-challenges", undefined, "#shell",
   ]);
   expect(screen.getAllByRole("heading", { name: "Bonjour Camille" })).toHaveLength(3);
   const sheet = within(screen.getByRole("region", { name: "Prochain rendez-vous" }));
