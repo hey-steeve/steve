@@ -549,3 +549,9 @@
 .ui-document-sections { display: grid; gap: var(--space-scale-lg); }
 .ui-document-sections__section { display: grid; gap: var(--space-scale-sm); justify-items: start; }
 .ui-document-sections__text { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+
+.ui-document-send { display: grid; gap: var(--space-scale-md); justify-items: start; }
+.ui-document-send__recipients { display: grid; gap: var(--space-scale-sm); border: 0; margin: 0; padding: 0; }
+.ui-document-send__recipient { display: flex; align-items: center; gap: var(--space-scale-sm); }
+.ui-document-send__confirm, .ui-document-send__result { display: grid; gap: var(--space-scale-sm); justify-items: start; }
+.ui-document-send__warning { display: flex; gap: var(--space-scale-sm); align-items: flex-start; }
