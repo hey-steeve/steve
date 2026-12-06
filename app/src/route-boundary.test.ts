@@ -8,7 +8,6 @@ const repoRoot = fileURLToPath(new URL("../..", import.meta.url));
 const appDir = join(repoRoot, "app/src/app");
 const BASELINE = Object.freeze([
   "app/src/app/agenda/agenda-client.tsx -> app/src/app/challenges/community-ui",
-  "app/src/app/booking/booking-client.tsx -> app/src/app/directory/demo-practitioners",
   "app/src/app/chat/home-memory.tsx -> app/src/app/challenges/community-ui",
   "app/src/app/profile/profile-client.tsx -> app/src/app/challenges/community-ui",
   "app/src/app/profile/profile-client.tsx -> app/src/app/chat/home-memory",
@@ -45,7 +44,7 @@ describe("route boundary on the repo", () => {
 
   it("only shrinks the frozen baseline", () => {
     expect(allowlist.every((row) => BASELINE.includes(row))).toBe(true);
-    expect(BASELINE).toHaveLength(7);
+    expect(BASELINE).toHaveLength(6);
   });
 });
 

@@ -68,8 +68,8 @@ a.ui-stat-card, a.ui-list-row { text-decoration: none; }
   text-align: start;
 }
 
-button.ui-list-row { cursor: pointer; }
-button.ui-list-row:active { background-color: var(--color-indigo-50); }
+:is(a, button).ui-list-row { cursor: pointer; text-decoration: none; }
+:is(a, button).ui-list-row:active { background-color: var(--color-indigo-50); }
 .ui-list-row__text { display: grid; }
 
 .ui-empty-state {
@@ -79,6 +79,8 @@ button.ui-list-row:active { background-color: var(--color-indigo-50); }
   padding: var(--space-scale-lg);
   text-align: center;
 }
+
+.ui-empty-state > a { text-decoration: none; }
 
 .ui-search-field {
   display: grid;

@@ -289,3 +289,58 @@ describe("createAnnuaireSanteClient", () => {
     });
   });
 });
+
+describe("createAnnuaireSanteClient failure and by-RPPS paths", () => {
+  const ok = () =>
+    new Response(JSON.stringify(makeFhirBundle()), { status: 200 });
+
+  it.each([
+    [429, "rate-limited"],
+    [500, "http"],
+    [503, "http"],
+    [404, "http"],
+  ] as const)("maps HTTP %i to %s", async (status, reason) => {
+    const fetchMock = vi.fn(async () => new Response("", { status }));
+    const client = createAnnuaireSanteClient({ apiKey: "k", fetch: fetchMock });
+    expect(await client.fetchPractitioners(makeValidQuery())).toEqual({ ok: false, reason });
+    expect(await client.fetchPractitionerByRpps("10000000001")).toEqual({ ok: false, reason });
+  });
+
+  it("builds the by-RPPS request with the API key header", async () => {
+    let seenUrl = "";
+    let seenKey: string | null = null;
+    const fetchMock: typeof globalThis.fetch = async (input, init) => {
+      seenUrl = typeof input === "string" ? input : input.toString();
+      seenKey = new Headers(init?.headers).get("ESANTE-API-KEY");
+      return ok();
+    };
+    const client = createAnnuaireSanteClient({ apiKey: "k", fetch: fetchMock });
+    const result = await client.fetchPractitionerByRpps("10000000001");
+    const url = new URL(seenUrl);
+    expect(url.pathname.endsWith("/PractitionerRole")).toBe(true);
+    expect(url.searchParams.get("practitioner.identifier")).toBe("10000000001");
+    expect(url.searchParams.get("active")).toBe("true");
+    expect(url.searchParams.getAll("_include")).toEqual([
+      "PractitionerRole:practitioner",
+      "PractitionerRole:organization",
+    ]);
+    expect(url.searchParams.get("_count")).toBe("10");
+    expect(seenKey).toBe("k");
+    expect(result.ok && result.practitioners.map((item) => item.rpps)).toEqual(["10000000001"]);
+  });
+
+  it("keeps only the exact RPPS match", async () => {
+    const client = createAnnuaireSanteClient({ apiKey: "k", fetch: async () => ok() });
+    expect(await client.fetchPractitionerByRpps("10000000002")).toEqual({ ok: true, practitioners: [] });
+  });
+
+  it.each(["", "123", "1000000000a", " 10000000001", "100000000011"])(
+    "returns an empty list without fetching for invalid RPPS %j",
+    async (rpps) => {
+      const fetchMock = vi.fn();
+      const client = createAnnuaireSanteClient({ apiKey: "k", fetch: fetchMock });
+      expect(await client.fetchPractitionerByRpps(rpps)).toEqual({ ok: true, practitioners: [] });
+      expect(fetchMock).not.toHaveBeenCalled();
+    },
+  );
+});
