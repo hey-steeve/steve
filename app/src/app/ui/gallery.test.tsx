@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { Children, isValidElement, type ReactNode } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { LocaleProvider } from "../../i18n";
@@ -10,9 +10,11 @@ import * as molecules from "../../ui/molecules";
 import * as organisms from "../../ui/organisms";
 import * as templates from "../../ui/templates";
 import { MoleculeDemos } from "./molecule-demos";
+import { OrganismDemos } from "./organism-demos";
 import GalleryPage, { dynamic } from "./page";
 
 vi.mock("./molecule-demos", { spy: true });
+vi.mock("./organism-demos", { spy: true });
 vi.mock("../../i18n/server", () => ({ getT: async () => createTranslator("fr") }));
 vi.mock("next/navigation", () => ({
   notFound: () => { throw new Error("Gallery not found"); },
@@ -53,9 +55,25 @@ it("shows every export of the four UI layers", async () => {
   vi.stubEnv("NODE_ENV", "development");
   const gallery = await GalleryPage();
   render(gallery);
-  const demos = vi.mocked(MoleculeDemos).mock.results.flatMap((result) =>
-    result.type === "return" ? [result.value] : []);
+  const demos = [MoleculeDemos, OrganismDemos].flatMap((preview) =>
+    vi.mocked(preview).mock.results.flatMap((result) => result.type === "return" ? [result.value] : []));
   expect(missingGalleryExports({ atoms, molecules, organisms, templates }, [gallery, ...demos])).toEqual([]);
+  expect(screen.queryByRole("img", { name: "Utilisateur" })).toBeNull();
+  expect(screen.getByRole("img", { name: "Trophée" })).toBeDefined();
+});
+
+it("previews every selection state and the assembled shell", () => {
+  render(<LocaleProvider locale="fr"><OrganismDemos /></LocaleProvider>);
+  const navs = screen.getAllByRole("navigation", { name: "Navigation principale" });
+  expect(navs.map((nav) => within(nav).queryByRole("link", { current: "page" })?.getAttribute("href"))).toEqual([
+    "#shell", "#shell-agenda", "#gallery-nav-steve", "#gallery-nav-documents", "#gallery-nav-challenges", undefined, "#shell",
+  ]);
+  expect(screen.getAllByRole("heading", { name: "Bonjour Camille" })).toHaveLength(3);
+  const sheet = within(screen.getByRole("region", { name: "Prochain rendez-vous" }));
+  expect(sheet.getByRole("heading", { name: "Prochain rendez-vous" })).toBeDefined();
+  expect(sheet.getByText("Documents")).toBeDefined();
+  expect(sheet.getByText("Boîte de réception")).toBeDefined();
+  expect(sheet.getByRole("button", { name: "Prendre rendez-vous Steve appelle pour toi" })).toBeDefined();
 });
 
 it.each([

@@ -3,11 +3,12 @@ import { getT } from "../../i18n/server";
 import { Avatar, BigNumber, Button, CardSurface, Heading, Icon, IconChip, ProvenanceTag, Skeleton, Tag, Text, TimePill } from "../../ui/atoms";
 import { galleryEnabled } from "./gallery-enabled";
 import { MoleculeDemos } from "./molecule-demos";
+import { OrganismDemos } from "./organism-demos";
 
 export const dynamic = "force-dynamic";
 
 const headingLevels = [3, 4, 5, 6] as const;
-const iconNames = ["home", "calendar", "folder", "mail", "phone", "search", "chevron-right", "arrow-right"] as const;
+const iconNames = ["home", "calendar", "folder", "mail", "phone", "search", "chevron-right", "arrow-right", "trophy"] as const;
 const mascotAvatar = "/mascot/pfp-lavender-profile.webp";
 
 export default async function GalleryPage() {
@@ -97,6 +98,7 @@ export default async function GalleryPage() {
         </div>
       </CardSurface>
       <MoleculeDemos />
+      <OrganismDemos />
     </main>
   );
 }

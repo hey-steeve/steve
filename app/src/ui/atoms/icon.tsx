@@ -7,6 +7,7 @@ const paths = {
   search: "M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0Zm-2 5 5 5",
   "chevron-right": "m9 6 6 6-6 6",
   "arrow-right": "M4 12h15m-6-6 6 6-6 6",
+  trophy: "M8 21h8m-4-4v4M7 3h10v6a5 5 0 0 1-10 0V3ZM7 5H3v2a4 4 0 0 0 4 4m10-6h4v2a4 4 0 0 1-4 4",
 };
 
 type IconProps = {
