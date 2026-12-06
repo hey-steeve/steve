@@ -35,7 +35,9 @@ function fromFile(raw: FileShape): StoredDocument {
 const toListItem = ({ content: _content, extractedText: _text, ...item }: FileShape | StoredDocument): VaultDocumentListItem => item;
 type IndexEntry = { readonly contentDigest: string; readonly listItem: VaultDocumentListItem };
 
-export function createFileDocumentStorage(dir: string): DocumentStorage {
+export function createFileDocumentStorage(dir: string, options: { readonly maxDocuments?: number } = {}): DocumentStorage {
+  const maxDocuments = options.maxDocuments ?? vaultLimits.listedDocuments;
+  if (!Number.isInteger(maxDocuments) || maxDocuments < 1) throw new TypeError("document file: maxDocuments must be a positive integer");
   let index: Map<string, IndexEntry> | null = null;
   const pathOf = (id: string): string => {
     if (!idPattern.test(id)) throw new Error("document file: invalid id");
@@ -82,7 +84,7 @@ export function createFileDocumentStorage(dir: string): DocumentStorage {
       const entries = load();
       if (entries.has(document.id)) return "duplicate";
       if ([...entries.values()].some((entry) => entry.contentDigest === document.contentDigest)) return "duplicate-content";
-      if (entries.size >= vaultLimits.listedDocuments) return "capacity-exceeded";
+      if (entries.size >= maxDocuments) return "capacity-exceeded";
       writeJsonAtomic(path, toFile(document));
       entries.set(document.id, { contentDigest: document.contentDigest, listItem: toListItem(document) });
       return "created";

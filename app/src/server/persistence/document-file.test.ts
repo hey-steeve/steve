@@ -2,7 +2,6 @@ import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { vaultLimits } from "@steve/vault";
 import type { StoredDocument } from "@steve/vault";
 import { createFileDocumentStorage } from "./document-file.ts";
 
@@ -37,12 +36,18 @@ describe("createFileDocumentStorage", () => {
     expect(await storage.create({ ...doc("doc_b"), contentDigest: "digest-doc_a" })).toBe("duplicate-content");
   });
 
-  it("reports capacity-exceeded at the listed limit", async () => {
-    const storage = createFileDocumentStorage(dir);
-    for (let i = 0; i < vaultLimits.listedDocuments; i += 1) {
-      writeFileSync(join(dir, hexName(`d${i}`)), JSON.stringify({ ...doc(`d${i}`), content: "" }));
-    }
+  it("reports capacity-exceeded at the configured limit and reuses a freed slot", async () => {
+    const storage = createFileDocumentStorage(dir, { maxDocuments: 3 });
+    for (const id of ["d0", "d1", "d2"]) expect(await storage.create(doc(id))).toBe("created");
     expect(await storage.create(doc("doc_over"))).toBe("capacity-exceeded");
+    expect(await storage.delete("d1")).toBe("deleted");
+    expect(await storage.create(doc("doc_over"))).toBe("created");
+  });
+
+  it("rejects a non-positive-integer maxDocuments", () => {
+    for (const maxDocuments of [0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
+      expect(() => createFileDocumentStorage(dir, { maxDocuments })).toThrow(TypeError);
+    }
   });
 
   it("gets a full copy, null when absent, and keeps bytes through base64", async () => {
