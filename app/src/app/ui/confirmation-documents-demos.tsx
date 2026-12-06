@@ -16,7 +16,7 @@ const kinds = ["report", "prescription", "receipt"] as const;
 
 function demoAction() {}
 
-export function InboxDocumentsDemos() {
+export function ConfirmationDocumentsDemos() {
   const t = useT();
   const confirmation = {
     status: t("gallery.inbox.status"), received: t("gallery.inbox.received"),
@@ -71,7 +71,7 @@ export function InboxDocumentsDemos() {
           <DocumentList label={recent} items={[]} empty={empty} />
         </div>
       </CardSurface>
-      <div className="ui-gallery-shell" data-ui-preview="compositions/inbox">
+      <div className="ui-gallery-shell" data-ui-preview="compositions/confirmations">
         <HeroHeader headingLevel={2} title={t("gallery.stat.inbox")} date={t("gallery.hero.date")}
           bigNumber={{ value: String(1), caption: t("gallery.inbox.caption") }} mascot={<img alt="" src="/mascot/mailbox.webp" />} />
         <Sheet><ConfirmationCard {...confirmation} id="inbox-confirmation" source="scripted" reason={reason} /></Sheet>

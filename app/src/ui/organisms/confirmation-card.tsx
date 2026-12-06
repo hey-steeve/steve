@@ -60,7 +60,7 @@ export function ConfirmationCard({
         {confirmLabel.trim() && declineLabel.trim() && (
           <ConfirmationActions confirmLabel={confirmLabel.trim()} declineLabel={declineLabel.trim()}
             onConfirm={onConfirm} onDecline={onDecline} loading={loading} disabled={disabled}
-            label={actionsLabel ?? ""} />
+            label={actionsLabel} />
         )}
       </article>
       {note?.trim() && <p><Text variant="caption">{note}</Text></p>}

@@ -10,7 +10,7 @@ import * as molecules from "../../ui/molecules";
 import * as organisms from "../../ui/organisms";
 import * as templates from "../../ui/templates";
 import { ChatOrganismDemos } from "./chat-organism-demos";
-import { InboxDocumentsDemos } from "./inbox-documents-demos";
+import { ConfirmationDocumentsDemos } from "./confirmation-documents-demos";
 import { MoleculeDemos } from "./molecule-demos";
 import { OrganismDemos } from "./organism-demos";
 import GalleryPage, { dynamic } from "./page";
@@ -18,7 +18,7 @@ import { TemplateDemos } from "./template-demos";
 
 vi.mock("./molecule-demos", { spy: true });
 vi.mock("./organism-demos", { spy: true });
-vi.mock("./inbox-documents-demos", { spy: true });
+vi.mock("./confirmation-documents-demos", { spy: true });
 vi.mock("./chat-organism-demos", { spy: true });
 vi.mock("./template-demos", { spy: true });
 vi.mock("../../i18n/server", () => ({ getT: async () => createTranslator("fr") }));
@@ -61,7 +61,7 @@ it("shows every export of the four UI layers", async () => {
   vi.stubEnv("NODE_ENV", "development");
   const gallery = await GalleryPage();
   render(gallery);
-  const demos = [MoleculeDemos, OrganismDemos, InboxDocumentsDemos, ChatOrganismDemos, TemplateDemos].flatMap((preview) =>
+  const demos = [MoleculeDemos, OrganismDemos, ConfirmationDocumentsDemos, ChatOrganismDemos, TemplateDemos].flatMap((preview) =>
     vi.mocked(preview).mock.results.flatMap((result) => result.type === "return" ? [result.value] : []));
   expect(missingGalleryExports({ atoms, molecules, organisms, templates }, [gallery, ...demos])).toEqual([]);
   expect(screen.queryByRole("img", { name: "Utilisateur" })).toBeNull();
@@ -75,8 +75,8 @@ it("shows every export of the four UI layers", async () => {
 });
 
 it("previews the reason state in the inbox and three PDFs with the documents tab active", () => {
-  const { container } = render(<LocaleProvider locale="fr"><InboxDocumentsDemos /></LocaleProvider>);
-  const inbox = container.querySelector<HTMLElement>('[data-ui-preview="compositions/inbox"]');
+  const { container } = render(<LocaleProvider locale="fr"><ConfirmationDocumentsDemos /></LocaleProvider>);
+  const inbox = container.querySelector<HTMLElement>('[data-ui-preview="compositions/confirmations"]');
   const documents = container.querySelector<HTMLElement>('[data-ui-preview="compositions/documents"]');
   expect(inbox).not.toBeNull();
   expect(documents).not.toBeNull();

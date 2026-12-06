@@ -3,7 +3,7 @@ import { getT } from "../../i18n/server";
 import { Avatar, BigNumber, Button, CardSurface, Heading, Icon, IconChip, ProvenanceTag, Skeleton, Tag, Text, TimePill } from "../../ui/atoms";
 import { ChatOrganismDemos } from "./chat-organism-demos";
 import { galleryEnabled } from "./gallery-enabled";
-import { InboxDocumentsDemos } from "./inbox-documents-demos";
+import { ConfirmationDocumentsDemos } from "./confirmation-documents-demos";
 import { MoleculeDemos } from "./molecule-demos";
 import { OrganismDemos } from "./organism-demos";
 import { TemplateDemos } from "./template-demos";
@@ -105,7 +105,7 @@ export default async function GalleryPage() {
       </CardSurface>
       <MoleculeDemos />
       <OrganismDemos />
-      <InboxDocumentsDemos />
+      <ConfirmationDocumentsDemos />
       <ChatOrganismDemos />
       <TemplateDemos />
     </main>
