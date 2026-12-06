@@ -5,11 +5,12 @@ import { ChatOrganismDemos } from "./chat-organism-demos";
 import { galleryEnabled } from "./gallery-enabled";
 import { MoleculeDemos } from "./molecule-demos";
 import { OrganismDemos } from "./organism-demos";
+import { TemplateDemos } from "./template-demos";
 
 export const dynamic = "force-dynamic";
 
 const headingLevels = [3, 4, 5, 6] as const;
-const iconNames = ["home", "calendar", "folder", "mail", "phone", "search", "chevron-right", "arrow-right", "trophy",
+const iconNames = ["home", "calendar", "folder", "mail", "phone", "search", "chevron-right", "chevron-left", "arrow-right", "trophy",
   "mic", "mic-off", "transcript", "plus"] as const;
 const mascotAvatar = "/mascot/pfp-lavender-profile.webp";
 
@@ -102,6 +103,7 @@ export default async function GalleryPage() {
       <MoleculeDemos />
       <OrganismDemos />
       <ChatOrganismDemos />
+      <TemplateDemos />
     </main>
   );
 }
