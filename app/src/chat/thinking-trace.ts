@@ -1,3 +1,6 @@
+import type { CatalogKey } from "../i18n/catalogs/fr";
+import { createTranslator } from "../i18n/translate";
+
 // The thinking trace shows only steps that really ran for this turn. The
 // server reports the triage label in a response header; the app knows the
 // rest (it reads the message, runs the directory search, shows the reply).
@@ -26,19 +29,30 @@ export function parseTriageOutcome(value: string | null): TriageOutcome | undefi
   return triageOutcomes.find((outcome) => outcome === value);
 }
 
-export const readStep: TraceStep = { id: "read", title: "Reading your request", status: "done" };
+type Translate = (key: CatalogKey) => string;
+const english = createTranslator("en");
+const directoryName = "Annuaire Santé";
 
-export const answerStep: TraceStep = { id: "answer", title: "Preparing my answer", status: "done" };
+// The catalogs exclude emergency wording until #289.
+const triageCopy = {
+  title: "Checking for an emergency",
+  signal: "Emergency sign spotted",
+  noSignal: "No emergency sign spotted",
+};
+
+export function answerStep(t: Translate): TraceStep {
+  return { id: "answer", title: t("chat.trace.answer"), status: "done" };
+}
 
 export function triageStep(outcome: TriageOutcome): TraceStep {
-  const title = "Checking for an emergency";
+  const title = triageCopy.title;
   if (outcome === "emergency") {
-    return { id: "triage", title, status: "done", detail: "Emergency sign spotted" };
+    return { id: "triage", title, status: "done", detail: triageCopy.signal };
   }
   if (outcome === "need-info") {
     return { id: "triage", title, status: "done" };
   }
-  return { id: "triage", title, status: "done", detail: "No emergency sign spotted" };
+  return { id: "triage", title, status: "done", detail: triageCopy.noSignal };
 }
 
 export function searchStep(
@@ -47,32 +61,39 @@ export function searchStep(
     | { readonly kind: "searching" }
     | { readonly kind: "failed" }
     | { readonly kind: "found"; readonly count: number; readonly demo: boolean },
+  t: Translate = english,
 ): TraceStep {
-  const title = `Searching: ${filters.specialty.toLowerCase()} near ${filters.postalCode}`;
+  const title = t("chat.trace.search").replace(
+    /{(specialty|postcode)}/g,
+    (_, key) => key === "specialty" ? filters.specialty.toLowerCase() : filters.postalCode,
+  );
   if (result.kind === "searching") {
-    return { id: "search", title, status: "doing", tag: "Annuaire Santé" };
+    return { id: "search", title, status: "doing", tag: directoryName };
   }
   if (result.kind === "failed") {
-    return { id: "search", title, status: "failed", detail: "Directory unavailable" };
+    return { id: "search", title, status: "failed", detail: t("chat.trace.unavailable") };
   }
   const detail =
     result.count === 0
-      ? "No practitioner found"
-      : `${result.count} practitioner${result.count === 1 ? "" : "s"} found`;
+      ? t("chat.trace.none")
+      : t(result.count === 1 ? "chat.trace.one" : "chat.trace.many").replace("{count}", String(result.count));
   return result.demo
     ? { id: "search", title, status: "done", detail }
-    : { id: "search", title, status: "done", detail, tag: "Annuaire Santé" };
+    : { id: "search", title, status: "done", detail, tag: directoryName };
 }
 
-export function baseSteps(outcome: TriageOutcome | undefined): readonly TraceStep[] {
+export function baseSteps(outcome: TriageOutcome | undefined, t: Translate = english): readonly TraceStep[] {
+  const readStep: TraceStep = { id: "read", title: t("chat.trace.read"), status: "done" };
   return outcome === undefined ? [readStep] : [readStep, triageStep(outcome)];
 }
 
-export function elapsedLabel(ms: number): string {
-  return `${Math.max(1, Math.round(ms / 1000))} s`;
+export function elapsedLabel(ms: number, t: Translate = english): string {
+  return t("chat.trace.elapsed").replace("{seconds}", String(Math.max(1, Math.round(ms / 1000))));
 }
 
-export function traceSummary(trace: FinishedTrace): string {
+export function traceSummary(trace: FinishedTrace, t: Translate = english): string {
   const count = trace.steps.length;
-  return `Thought for ${elapsedLabel(trace.ms)} · ${count} step${count === 1 ? "" : "s"}`;
+  return t(count === 1 ? "chat.trace.summary.one" : "chat.trace.summary.many")
+    .replace("{elapsed}", elapsedLabel(trace.ms, t))
+    .replace("{count}", String(count));
 }
