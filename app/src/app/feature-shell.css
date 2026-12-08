@@ -1,3 +1,5 @@
+/* Keep the legacy Challenges styles on its new sheet until #286. */
+.ui-sheet:has(> .challenges-bar),
 .steve-screen,
 .directory-page {
   --neutral-50: #f4f5f8;
@@ -10,8 +12,12 @@
   --warning-fg: #9a4c14;
 }
 
+.ui-sheet:has(> .challenges-bar),
 .steve-screen {
   --steve-radius-card: 24px;
+}
+
+.steve-screen {
   --steve-radius-row: 16px;
   --steve-radius-pill: 999px;
   --steve-hit: 44px;
@@ -30,6 +36,7 @@
   line-height: 1.4;
 }
 
+.ui-sheet:has(> .challenges-bar) *,
 .steve-screen * { box-sizing: border-box; }
 .steve-topbar, .steve-card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 
