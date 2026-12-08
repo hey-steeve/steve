@@ -21,6 +21,9 @@ vi.mock(import("../../community/demo"), async (importOriginal) => {
     demoChallenges: demo.demoChallenges.map((challenge) =>
       challenge.id === "five-a-day" ? { ...challenge, days: 1, teams: 1 } : challenge,
     ),
+    demoPeople: demo.demoPeople.map((person) => person.id === "ines" ? {
+      ...person, challenges: [{ challengeId: "steps-10k", teammates: ["Marc", "Léa"] }],
+    } : person),
   };
 });
 
@@ -191,11 +194,10 @@ it("shows friends' challenges, joins one with them and adds a new friend", async
   const view = await mount();
   await openSection(view, "Friends");
   expect(view.textContent).toContain("My friends · 3");
-  const lea = [...view.querySelectorAll(".friends-head")].find((item) => item.textContent?.includes("Léa"));
-  if (!(lea instanceof HTMLButtonElement)) throw new Error("missing Léa");
+  const lea = within(view).getByRole("button", { name: /^Léa/, expanded: false });
   await act(async () => lea.click());
-  expect(view.querySelector(".friends-detail")?.textContent).toContain("Sleep 7 × 7");
-  await act(async () => button(view, "Join them").click());
+  expect(lea.closest("li")?.textContent).toContain("Sleep 7 × 7");
+  await act(async () => within(view).getByRole("button", { name: "Join them: Sleep 7 × 7 with Léa" }).click());
   const sheet = view.querySelector('[role="dialog"]');
   if (!(sheet instanceof HTMLElement)) throw new Error("missing join sheet");
   await act(async () => button(sheet, "Yes, with Léa").click());
@@ -204,12 +206,88 @@ it("shows friends' challenges, joins one with them and adds a new friend", async
 
   await openSection(view, "Friends");
   await act(async () => button(view, "+ Add").click());
-  const sami = [...view.querySelectorAll(".friends-row")].find((row) => row.textContent?.includes("Sami"));
-  const add = sami?.querySelector("button");
-  if (!(add instanceof HTMLButtonElement)) throw new Error("missing add button");
+  const add = within(view).getByRole("button", { name: "Add Sami" });
   await act(async () => add.click());
   expect(view.textContent).toContain("My friends · 4");
-  expect(view.querySelector(".friends-add")?.textContent).not.toContain("Sami");
+  expect(within(view).getByRole("region", { name: "My friends · 4" }).textContent).not.toContain("Sami");
+});
+
+it("starts a friend card collapsed after removing and re-adding the friend", async () => {
+  const view = await mount();
+  const screen = within(view);
+  await openSection(view, "Friends");
+  await act(async () => screen.getByRole("button", { name: /^Léa/, expanded: false }).click());
+  await act(async () => screen.getByRole("button", { name: "Remove Léa from my friends" }).click());
+  expect(screen.queryByRole("button", { name: /^Léa/ })).toBeNull();
+
+  await act(async () => screen.getByRole("button", { name: "+ Add" }).click());
+  const search = screen.getByRole<HTMLInputElement>("textbox", { name: "Search for a person" });
+  await act(async () => setField(search, "Léa"));
+  await act(async () => screen.getByRole("button", { name: "Add Léa" }).click());
+  expect(screen.getByRole("button", { name: /^Léa/ }).getAttribute("aria-expanded")).toBe("false");
+});
+
+it.each([
+  {
+    locale: "en", tab: "Friends", title: "My friends", open: "+ Add", close: "Close", search: "Search for a person",
+    placeholder: "Name or city", noMatch: "No match. Invite them with your code from your profile.", add: "Add",
+    singular: "1 challenge · 1 ongoing · 3 completed", plural: "2 challenges · 2 ongoing · 9 completed",
+    upcoming: "2 challenges · 6 completed", start: "Starts Monday 30 Nov", ongoing: "Ongoing", joined: "Joined",
+    withTeam: "10,000 steps every day · with Marc and Léa", noChallenge: "No challenge right now · 1 completed",
+    remove: (name: string) => `Remove ${name} from my friends`, empty: "Add friends to see their challenges.",
+  },
+  {
+    locale: "fr", tab: "Amis", title: "Mes amis", open: "+ Ajouter", close: "Fermer", search: "Chercher une personne",
+    placeholder: "Nom ou ville", noMatch: "Aucun résultat. Invite cette personne avec le code de ton profil.", add: "Ajouter",
+    singular: "1 défi · 1 en cours · 3 terminés", plural: "2 défis · 2 en cours · 9 terminés",
+    upcoming: "2 défis · 6 terminés", start: "Commence le lundi 30 nov.", ongoing: "En cours", joined: "Déjà rejoint",
+    withTeam: "10,000 steps every day · avec Marc et Léa", noChallenge: "Aucun défi pour le moment · 1 terminé",
+    remove: (name: string) => `Retirer ${name} de mes amis`, empty: "Ajoute des amis pour voir leurs défis.",
+  },
+] as const)("localizes Friends and keeps the search and expansion interactions in $locale", async (copy) => {
+  updateCommunity((state) => joinChallenge(state, "steps-10k", []));
+  const view = await mount(copy.locale);
+  const screen = within(view);
+  await openSection(view, copy.tab);
+  expect(screen.getByRole("heading", { name: `${copy.title} · 3` })).toBeDefined();
+  const lea = screen.getByRole("button", { name: /^Léa/, expanded: false });
+  const ines = screen.getByRole("button", { name: /^Inès/, expanded: false });
+  const marc = screen.getByRole("button", { name: /^Marc/, expanded: false });
+  expect(lea.textContent).toContain(copy.upcoming);
+  expect(ines.textContent).toContain(copy.singular);
+  expect(marc.textContent).toContain(copy.plural);
+  await act(async () => lea.click());
+  expect(screen.getByText(copy.start)).toBeDefined();
+  await act(async () => ines.click());
+  expect(lea.getAttribute("aria-expanded")).toBe("false");
+  expect(screen.queryByText(copy.start)).toBeNull();
+  expect(screen.getByText(copy.ongoing)).toBeDefined();
+  expect(screen.getByText(copy.joined)).toBeDefined();
+  expect(screen.getByText(copy.withTeam)).toBeDefined();
+
+  await act(async () => screen.getByRole("button", { name: copy.open, expanded: false }).click());
+  const search = screen.getByRole<HTMLInputElement>("textbox", { name: copy.search });
+  expect(search.placeholder).toBe(copy.placeholder);
+  await act(async () => setField(search, "zzzz"));
+  expect(screen.getByText(copy.noMatch)).toBeDefined();
+  await act(async () => screen.getByRole("button", { name: copy.close, expanded: true }).click());
+  await act(async () => screen.getByRole("button", { name: copy.open, expanded: false }).click());
+  const reopened = screen.getByRole<HTMLInputElement>("textbox", { name: copy.search });
+  expect(reopened.value).toBe("");
+  await act(async () => setField(reopened, "Paris 10e"));
+  expect(screen.queryByRole("button", { name: `${copy.add} Sami` })).toBeNull();
+  await act(async () => screen.getByRole("button", { name: `${copy.add} Yanis` }).click());
+  expect(screen.getByRole("heading", { name: `${copy.title} · 4` })).toBeDefined();
+  expect(screen.queryByRole("button", { name: `${copy.add} Yanis` })).toBeNull();
+  expect(screen.getByRole("button", { name: /^Yanis/ }).textContent).toContain(copy.noChallenge);
+
+  for (const name of ["Léa", "Inès", "Marc", "Yanis"]) {
+    await act(async () => screen.getByRole("button", { name: new RegExp(`^${name}`), expanded: false }).click());
+    await act(async () => screen.getByRole("button", { name: copy.remove(name) }).click());
+    expect(screen.queryByRole("button", { name: new RegExp(`^${name}`) })).toBeNull();
+  }
+  expect(screen.getByRole("heading", { name: `${copy.title} · 0` })).toBeDefined();
+  expect(screen.getByText(copy.empty)).toBeDefined();
 });
 
 it("creates a private challenge from Discover and lists it under Upcoming", async () => {

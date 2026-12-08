@@ -7,6 +7,7 @@ export { CallBar } from "./call-bar";
 export { CallPanel } from "./call-panel";
 export { CardGrid, CardGridItem } from "./card-grid";
 export { ChallengeCard } from "./challenge-card";
+export { ChallengeFriends } from "./challenge-friends";
 export { ChallengeHistory } from "./challenge-history";
 export { BerriesButton, RewardsList, RewardsWallet } from "./rewards";
 export { Composer } from "./composer";

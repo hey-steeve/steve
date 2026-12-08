@@ -23,3 +23,12 @@ export function challengeDaysLabel(t: (key: CatalogKey) => string, days: number)
 export function challengeTeamsLabel(t: (key: CatalogKey) => string, teams: number): string {
   return t(teams === 1 ? "challenges.partners.teams.one" : "challenges.partners.teams.other").replace("{teams}", String(teams));
 }
+
+export function challengeFriendsSummary(locale: Locale, t: (key: CatalogKey) => string, count: number, ongoing: number, done: number): string {
+  const challenges = count === 0 ? t("challenges.friends.none")
+    : t(count === 1 ? "challenges.friends.count.one" : "challenges.friends.count.other").replace("{count}", String(count));
+  const active = t(ongoing === 1 ? "challenges.friends.active.one" : "challenges.friends.active.other").replace("{count}", String(ongoing));
+  const completed = t(new Intl.PluralRules(locale).select(done) === "one"
+    ? "challenges.friends.completed.one" : "challenges.friends.completed.other").replace("{count}", String(done));
+  return (ongoing === 0 ? [challenges, completed] : [challenges, active, completed]).join(" · ");
+}

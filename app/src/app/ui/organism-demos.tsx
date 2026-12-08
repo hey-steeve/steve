@@ -11,8 +11,8 @@ import { memoryFacts } from "../../profile/memory-facts";
 import { useProfileMemory } from "../../profile/use-profile-memory";
 import { CardSurface, Heading, Icon, IconChip, Text, TimePill } from "../../ui/atoms";
 import { ListRow, StatCard } from "../../ui/molecules";
-import { ActionPanel, AgentStyle, AlanAppLink, BerriesButton, CardGrid, CardGridItem, ChallengeCard, ChallengeHistory, CreateChallengeCard, FindChallengeTeamCard, HeroHeader, PartnerChallengeList, PillNav, ProfileChallenges, ProfileDetails, ProfileEditor, ProfileInvite, ProfileMembership, ProfileMemory, ProfilePlanSwitch, RewardsList, RewardsWallet, SegmentedControl, Sheet, AppointmentList, WeekStrip } from "../../ui/organisms";
-import { challengeDaysLabel, challengeTeamsLabel } from "../challenges/challenges-view";
+import { ActionPanel, AgentStyle, AlanAppLink, BerriesButton, CardGrid, CardGridItem, ChallengeCard, ChallengeFriends, ChallengeHistory, CreateChallengeCard, FindChallengeTeamCard, HeroHeader, PartnerChallengeList, PillNav, ProfileChallenges, ProfileDetails, ProfileEditor, ProfileInvite, ProfileMembership, ProfileMemory, ProfilePlanSwitch, RewardsList, RewardsWallet, SegmentedControl, Sheet, AppointmentList, WeekStrip } from "../../ui/organisms";
+import { challengeDaysLabel, challengeFriendsSummary, challengeTeamsLabel } from "../challenges/challenges-view";
 import { Berry, PartnerLogo, TeamIcon } from "../challenges/community-ui";
 import { agendaAppointments } from "./agenda-fixtures";
 
@@ -29,17 +29,22 @@ const weekDays = [7, 8, 9, 10, 11, 12, 13] as const;
 const challengeSections = ["mine", "discover", "friends"] as const;
 const challengeViews = ["ongoing", "upcoming", "history"] as const;
 const berryGlyph = <span aria-hidden="true">🫐</span>;
+const friendSearchDemo = { id: "sami", name: "Sami", city: "Paris" };
 
 function demoAction() {}
 
 export function OrganismDemos() {
   const t = useT();
+  const locale = useLocale();
   const profile = useProfileMemory();
   const [style, setStyle] = useState(defaultStyle);
   const [demoPlan, setDemoPlan] = useState<Plan>("alan");
   const [inviteReady, setInviteReady] = useState(false);
   const [challengeSection, setChallengeSection] = useState<(typeof challengeSections)[number]>("mine");
   const [challengeView, setChallengeView] = useState<(typeof challengeViews)[number]>("ongoing");
+  const [addingFriend, setAddingFriend] = useState(true);
+  const [friendQuery, setFriendQuery] = useState("");
+  const [openFriend, setOpenFriend] = useState<string | null>("lea");
   const [rewardsPressed, setRewardsPressed] = useState(false);
   const demoMember = isMember(demoPlan);
   const rewardsBalance = demoMember ? demoStartingBerries : null;
@@ -65,7 +70,7 @@ export function OrganismDemos() {
     </CardGrid>
   );
   const [selectedDay, setSelectedDay] = useState("7");
-  const [doctor, dentist] = agendaAppointments(t, useLocale());
+  const [doctor, dentist] = agendaAppointments(t, locale);
   const weekLabel = t("gallery.agenda.week");
   const appointmentLabel = t("gallery.agenda.appointments");
   const days = weekDays.map((day) => {
@@ -303,6 +308,29 @@ export function OrganismDemos() {
             joinAriaLabel: t("challenges.partners.joinNamed").replace("{title}", () => title),
             friendLabel: t("challenges.partners.friend").replace("{friend}", () => demoFriend.name),
           }))} />
+      </div>
+      <div data-ui-preview="organisms/ChallengeFriends">
+        <ChallengeFriends
+          title={t("challenges.friends.title").replace("{count}", "1")}
+          adding={addingFriend} query={friendQuery} openId={openFriend}
+          labels={{
+            openSearch: t("challenges.friends.openSearch"), close: t("challenges.friends.close"),
+            search: t("challenges.friends.search"), placeholder: t("challenges.friends.placeholder"),
+            add: t("challenges.friends.add"), noMatch: t("challenges.friends.noMatch"), empty: t("challenges.friends.empty"),
+            joined: t("challenges.friends.joined"), join: t("challenges.friends.join"),
+          }}
+          people={[friendSearchDemo.name, friendSearchDemo.city].some((value) => value.toLowerCase().includes(friendQuery.trim().toLowerCase()))
+            ? [{ ...friendSearchDemo, avatar: <Text variant="label">{friendSearchDemo.name.charAt(0)}</Text>,
+              addLabel: t("challenges.friends.addNamed").replace("{name}", friendSearchDemo.name) }] : []}
+          friends={[{ id: "lea", name: demoFriend.name, avatar: <Text variant="label">{demoFriend.initial}</Text>,
+            summary: challengeFriendsSummary(locale, t, 1, 0, 6),
+            challenges: challenge ? [{ id: challenge.id, title: challenge.title, detail: challenge.goal,
+              ongoing: false, status: t("challenges.start.tomorrow") }] : [],
+            removeLabel: t("challenges.friends.remove").replace("{name}", demoFriend.name) }]}
+          onToggleAdd={() => { setAddingFriend(!addingFriend); setFriendQuery(""); }}
+          onQueryChange={setFriendQuery} onAdd={demoAction} onRemove={demoAction}
+          onToggleFriend={(id) => setOpenFriend(openFriend === id ? null : id)}
+        />
       </div>
       <div data-ui-preview="organisms/BerriesButton">
         <BerriesButton balance={rewardsBalance} lockedLabel={t("challenges.berries.locked")} glyph={berryGlyph}
