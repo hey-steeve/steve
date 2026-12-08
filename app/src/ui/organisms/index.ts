@@ -27,3 +27,5 @@ export { AgentStyle } from "./agent-style";
 export { ProfilePlanSwitch } from "./profile-plan-switch";
 export { ProfileMembership } from "./profile-membership";
 export { AlanAppLink } from "./alan-app-link";
+export { ProfileChallenges } from "./profile-challenges";
+export { ProfileInvite } from "./profile-invite";

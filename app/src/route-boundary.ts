@@ -4,9 +4,7 @@ export const routes = ["agenda", "booking", "challenges", "chat", "directory", "
 const appDir = "app/src/app/";
 
 // Shrink-only: later screen issues remove rows, never add.
-export const allowlist = [
-  "app/src/app/profile/profile-community.tsx -> app/src/app/challenges/community-ui",
-];
+export const allowlist: readonly string[] = [];
 
 function routeOf(path: string): string | undefined {
   const [route] = path.startsWith(appDir) ? path.slice(appDir.length).split("/") : [];

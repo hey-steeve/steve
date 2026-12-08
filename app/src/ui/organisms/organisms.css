@@ -971,3 +971,88 @@
   background: var(--color-indigo-50);
   overflow-wrap: anywhere;
 }
+
+.ui-profile-challenges > .ui-card-surface,
+.ui-profile-invite > .ui-card-surface {
+  display: grid;
+  gap: var(--space-scale-md);
+}
+
+.ui-profile-challenges__stats,
+.ui-profile-challenges__list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ui-profile-challenges__stats {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-scale-sm);
+}
+
+.ui-profile-challenges__stats > li {
+  display: grid;
+  align-content: start;
+  gap: var(--space-scale-xs);
+  padding: var(--space-scale-sm);
+  border-radius: var(--radius-scale-md);
+  background: var(--color-indigo-50);
+}
+
+.ui-profile-challenges__stats strong {
+  display: flex;
+  align-items: center;
+  gap: var(--space-scale-xs);
+  color: var(--color-heading);
+  font-size: var(--type-scale-size-section-heading);
+  font-weight: var(--type-scale-weight-heading);
+}
+
+.ui-profile-challenges__stats > [data-locked] { background: var(--color-surface); }
+.ui-profile-challenges__stats > [data-locked] strong { color: var(--color-caption); }
+
+.ui-profile-challenges__stats .ui-icon,
+.ui-profile-challenges__berry {
+  flex: none;
+  inline-size: var(--space-scale-md);
+  block-size: var(--space-scale-md);
+}
+
+.ui-profile-challenges__berry {
+  border-radius: var(--radius-scale-pill);
+  background: var(--color-danger);
+}
+
+.ui-profile-challenges__list > li,
+.ui-profile-invite__code {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-scale-sm);
+}
+
+.ui-profile-challenges__list > li { padding-block: var(--space-scale-sm); }
+.ui-profile-challenges__list > li + li { border-top: calc(var(--space-scale-xs) / 4) solid var(--color-border); }
+.ui-profile-challenges__list .ui-text { overflow-wrap: anywhere; }
+.ui-profile-challenges__list .ui-tag { flex: none; }
+
+.ui-profile-challenges__earned {
+  padding: var(--space-scale-xs) var(--space-scale-sm);
+  border-radius: var(--radius-scale-xs);
+  background: var(--chip-teal-tint);
+  color: var(--color-teal-deep);
+  font-size: var(--type-scale-size-caption);
+}
+
+.ui-profile-challenges__earned[data-locked] { background: var(--color-surface); color: var(--color-caption); }
+
+.ui-profile-invite > .ui-card-surface { background: var(--color-cream-card); }
+.ui-profile-invite p { margin: 0; }
+
+.ui-profile-invite__code {
+  padding: var(--space-scale-xs) var(--space-scale-sm) var(--space-scale-xs) var(--space-scale-md);
+  border-radius: var(--radius-scale-sm);
+  background: var(--color-canvas);
+  color: var(--color-indigo-900);
+}

@@ -1,14 +1,16 @@
 "use client";
 
 import { useState } from "react";
+import { demoChallenges, demoFriend, demoStartingBerries, demoStreakDays, referral } from "../../community/demo";
 import { isMember, planLabels, plans, premiumFeatures, type Plan } from "../../community/plan";
 import { useLocale, useT } from "../../i18n";
 import { agentStyleGroups, defaultStyle, previewLine } from "../../profile/agent-style";
+import { challengeHistory } from "../../profile/challenge-history";
 import { memoryFacts } from "../../profile/memory-facts";
 import { useProfileMemory } from "../../profile/use-profile-memory";
 import { CardSurface, Heading, Icon, IconChip, Text, TimePill } from "../../ui/atoms";
 import { ListRow, StatCard } from "../../ui/molecules";
-import { ActionPanel, AgentStyle, AlanAppLink, CardGrid, CardGridItem, HeroHeader, PillNav, ProfileDetails, ProfileEditor, ProfileMembership, ProfileMemory, ProfilePlanSwitch, Sheet, AppointmentList, WeekStrip } from "../../ui/organisms";
+import { ActionPanel, AgentStyle, AlanAppLink, CardGrid, CardGridItem, HeroHeader, PillNav, ProfileChallenges, ProfileDetails, ProfileEditor, ProfileInvite, ProfileMembership, ProfileMemory, ProfilePlanSwitch, Sheet, AppointmentList, WeekStrip } from "../../ui/organisms";
 import { agendaAppointments } from "./agenda-fixtures";
 
 const mascotAvatar = "/mascot/pfp-lavender-profile.webp";
@@ -29,8 +31,10 @@ export function OrganismDemos() {
   const profile = useProfileMemory();
   const [style, setStyle] = useState(defaultStyle);
   const [demoPlan, setDemoPlan] = useState<Plan>("alan");
+  const [inviteReady, setInviteReady] = useState(false);
   const demoMember = isMember(demoPlan);
   const demoPlanKey = demoMember ? "member" : "free";
+  const history = challengeHistory(t);
   const hero = {
     title: t("gallery.hero.title"),
     date: t("gallery.hero.date"),
@@ -222,6 +226,33 @@ export function OrganismDemos() {
           }, t("profile.plan.withAlan"))}
           previewLabel={t("profile.agentStyle.example")}
           preview={previewLine(style, t)}
+        />
+      </div>
+      <div data-ui-preview="organisms/ProfileChallenges">
+        <ProfileChallenges
+          title={t("profile.challenges.title")} completed={history.length}
+          streak={t("profile.challenges.days").replace("{days}", String(demoStreakDays))}
+          berries={demoMember ? demoStartingBerries : null}
+          labels={{
+            completed: t("profile.challenges.completed"), streak: t("profile.challenges.streak"),
+            berries: t(demoMember ? "profile.challenges.berries" : "profile.challenges.berriesLocked"),
+            ongoing: t("profile.challenges.ongoing"),
+          }}
+          ongoing={demoChallenges.slice(0, 1).map(({ id, title }) => ({
+            id, title, team: t("profile.challenges.team").replace("{names}", demoFriend.name),
+          }))}
+          history={history}
+        />
+      </div>
+      <div data-ui-preview="organisms/ProfileInvite">
+        <ProfileInvite
+          title={t("profile.invite.title")} code={referral.code} shareLabel={t("profile.invite.share")}
+          description={t("profile.invite.description").replace("{berries}", String(referral.berries))}
+          summary={t("profile.invite.summary")
+            .replace("{invited}", String(referral.invited))
+            .replace("{finished}", String(referral.joined))}
+          status={inviteReady ? t("profile.invite.ready") : null}
+          onShare={() => setInviteReady(true)}
         />
       </div>
     </>

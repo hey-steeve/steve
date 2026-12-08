@@ -12,8 +12,6 @@ export const legacyRawStyleCss = [
   "app/src/app/directory/directory.css",
   "app/src/app/feature-shell.css",
   "app/src/app/globals.css",
-  "app/src/app/profile/profile-community.css",
-  "app/src/app/profile/profile.css",
   "app/src/app/search-bar.css",
   "app/src/app/tab-bar.css",
 ];
