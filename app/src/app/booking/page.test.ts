@@ -21,6 +21,8 @@ const search = vi.mocked(searchBookingPractitioners);
 const resolve = vi.mocked(resolvePractitionerSelection);
 const filters = { specialty: "généraliste", postalCode: "75011" };
 const searchHref = "/booking?specialty=g%C3%A9n%C3%A9raliste&postalCode=75011";
+const filteredQuery = { ...filters, maxDistanceKm: "5", conventionnement: "secteur-2-optam" };
+const filteredSearchHref = `${searchHref}&maxDistanceKm=5&conventionnement=secteur-2-optam`;
 const demo: BookingPractitioner = {
   source: "scripted",
   rpps: "10000000001",
@@ -69,6 +71,14 @@ it("starts at step one with a GET form and does not search before submission", a
   const postcode = within(form).getByRole("textbox", { name: "Code postal" });
   expect(postcode.getAttribute("name")).toBe("postalCode");
   expect(postcode.getAttribute("pattern")).toBe("[0-9]{5}");
+  const distance = within(form).getByRole<HTMLSelectElement>("combobox", { name: /Distance maximale/ });
+  expect(distance.value).toBe("");
+  expect(Array.from(distance.options, ({ value }) => value)).toEqual(["", "2", "5", "10"]);
+  const sector = within(form).getByRole<HTMLSelectElement>("combobox", { name: "Secteur de conventionnement" });
+  expect(sector.value).toBe("");
+  expect(Array.from(sector.options, ({ value }) => value)).toEqual([
+    "", "secteur-1", "secteur-2", "secteur-2-optam", "non-conventionne",
+  ]);
   expect(within(form).getByRole("button", { name: "Rechercher" }).getAttribute("type")).toBe("submit");
   expect(screen.queryByRole("alert")).toBeNull();
   expect(search).not.toHaveBeenCalled();
@@ -77,12 +87,13 @@ it("starts at step one with a GET form and does not search before submission", a
 
 it("renders result rows with RPPS links, retained search fields, and source-specific Demo tags", async () => {
   search.mockResolvedValue({ kind: "results", practitioners: [demo, live] });
-  const { container } = await renderBooking(filters);
-  expect(search).toHaveBeenCalledExactlyOnceWith(filters);
+  const { container } = await renderBooking(filteredQuery);
+  expect(search).toHaveBeenCalledExactlyOnceWith(filteredQuery);
   expect(within(screen.getByRole("search")).getByRole("searchbox").getAttribute("value")).toBe(filters.specialty);
   expect(screen.getByRole("textbox", { name: "Code postal" }).getAttribute("value")).toBe(filters.postalCode);
+  expect(Object.fromEntries(new FormData(screen.getByRole<HTMLFormElement>("search")))).toEqual(filteredQuery);
   const results = within(screen.getByRole("list", { name: "Praticiens trouvés" }));
-  const rppsLink = (rpps: string) => `/booking?practitioner=${rpps}&specialty=g%C3%A9n%C3%A9raliste&postalCode=75011`;
+  const rppsLink = (rpps: string) => filteredSearchHref.replace("?", `?practitioner=${rpps}&`);
   expect(results.getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual([
     rppsLink(demo.rpps), rppsLink(live.rpps),
   ]);
@@ -103,14 +114,40 @@ it("shows inline guidance for an unrecognized specialty", async () => {
   search.mockResolvedValue({ kind: "invalid" });
   await renderBooking({ ...filters, specialty: "spécialité inconnue" });
   expect(within(screen.getByRole("search")).getByRole("alert").textContent).toBe(
-    "Indique une spécialité de l’annuaire et un code postal à 5 chiffres.",
+    "Vérifie la spécialité, le code postal à 5 chiffres et les filtres sélectionnés.",
   );
 });
 
-it("shows inline guidance for a malformed postcode without searching", async () => {
-  await renderBooking({ ...filters, postalCode: "7501" });
+it.each([
+  [{ specialty: " " }, "5"],
+  [{ postalCode: "7501" }, "5"],
+  [{ maxDistanceKm: "3" }, ""],
+] as const)("shows inline guidance and retains valid selections for %j", async (invalid, maxDistanceKm) => {
+  const query = { ...filteredQuery, ...invalid };
+  await renderBooking(query);
+  const form = screen.getByRole<HTMLFormElement>("search");
+  expect(within(form).getByRole("alert")).toBeDefined();
+  expect(Object.fromEntries(new FormData(form))).toEqual({ ...query, maxDistanceKm });
+  expect(search).not.toHaveBeenCalled();
+});
+
+it.each([
+  { maxDistanceKm: "3" },
+  { conventionnement: "secteur-3" },
+  { maxDistanceKm: ["2", "5"] },
+  { conventionnement: ["secteur-1"] },
+])("shows an inline error without searching for an invalid filter (%j)", async (invalid) => {
+  await renderBooking({ ...filters, ...invalid });
   expect(within(screen.getByRole("search")).getByRole("alert")).toBeDefined();
   expect(search).not.toHaveBeenCalled();
+});
+
+it("treats the unfiltered form options as absent", async () => {
+  search.mockResolvedValue({ kind: "empty" });
+  await renderBooking({ ...filters, maxDistanceKm: "", conventionnement: "" }, "en");
+  expect(search).toHaveBeenCalledExactlyOnceWith(filters);
+  expect(screen.getByRole("option", { name: "Any distance", selected: true })).toBeDefined();
+  expect(screen.getByRole("option", { name: "All sectors", selected: true })).toBeDefined();
 });
 
 it.each([
@@ -129,7 +166,7 @@ it.each([
   ["en", live, "Noé Brumelac", "Sector 2 with Optam", "Steve calls for you", "Back"],
 ] as const)("shows the selected practitioner and call action in %s", async (locale, item, name, sector, call, back) => {
   resolve.mockResolvedValue({ kind: "selected", practitioner: item });
-  const fromSearch = locale === "fr" ? filters : {};
+  const fromSearch = locale === "fr" ? filteredQuery : {};
   const { container } = await renderBooking({ practitioner: item.rpps, ...fromSearch }, locale);
   expect(resolve).toHaveBeenCalledExactlyOnceWith(item.rpps);
   expect(search).not.toHaveBeenCalled();
@@ -143,7 +180,7 @@ it.each([
   expectDemoTags(container, [{ id: item.rpps, source: item.source }], locale);
   const action = screen.getByRole("button", { name: call });
   expect(action.hasAttribute("disabled")).toBe(false);
-  expect(screen.getByRole("link", { name: back }).getAttribute("href")).toBe(locale === "fr" ? searchHref : "/booking");
+  expect(screen.getByRole("link", { name: back }).getAttribute("href")).toBe(locale === "fr" ? filteredSearchHref : "/booking");
 });
 
 it("renders not-found for an unknown RPPS without substituting a demo practitioner", async () => {

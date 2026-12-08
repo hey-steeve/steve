@@ -1,9 +1,12 @@
 import { conventionnements, type Conventionnement } from "@steve/shared";
 
+export const directoryDistances = ["2", "5", "10"] as const;
+
 export type DirectoryFilters = {
   readonly specialty: string;
   readonly postalCode: string;
   readonly conventionnement?: Conventionnement;
+  readonly maxDistanceKm?: typeof directoryDistances[number];
 };
 
 export const sectorLabels: Record<Conventionnement, string> = {
@@ -13,7 +16,17 @@ export const sectorLabels: Record<Conventionnement, string> = {
   "non-conventionne": "Not contracted",
 };
 
-export function parseDirectoryFilters(value: unknown): DirectoryFilters | undefined {
+export function parseDirectorySelections({ maxDistanceKm, conventionnement }: {
+  maxDistanceKm?: unknown;
+  conventionnement?: unknown;
+}) {
+  return {
+    maxDistanceKm: directoryDistances.find((entry) => entry === maxDistanceKm),
+    conventionnement: conventionnements.find((entry) => entry === conventionnement),
+  };
+}
+
+export function parseDirectoryFilters(value: unknown, { includeDistance = true } = {}): DirectoryFilters | undefined {
   if (typeof value !== "object" || value === null || !("specialty" in value) || !("postalCode" in value)) {
     return;
   }
@@ -25,7 +38,13 @@ export function parseDirectoryFilters(value: unknown): DirectoryFilters | undefi
     return;
   }
   const sector = "conventionnement" in value ? value.conventionnement : undefined;
-  const conventionnement = conventionnements.find((entry) => entry === sector);
+  const distance = includeDistance && "maxDistanceKm" in value ? value.maxDistanceKm : undefined;
+  const { maxDistanceKm, conventionnement } = parseDirectorySelections({ maxDistanceKm: distance, conventionnement: sector });
   if (sector !== undefined && conventionnement === undefined) return;
-  return { specialty, postalCode, ...(conventionnement === undefined ? {} : { conventionnement }) };
+  if (distance !== undefined && maxDistanceKm === undefined) return;
+  return {
+    specialty, postalCode,
+    ...(maxDistanceKm === undefined ? {} : { maxDistanceKm }),
+    ...(conventionnement === undefined ? {} : { conventionnement }),
+  };
 }
