@@ -16,6 +16,7 @@ export { PillNav } from "./pill-nav";
 export { BookingCallButton, PractitionerDetail, PractitionerResults, PractitionerSearch } from "./practitioner";
 export { Sheet } from "./sheet";
 export { AppointmentList } from "./appointment-list";
+export { ThinkingTrace } from "./thinking-trace";
 export { Transcript } from "./transcript";
 export { WeekStrip } from "./week-strip";
 export { TrendChart, type InsightSource } from "./trend-chart";

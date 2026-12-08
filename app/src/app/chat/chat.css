@@ -452,6 +452,10 @@
   transform: translateY(-50%);
 }
 
+.chat-column > .ui-detail-template > .ui-sheet > :is(.ui-call-bar, .ui-call-panel) {
+  margin: var(--space-scale-sm) var(--page-pad) 0;
+}
+
 .chat-dock {
   flex: none;
   width: 100%;

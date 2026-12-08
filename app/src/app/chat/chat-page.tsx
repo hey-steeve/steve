@@ -467,7 +467,7 @@ function ChatScreen(props: ChatPageProps & {
       if (conversation.current !== ticket) {
         return;
       }
-      const base = baseSteps(parseTriageOutcome(triageLabel(response)));
+      const base = baseSteps(parseTriageOutcome(triageLabel(response)), t);
       if (!response.ok) {
         setLiveTrace(undefined);
         const calls = response.status === 502 ? parseChatCalls(payload) : undefined;
@@ -518,7 +518,7 @@ function ChatScreen(props: ChatPageProps & {
     setPendingDirectory(filters);
     setLiveTrace({
       startedAt: traceStart.current,
-      steps: [...base, searchStep(filters, { kind: "searching" })],
+      steps: [...base, searchStep(filters, { kind: "searching" }, t)],
     });
     let result: DirectoryResult;
     try {
@@ -536,8 +536,9 @@ function ChatScreen(props: ChatPageProps & {
         result.kind === "found"
           ? { kind: "found", count: result.practitioners.length, demo: result.demo }
           : { kind: "failed" },
+        t,
       ),
-      answerStep,
+      answerStep(t),
     ]);
     const count = result.kind === "found" ? result.practitioners.length : 0;
     const content = result.kind === "failed"
@@ -668,11 +669,7 @@ function ChatScreen(props: ChatPageProps & {
   if (liveTrace !== undefined && pendingDirectory !== undefined) {
     transcriptMessages.push({
       id: "live-trace", role: "agent", text: "", avatar: <SteveAvatar />,
-      footer: (
-        <div role="status" aria-live="polite" aria-label="Steve is thinking">
-          <LiveTrace steps={liveTrace.steps} startedAt={liveTrace.startedAt} />
-        </div>
-      ),
+      footer: <LiveTrace steps={liveTrace.steps} startedAt={liveTrace.startedAt} />,
     });
   } else if (exchange === "awaiting") {
     transcriptMessages.push({

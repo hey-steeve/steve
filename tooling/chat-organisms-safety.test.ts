@@ -9,6 +9,7 @@ const scannedFiles = [
   "ui/organisms/call-bar.tsx",
   "ui/organisms/composer.tsx",
   "ui/organisms/transcript.tsx",
+  "ui/organisms/thinking-trace.tsx",
   "ui/organisms/organisms.css",
   "ui/organisms/index.ts",
   "app/ui/chat-organism-demos.tsx",
