@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 
+import { readFileSync } from "node:fs";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it } from "vitest";
@@ -33,6 +34,12 @@ async function mount(node: ReturnType<typeof createElement>): Promise<HTMLDivEle
   });
   return container;
 }
+
+it("imports the feature shell stylesheet for the community cards", () => {
+  const moduleUrl = import.meta.url;
+  const source = readFileSync(new URL("./profile-community.tsx", moduleUrl), "utf8");
+  expect(source).toMatch(/^import "\.\.\/feature-shell\.css";$/m);
+});
 
 it("shows challenge stats, the current challenge and past rewards", async () => {
   updateCommunity((state) => joinChallenge(state, "sleep-7x7", ["Léa"]));

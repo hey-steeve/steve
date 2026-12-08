@@ -14,7 +14,7 @@ export function ProfilePlanSwitch<PlanId extends string>({
   label, plan, options, onSelect,
 }: ProfilePlanSwitchProps<PlanId>) {
   return (
-    <section className="ui-profile-plan-switch" aria-label={label}>
+    <div className="ui-profile-plan-switch">
       <Text variant="caption">{label}</Text>
       <div className="ui-profile-plan-switch__options" role="radiogroup" aria-label={label}>
         {options.map(({ id, label: optionLabel, logo }) => (
@@ -24,6 +24,6 @@ export function ProfilePlanSwitch<PlanId extends string>({
           </Button>
         ))}
       </div>
-    </section>
+    </div>
   );
 }
