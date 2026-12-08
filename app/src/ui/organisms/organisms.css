@@ -734,3 +734,57 @@
 }
 
 .ui-profile-details select { margin-inline-start: auto; }
+
+.ui-profile-editor > .ui-card-surface,
+.ui-profile-editor__panel,
+.ui-profile-editor form,
+.ui-profile-editor form label,
+.ui-profile-editor__history {
+  display: grid;
+  gap: var(--space-scale-sm);
+}
+
+.ui-profile-editor__actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-scale-sm);
+}
+
+.ui-profile-editor__panel > form + form {
+  padding-block-start: var(--space-scale-sm);
+  border-block-start: var(--card-line);
+}
+
+.ui-profile-editor form button { justify-self: start; }
+
+.ui-profile-editor :is(input, textarea) {
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-block-size: calc(var(--space-scale-4xl) + var(--space-scale-xs));
+  padding: var(--space-scale-sm);
+  border: var(--card-line);
+  border-radius: var(--radius-scale-md);
+  background: var(--color-canvas);
+  color: var(--color-foreground);
+  font: inherit;
+}
+
+.ui-profile-editor textarea { resize: vertical; }
+.ui-profile-editor :is(input, textarea)::placeholder { color: var(--color-caption); }
+.ui-profile-editor :is(input, textarea):focus-visible {
+  outline: calc(var(--space-scale-xs) / 2) solid var(--color-primary);
+  outline-offset: var(--space-scale-xs);
+}
+
+.ui-profile-editor__history { list-style: none; padding: 0; margin: 0; }
+.ui-profile-editor__history > li {
+  display: grid;
+  gap: var(--space-scale-xs);
+  padding-block-start: var(--space-scale-sm);
+  border-block-start: var(--card-line);
+  overflow-wrap: anywhere;
+}
+
+.ui-profile-editor :is([role="alert"], [role="status"]) { margin: 0; }
+.ui-profile-editor [role="alert"] { color: var(--color-danger); }

@@ -450,6 +450,7 @@ export const fr = {
   "profile.sections": "Sections du profil",
   "profile.history.title": "Antécédents déclarés",
   "profile.history.description": "Informations déclarées, conservées sans interprétation médicale.",
+  "profile.history.empty": "Aucun antécédent déclaré.",
   "profile.history.seen": "Consultation le {date}",
   "profile.note.label": "Ajouter une note déclarée",
   "profile.note.placeholder": "P. ex. rendez-vous de suivi prévu en décembre",

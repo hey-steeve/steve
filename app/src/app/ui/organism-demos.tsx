@@ -2,9 +2,10 @@
 
 import { useState } from "react";
 import { useLocale, useT } from "../../i18n";
+import { useProfileMemory } from "../../profile/use-profile-memory";
 import { CardSurface, Heading, Icon, IconChip, Text, TimePill } from "../../ui/atoms";
 import { ListRow, StatCard } from "../../ui/molecules";
-import { ActionPanel, CardGrid, CardGridItem, HeroHeader, PillNav, ProfileDetails, Sheet, AppointmentList, WeekStrip } from "../../ui/organisms";
+import { ActionPanel, CardGrid, CardGridItem, HeroHeader, PillNav, ProfileDetails, ProfileEditor, Sheet, AppointmentList, WeekStrip } from "../../ui/organisms";
 import { agendaAppointments } from "./agenda-fixtures";
 
 const mascotAvatar = "/mascot/pfp-lavender-profile.webp";
@@ -22,6 +23,7 @@ function demoAction() {}
 
 export function OrganismDemos() {
   const t = useT();
+  const profile = useProfileMemory();
   const hero = {
     title: t("gallery.hero.title"),
     date: t("gallery.hero.date"),
@@ -151,14 +153,25 @@ export function OrganismDemos() {
       <section className="ui-gallery-stack" data-ui-preview="organisms/ProfileDetails">
         <Heading level={2}>{t("profile.title")}</Heading>
         <ProfileDetails
-          identity={{ givenName: "Peter", familyName: "Parker", ageYears: 32, children: [{ givenName: "Lina", ageYears: 4 }] }}
+          identity={profile.memory.identity}
           planLabel={t("profile.plan.member")}
           source="scripted"
-          preferences={[]}
-          onRemovePreference={demoAction}
+          preferences={profile.memory.preferences}
+          onRemovePreference={profile.removePreference}
           onLocaleChange={demoAction}
         />
       </section>
+      <div data-ui-preview="organisms/ProfileEditor">
+        <ProfileEditor
+          declaredHistory={profile.memory.declaredHistory}
+          situation={profile.memory.identity.situation}
+          source="scripted"
+          feedback={profile.feedback}
+          onClearFeedback={profile.clearFeedback}
+          onAddPreference={profile.addPreference}
+          onAddNote={profile.addNote}
+        />
+      </div>
     </>
   );
 }
