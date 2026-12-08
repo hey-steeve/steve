@@ -55,7 +55,8 @@ it("renders identity, family and preferences on the detail page", async () => {
   expect(family.getByText("Lina")).toBeDefined();
   expect(family.getByText("4 years old")).toBeDefined();
   expect(screen.getByRole("region", { name: "Preferences" })).toBeDefined();
-  expect(screen.getByRole("button", { name: "Declared history" }).getAttribute("aria-expanded")).toBe("false");
+  const editor = within(screen.getByRole("region", { name: "Profile sections" }));
+  expect(editor.getByRole("button", { name: "Declared history" }).getAttribute("aria-expanded")).toBe("false");
   expect(screen.queryByText("Historique des appels")).toBeNull();
 });
 
@@ -64,26 +65,29 @@ it("displays preferences and declared history from @steve/profile", async () => 
   const preferences = within(screen.getByRole("region", { name: "Preferences" }));
   expect(preferences.getByText(/Créneaux après 18 h en semaine/)).toBeDefined();
 
-  fireEvent.click(screen.getByRole("button", { name: "Declared history" }));
-  const declared = within(screen.getByRole("region", { name: "Declared history" }));
+  const editor = within(screen.getByRole("region", { name: "Profile sections" }));
+  fireEvent.click(editor.getByRole("button", { name: "Declared history" }));
+  const declared = within(editor.getByRole("region", { name: "Declared history" }));
   expect(declared.getByText(/Céleste Vandroux/)).toBeDefined();
   expect(declared.getByText(/without medical interpretation/)).toBeDefined();
 });
 
 it("adds a preference via the in-memory profile store and rejects duplicates", async () => {
   await mountEnglish();
-  fireEvent.click(screen.getByRole("button", { name: "Edit my profile" }));
+  const editor = within(screen.getByRole("region", { name: "Profile sections" }));
+  fireEvent.click(editor.getByRole("button", { name: "Edit my profile" }));
+  const edit = within(editor.getByRole("region", { name: "Edit my profile" }));
   const preference = "Secteur 1 uniquement";
-  const input = screen.getByRole("textbox", { name: "Add a preference" });
-  const save = screen.getByRole("button", { name: "Save preference" });
+  const input = edit.getByRole("textbox", { name: "Add a preference" });
+  const save = edit.getByRole("button", { name: "Save preference" });
   fireEvent.input(input, { target: { value: preference } });
   fireEvent.click(save);
-  expect(screen.getByRole("status").textContent).toBe("Preference added.");
+  expect(editor.getByRole("status").textContent).toBe("Preference added.");
   expect(within(screen.getByRole("list", { name: "Saved preferences" })).getByText(preference)).toBeDefined();
 
   fireEvent.input(input, { target: { value: preference } });
   fireEvent.click(save);
-  expect(screen.getByRole("alert").textContent).toBe("This preference is already saved.");
+  expect(editor.getByRole("alert").textContent).toBe("This preference is already saved.");
   expect(within(screen.getByRole("list", { name: "Saved preferences" })).getAllByText(preference)).toHaveLength(1);
 });
 
@@ -91,12 +95,13 @@ it("removes a deleted preference from the preferences and memory cards", async (
   await mountEnglish();
   const card = within(screen.getByRole("region", { name: "I remember you" }));
   const preferences = within(screen.getByRole("list", { name: "Saved preferences" }));
+  const editor = within(screen.getByRole("region", { name: "Profile sections" }));
   const preference = "Créneaux après 18 h en semaine, ou le samedi matin.";
   expect(card.getByText(preference)).toBeDefined();
 
   fireEvent.click(preferences.getByRole("button", { name: `Remove ${preference}` }));
 
-  expect(screen.getByRole("status").textContent).toBe("Preference removed.");
+  expect(editor.getByRole("status").textContent).toBe("Preference removed.");
   expect(card.queryByText(preference)).toBeNull();
   expect(preferences.queryByText(preference)).toBeNull();
 });

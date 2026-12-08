@@ -81,28 +81,84 @@ it("preserves the layout's 28 existing variables and values", () => {
   }
 });
 
+function selectors(list: string): string[] {
+  const result: string[] = [];
+  let start = 0;
+  let depth = 0;
+  for (const { 0: token, index } of list.matchAll(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[()[\],]/g)) {
+    if (token === "(" || token === "[") depth += 1;
+    if (token === ")" || token === "]") depth -= 1;
+    if (token === "," && depth === 0) {
+      result.push(list.slice(start, index).trim());
+      start = index + 1;
+    }
+  }
+  return [...result, list.slice(start).trim()];
+}
+
+function cssRules(css: string) {
+  const uncommented = css.replace(/\/\*[\s\S]*?\*\//g, "");
+  return Array.from(uncommented.matchAll(/([^{};]+)\{([^{}]*)\}/g), ([, list = "", body = ""]) => ({
+    selectors: selectors(list),
+    declared: Array.from(body.matchAll(/(?:^|;)\s*(--[\w-]+)\s*:/g), ([, name = ""]) => name),
+    referenced: Array.from(body.matchAll(/\bvar\(\s*(--[\w-]+)\s*(?=[,)])/gi), ([, name = ""]) => name),
+  }));
+}
+
+function component(selector: string): string {
+  const leadingClass = /^\.[\w-]+/.exec(selector)?.[0];
+  return leadingClass?.split(/__|--/)[0] ?? selector;
+}
+
+function outOfScopeReferences(rules: ReturnType<typeof cssRules>, globals: ReadonlySet<string>) {
+  const scopes = new Map<string, Set<string>>();
+  for (const { selectors, declared } of rules) {
+    for (const name of declared) {
+      const owners = scopes.get(name) ?? new Set<string>();
+      for (const selector of selectors) owners.add(component(selector));
+      scopes.set(name, owners);
+    }
+  }
+
+  return rules.flatMap(({ selectors, referenced }) => selectors.flatMap((selector) =>
+    referenced
+      .filter((name) => !globals.has(name) && !scopes.get(name)?.has(component(selector)))
+      .map((name) => `${selector} uses ${name}`),
+  ));
+}
+
+it.each([
+  [".b", [".b uses --only-in-a"]],
+  [".a", []],
+  [".a__field :is(input, textarea), .a--active", []],
+  [".a__field, .b", [".b uses --only-in-a"]],
+])("checks component-local CSS variables in %s", (selector, violations) => {
+  const rules = cssRules(`.a { --only-in-a: 1px solid red; } ${selector} { border: var(--only-in-a); }`);
+  expect(outOfScopeReferences(rules, new Set())).toEqual(violations);
+});
+
 it("resolves CSS variable references across app/src", () => {
-  const declared = new Set(tokenCssVariables().map(([name]) => name));
-  declared.add("--font-alan-sans");
-  const referenced = new Set<string>();
+  const globals = new Set(tokenCssVariables().map(([name]) => name));
+  globals.add("--font-alan-sans");
   const src = new URL("../../", import.meta.url);
   const files = globSync("**/*.css", { cwd: src });
   expect(files.length).toBeGreaterThan(0);
 
-  for (const file of files) {
-    const css = readFileSync(new URL(file, src), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
-    for (const [, name] of css.matchAll(/(?:^|[;{])\s*(--[\w-]+)\s*:/g)) {
-      if (name !== undefined) declared.add(name);
-    }
-    for (const [, name] of css.matchAll(/\bvar\(\s*(--[\w-]+)\s*(?=[,)])/gi)) {
-      if (name !== undefined) referenced.add(name);
-    }
+  const stylesheets = files.map((file) => ({ file, rules: cssRules(readFileSync(new URL(file, src), "utf8")) }));
+  const rules = stylesheets.flatMap(({ rules }) => rules);
+  for (const rule of rules.filter(({ selectors }) => selectors.includes(":root"))) {
+    for (const name of rule.declared) globals.add(name);
   }
+  const declared = new Set([...globals, ...rules.flatMap((rule) => rule.declared)]);
+  const referenced = new Set(rules.flatMap((rule) => rule.referenced));
 
   const unresolved = [...referenced].filter((name) =>
     !declared.has(name) && !LEGACY_UNRESOLVED.has(name),
   );
   expect(unresolved.sort(), "Unresolved CSS variables").toEqual([]);
+
+  const uiRules = stylesheets.filter(({ file }) => file.startsWith("ui/")).flatMap(({ rules }) => rules);
+  expect(outOfScopeReferences(uiRules, globals), "Out-of-scope UI CSS variables").toEqual([]);
 });
 
 it.each([

@@ -31,24 +31,6 @@
   line-height: 1.2;
 }
 
-.profile-entry-list {
-  display: grid;
-  gap: 10px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.profile-entry {
-  display: grid;
-  gap: 4px;
-  padding: 12px 14px;
-  border-radius: var(--radius-lg);
-  background: var(--neutral-50);
-  color: var(--color-foreground);
-  font-size: 14px;
-}
-
 .profile-entry-row {
   display: flex;
   align-items: center;
@@ -67,11 +49,6 @@
   color: var(--color-heading);
   font-size: 13px;
   font-weight: var(--font-weight-heading);
-}
-
-.profile-form {
-  display: grid;
-  gap: 12px;
 }
 
 .profile-plan {
