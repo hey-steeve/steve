@@ -16,7 +16,9 @@ COPY features/agenda/package.json features/agenda/package.json
 COPY features/booking/package.json features/booking/package.json
 COPY features/conversation/package.json features/conversation/package.json
 COPY features/directory/package.json features/directory/package.json
+COPY features/health/package.json features/health/package.json
 COPY features/inbox/package.json features/inbox/package.json
+COPY features/insights/package.json features/insights/package.json
 COPY features/profile/package.json features/profile/package.json
 COPY features/reminders/package.json features/reminders/package.json
 COPY features/triage/package.json features/triage/package.json
