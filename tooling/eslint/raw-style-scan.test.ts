@@ -76,7 +76,6 @@ const BASELINE = Object.freeze({
     "app/src/app/chat/home-community.css",
     "app/src/app/chat/home-customize.css",
     "app/src/app/chat/home-view.css",
-    "app/src/app/directory/directory.css",
     "app/src/app/feature-shell.css",
     "app/src/app/globals.css",
     "app/src/app/reminders/reminders.css",

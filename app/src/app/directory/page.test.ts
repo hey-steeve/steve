@@ -1,104 +1,50 @@
-// @vitest-environment happy-dom
+import { redirect } from "next/navigation";
+import { beforeEach, expect, it, vi } from "vitest";
+import DirectoryPage from "./page";
 
-import { act, createElement } from "react";
-import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, it } from "vitest";
-import DirectoryPage from "./page.js";
+vi.mock("next/navigation", () => ({ redirect: vi.fn() }));
 
-let root: Root;
-let container: HTMLDivElement;
-
-beforeEach(async () => {
-  Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
-  container = document.createElement("div");
-  document.body.append(container);
-  root = createRoot(container);
-  await act(async () => root.render(createElement(DirectoryPage)));
+beforeEach(() => {
+  vi.mocked(redirect).mockClear();
 });
 
-afterEach(async () => {
-  await act(async () => root.unmount());
-  container.remove();
-  Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
+it("redirects to Booking without a query when search params are absent", async () => {
+  await DirectoryPage({});
+  expect(redirect).toHaveBeenCalledExactlyOnceWith("/booking");
 });
 
-function input(selector: string): HTMLInputElement {
-  const field = container.querySelector(selector);
-  if (!(field instanceof HTMLInputElement)) throw new Error(`Missing input ${selector}`);
-  return field;
-}
-
-async function changeInput(field: HTMLInputElement, value: string) {
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(field, value);
-    field.dispatchEvent(new InputEvent("input", { bubbles: true }));
+it("forwards and encodes all Booking search parameters", async () => {
+  await DirectoryPage({
+    searchParams: Promise.resolve({
+      specialty: "médecine générale",
+      postalCode: "75011",
+      practitioner: "10000000001",
+      maxDistanceKm: "2",
+      conventionnement: "secteur-1",
+    }),
   });
-}
-
-async function clickButton(label: string) {
-  const button = Array.from(container.querySelectorAll("button")).find((item) => item.textContent === label);
-  if (!button) throw new Error(`Missing button ${label}`);
-  await act(async () => button.click());
-}
-
-function names() {
-  return Array.from(container.querySelectorAll("h3"), (item) => item.textContent);
-}
-
-it("renders the default practitioners in distance order with their contact details", () => {
-  expect(container.querySelector('a[href="/"]')?.textContent).toContain("Back");
-  expect(input('[aria-label="Specialty"]').value).toBe("General practitioner");
-  expect(input('[autocomplete="postal-code"]').value).toBe("75011");
-  expect(names()).toEqual(["Camille Lunéval", "Noé Brumelac"]);
-  const card = container.querySelector(".directory-card")?.textContent;
-  for (const detail of ["General practice", "Sector 1", "1 rue des Nuages Mauves, 75011 Paris", "1.2 km", "00 00 00 00 01"]) {
-    expect(card).toContain(detail);
-  }
+  expect(redirect).toHaveBeenCalledExactlyOnceWith(
+    "/booking?specialty=m%C3%A9decine+g%C3%A9n%C3%A9rale&postalCode=75011&practitioner=10000000001&maxDistanceKm=2&conventionnement=secteur-1",
+  );
 });
 
-it("shows an empty state and restores the defaults when resetting", async () => {
-  await clickButton("Paediatrician");
-  expect(container.textContent).toContain("No practitioner found for these criteria.");
-  expect(names()).toEqual([]);
-  await clickButton("Reset filters");
-  expect(container.textContent).not.toContain("No practitioner found");
-  expect(names()).toEqual(["Camille Lunéval", "Noé Brumelac"]);
-});
-
-it("combines optional postal, sector, and distance filters", async () => {
-  await changeInput(input('[autocomplete="postal-code"]'), "");
-  expect(names()).toContain("Lina Ormelune");
-  await clickButton("Sector 1");
-  expect(names()).toEqual(["Camille Lunéval", "Lina Ormelune"]);
-  const select = container.querySelector("select");
-  if (!select) throw new Error("Missing distance selector");
-  await act(async () => {
-    select.value = "2";
-    select.dispatchEvent(new Event("change", { bubbles: true }));
+it("ignores the Booking demo scenario and unknown query parameters", async () => {
+  await DirectoryPage({
+    searchParams: Promise.resolve({
+      practitioner: "10000000001",
+      scenario: "refused",
+      unknown: "ignored",
+    }),
   });
-  expect(names()).toEqual(["Camille Lunéval"]);
+  expect(redirect).toHaveBeenCalledExactlyOnceWith("/booking?practitioner=10000000001");
 });
 
 it.each([
-  ['[aria-label="Specialty"]', "Astronaute", "Specialty not recognised. Try for example GP, dermatologist or dentist."],
-  ['[autocomplete="postal-code"]', "7501", "Invalid postcode (5 digits expected)."],
-])("shows an inline validation error for %s", async (selector, value, message) => {
-  const field = input(selector);
-  await changeInput(field, value);
-  expect(field.getAttribute("aria-invalid")).toBe("true");
-  const alert = container.querySelector('[role="alert"]');
-  expect(alert?.textContent).toBe(message);
-  expect(field.getAttribute("aria-describedby")).toBe(alert?.id);
-  expect(names()).toEqual([]);
-  expect(container.textContent).not.toContain("No practitioner found");
-});
-
-it("links each practitioner card to the booking page with their RPPS", () => {
-  const links = Array.from(container.querySelectorAll(".directory-card a.directory-book"), (item) =>
-    item.getAttribute("href"),
-  );
-  expect(links).toHaveLength(2);
-  for (const href of links) {
-    expect(href).toMatch(/^\/booking\?practitioner=\d+$/);
-  }
+  { params: { specialty: ["dentiste"], postalCode: "75011" }, href: "/booking?postalCode=75011" },
+  { params: { specialty: "dentiste", postalCode: ["75011", "75012"] }, href: "/booking?specialty=dentiste" },
+  { params: { specialty: ["dentiste"], postalCode: ["75011"], practitioner: ["10000000001"],
+    maxDistanceKm: ["2", "5"], conventionnement: ["secteur-1"] }, href: "/booking" },
+])("ignores array values in $params", async ({ params, href }) => {
+  await DirectoryPage({ searchParams: Promise.resolve(params) });
+  expect(redirect).toHaveBeenCalledExactlyOnceWith(href);
 });
