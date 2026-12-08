@@ -1,13 +1,15 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { pageMascots } from "../../chat/faces";
 import { isMember, premiumFeatures, usePlan, type PremiumFeature } from "../../community/plan";
 import { useCommunity } from "../../community/store";
 import { isLocale, localeCookie, useLocale, useT } from "../../i18n";
-import { AgentStyleCard, MemoryCard } from "../../profile/home-memory";
+import { AgentStyleCard } from "../../profile/home-memory";
+import { memoryFacts } from "../../profile/memory-facts";
 import type { PatientMemory } from "../../profile/store";
 import { useProfileMemory } from "../../profile/use-profile-memory";
-import { ProfileDetails, ProfileEditor } from "../../ui/organisms";
+import { ProfileDetails, ProfileEditor, ProfileMemory } from "../../ui/organisms";
 import { AlanAppBar, AlanLogo, PlanSwitch } from "../challenges/community-ui";
 import { LockIcon } from "../feature-shell";
 import { ProfileChallenges, ProfileInvite } from "./profile-community";
@@ -61,7 +63,13 @@ export default function ProfileClient({
 
       <MembershipCard member={member} />
 
-      <MemoryCard variant="profile" memory={memory} />
+      <ProfileMemory
+        {...memoryFacts(memory, member, t)}
+        title={t("profile.memory.title")}
+        description={t("profile.memory.description")}
+        mascot={<img src={pageMascots.memory} alt="" width={300} height={544} />}
+        source={source}
+      />
       <AgentStyleCard />
 
       <ProfileChallenges />

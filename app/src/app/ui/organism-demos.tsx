@@ -2,10 +2,11 @@
 
 import { useState } from "react";
 import { useLocale, useT } from "../../i18n";
+import { memoryFacts } from "../../profile/memory-facts";
 import { useProfileMemory } from "../../profile/use-profile-memory";
 import { CardSurface, Heading, Icon, IconChip, Text, TimePill } from "../../ui/atoms";
 import { ListRow, StatCard } from "../../ui/molecules";
-import { ActionPanel, CardGrid, CardGridItem, HeroHeader, PillNav, ProfileDetails, ProfileEditor, Sheet, AppointmentList, WeekStrip } from "../../ui/organisms";
+import { ActionPanel, CardGrid, CardGridItem, HeroHeader, PillNav, ProfileDetails, ProfileEditor, ProfileMemory, Sheet, AppointmentList, WeekStrip } from "../../ui/organisms";
 import { agendaAppointments } from "./agenda-fixtures";
 
 const mascotAvatar = "/mascot/pfp-lavender-profile.webp";
@@ -171,6 +172,11 @@ export function OrganismDemos() {
           onAddPreference={profile.addPreference}
           onAddNote={profile.addNote}
         />
+      </div>
+      <div data-ui-preview="organisms/ProfileMemory">
+        <ProfileMemory {...memoryFacts(profile.memory, false, t)} source="scripted"
+          title={t("profile.memory.title")} description={t("profile.memory.description")}
+          mascot={<img src="/mascot/thinking.webp" alt="" width={300} height={544} />} />
       </div>
     </>
   );
