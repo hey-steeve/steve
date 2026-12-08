@@ -1,132 +1,137 @@
 // @vitest-environment happy-dom
 
-import { act, createElement } from "react";
-import { createRoot, type Root } from "react-dom/client";
-import { afterEach, expect, it } from "vitest";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { createElement } from "react";
+import { afterEach, expect, it, vi } from "vitest";
+import { createTranslator, LOCALE_COOKIE, LocaleProvider, localeCookie, resolveLocale } from "../../i18n";
+import { getLocale } from "../../i18n/server";
 import ProfilePage from "./page.js";
 
-Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
+const { refresh } = vi.hoisted(() => ({ refresh: vi.fn() }));
 
-const roots: Root[] = [];
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
+vi.mock("../../i18n/server", () => {
+  function getRequestLocale() {
+    const prefix = `${LOCALE_COOKIE}=`;
+    const cookie = document.cookie.split("; ").find((entry) => entry.startsWith(prefix));
+    return resolveLocale(cookie?.slice(prefix.length));
+  }
+  return {
+    getLocale: async () => getRequestLocale(),
+    getT: async () => createTranslator(getRequestLocale()),
+  };
+});
+vi.mock("../../server/demo/profile", () => import("@steve/profile"));
 
 afterEach(() => {
-  for (const root of roots.splice(0)) {
-    act(() => {
-      root.unmount();
-    });
-  }
-  document.body.replaceChildren();
+  cleanup();
+  refresh.mockClear();
+  document.cookie = `${LOCALE_COOKIE}=; Path=/; Max-Age=0`;
 });
 
-async function mount(): Promise<HTMLDivElement> {
-  const container = document.createElement("div");
-  document.body.append(container);
-  const root = createRoot(container);
-  roots.push(root);
-  await act(async () => {
-    root.render(createElement(ProfilePage));
-  });
-  return container;
+async function mount() {
+  render(createElement(LocaleProvider, { locale: await getLocale(), children: await ProfilePage() }));
 }
 
-function buttonWithText(container: ParentNode, text: string): HTMLButtonElement {
-  const found = [...container.querySelectorAll("button")].find((button) =>
-    button.textContent?.includes(text),
-  );
-  if (!(found instanceof HTMLButtonElement)) {
-    throw new Error(`Missing button: ${text}`);
-  }
-  return found;
+async function mountEnglish() {
+  document.cookie = localeCookie("en");
+  await mount();
 }
 
-it("renders the patient identity, mascot, and profile menu sections", async () => {
-  const container = await mount();
-  expect(container.querySelector("h1")?.textContent).toBe("My profile");
-  expect(container.querySelector(".steve-hero-mascot")?.getAttribute("src")).toBe(
+it("renders identity, family and preferences on the detail page", async () => {
+  await mountEnglish();
+  expect(screen.getByRole("heading", { level: 1, name: "My profile" })).toBeDefined();
+  expect(screen.getByRole("link", { name: "Back" }).getAttribute("href")).toBe("/");
+  const identity = within(screen.getByRole("region", { name: "Patient identity" }));
+  expect(identity.getByText("PP").getAttribute("aria-hidden")).toBe("true");
+  expect(identity.getByRole("heading", { level: 2, name: "Peter Parker" })).toBeDefined();
+  expect(identity.getByText(/32 years old/)).toBeDefined();
+  expect(identity.getByText("Demo")).toBeDefined();
+  expect(screen.getByRole("region", { name: "Patient identity" }).querySelector("img")?.getAttribute("src")).toBe(
     "/mascot/profile-card.webp",
   );
-  expect(container.querySelector(".profile-avatar")?.textContent).toBe("PP");
-  expect(container.querySelector(".profile-name")?.textContent).toBe("Peter Parker");
-  expect(container.textContent).not.toContain("Données de démonstration");
-  expect(container.textContent).toContain("Preferences");
-  expect(container.textContent).toContain("Declared history");
-  expect(container.textContent).not.toContain("Historique des appels");
-  const menu = container.querySelector('[aria-label="Profile sections"]');
-  expect([...(menu?.querySelectorAll("li") ?? [])].map((row) => row.textContent)).toEqual([
-    "Preferences",
-    "Declared history",
-  ]);
+  expect(screen.queryByText("Données de démonstration", { exact: false })).toBeNull();
+  const family = within(screen.getByRole("region", { name: "Family" }));
+  expect(family.getByText("Lina")).toBeDefined();
+  expect(family.getByText("4 years old")).toBeDefined();
+  expect(screen.getByRole("region", { name: "Preferences" })).toBeDefined();
+  expect(screen.getByRole("button", { name: "Declared history" }).getAttribute("aria-expanded")).toBe("false");
+  expect(screen.queryByText("Historique des appels")).toBeNull();
 });
 
 it("displays preferences and declared history from @steve/profile", async () => {
-  const container = await mount();
-  await act(async () => {
-    buttonWithText(container, "Preferences").click();
-  });
-  expect(container.textContent).toContain("Créneaux après 18 h en semaine");
+  await mountEnglish();
+  const preferences = within(screen.getByRole("region", { name: "Preferences" }));
+  expect(preferences.getByText(/Créneaux après 18 h en semaine/)).toBeDefined();
 
-  await act(async () => {
-    buttonWithText(container, "Declared history").click();
-  });
-  expect(container.textContent).toContain("Céleste Vandroux");
-  expect(container.textContent).toContain("without medical interpretation");
+  fireEvent.click(screen.getByRole("button", { name: "Declared history" }));
+  const declared = within(screen.getByRole("region", { name: "Declared history" }));
+  expect(declared.getByText(/Céleste Vandroux/)).toBeDefined();
+  expect(declared.getByText(/without medical interpretation/)).toBeDefined();
 });
 
 it("adds a preference via the in-memory profile store and rejects duplicates", async () => {
-  const container = await mount();
-  await act(async () => {
-    buttonWithText(container, "Edit my profile").click();
-  });
-  const input = container.querySelector("#profile-new-preference");
-  if (!(input instanceof HTMLInputElement)) {
-    throw new Error("Missing preference input");
-  }
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(
-      input,
-      "Secteur 1 uniquement",
-    );
-    input.dispatchEvent(new InputEvent("input", { bubbles: true }));
-  });
-  await act(async () => {
-    buttonWithText(container, "Save preference").click();
-  });
-  expect(container.querySelector('[role="status"]')?.textContent).toBe("Preference added.");
+  await mountEnglish();
+  fireEvent.click(screen.getByRole("button", { name: "Edit my profile" }));
+  const preference = "Secteur 1 uniquement";
+  const input = screen.getByRole("textbox", { name: "Add a preference" });
+  const save = screen.getByRole("button", { name: "Save preference" });
+  fireEvent.input(input, { target: { value: preference } });
+  fireEvent.click(save);
+  expect(screen.getByRole("status").textContent).toBe("Preference added.");
+  expect(within(screen.getByRole("list", { name: "Saved preferences" })).getByText(preference)).toBeDefined();
 
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(
-      input,
-      "Secteur 1 uniquement",
-    );
-    input.dispatchEvent(new InputEvent("input", { bubbles: true }));
-  });
-  await act(async () => {
-    buttonWithText(container, "Save preference").click();
-  });
-  expect(container.querySelector('[role="alert"]')?.textContent).toBe(
-    "This preference is already saved.",
-  );
+  fireEvent.input(input, { target: { value: preference } });
+  fireEvent.click(save);
+  expect(screen.getByRole("alert").textContent).toBe("This preference is already saved.");
+  expect(within(screen.getByRole("list", { name: "Saved preferences" })).getAllByText(preference)).toHaveLength(1);
 });
 
-it("removes a deleted preference from the memory card", async () => {
-  const container = await mount();
-  const card = container.querySelector(".home-memory");
-  const preference = "Créneaux après 18 h en semaine";
-  expect(card?.textContent).toContain(preference);
+it("removes a deleted preference from the preferences and memory cards", async () => {
+  await mountEnglish();
+  const card = within(screen.getByRole("region", { name: "I remember you" }));
+  const preferences = within(screen.getByRole("list", { name: "Saved preferences" }));
+  const preference = "Créneaux après 18 h en semaine, ou le samedi matin.";
+  expect(card.getByText(preference)).toBeDefined();
 
-  await act(async () => {
-    buttonWithText(container, "Preferences").click();
-  });
-  const preferenceRow = [...container.querySelectorAll(".profile-entry-row")].find((row) =>
-    row.textContent?.includes(preference),
-  );
-  if (preferenceRow === undefined) {
-    throw new Error(`Missing preference: ${preference}`);
-  }
-  await act(async () => {
-    buttonWithText(preferenceRow, "Remove").click();
-  });
+  fireEvent.click(preferences.getByRole("button", { name: `Remove ${preference}` }));
 
-  expect(container.querySelector('[role="status"]')?.textContent).toBe("Preference removed.");
-  expect(card?.textContent).not.toContain(preference);
+  expect(screen.getByRole("status").textContent).toBe("Preference removed.");
+  expect(card.queryByText(preference)).toBeNull();
+  expect(preferences.queryByText(preference)).toBeNull();
+});
+
+it("persists a selected locale, refreshes the route and rejects a tampered value", async () => {
+  await mount();
+  const language = screen.getByRole("combobox", { name: "Langue de l’interface" });
+  const invalid = document.createElement("option");
+  invalid.value = "pt";
+  language.append(invalid);
+  fireEvent.change(language, { target: { value: invalid.value } });
+  expect(document.cookie).not.toContain(`${LOCALE_COOKIE}=`);
+  expect(refresh).not.toHaveBeenCalled();
+
+  fireEvent.change(language, { target: { value: "en" } });
+  expect(document.cookie).toContain(`${LOCALE_COOKIE}=en`);
+  expect(refresh).toHaveBeenCalledTimes(1);
+
+  cleanup();
+  await mount();
+  expect(screen.getByRole("heading", { level: 1, name: "My profile" })).toBeDefined();
+  expect(screen.getByRole("option", { name: "English", selected: true })).toBeDefined();
+
+  fireEvent.change(screen.getByRole("combobox", { name: "Interface language" }), { target: { value: "fr" } });
+  expect(document.cookie).toContain(`${LOCALE_COOKIE}=fr`);
+  expect(refresh).toHaveBeenCalledTimes(2);
+});
+
+it.each([
+  ["fr", "Mon profil", "Langue de l’interface", "Français"],
+  ["en", "My profile", "Interface language", "English"],
+  ["pt", "Mon profil", "Langue de l’interface", "Français"],
+])("applies the %s request cookie on the profile page", async (cookieValue, title, language, selected) => {
+  document.cookie = `${LOCALE_COOKIE}=${cookieValue}; Path=/`;
+  await mount();
+  expect(screen.getByRole("heading", { level: 1, name: title })).toBeDefined();
+  expect(within(screen.getByRole("combobox", { name: language })).getByRole("option", { name: selected, selected: true })).toBeDefined();
 });
