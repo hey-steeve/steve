@@ -3,6 +3,7 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { demoChallenges } from "../../community/demo";
 import { alanAppStoreUrl, setPlan } from "../../community/plan";
 import { joinChallenge, resetCommunity, updateCommunity } from "../../community/store";
 import { createTranslator, LocaleProvider, type Locale } from "../../i18n";
@@ -93,7 +94,7 @@ it("lists partner challenges and the team finder", async () => {
   await openSection(view, "Discover");
   expect(view.textContent).toContain("Sleep 7 × 7");
   expect(view.textContent).toContain("No team?");
-  expect(view.querySelectorAll(".challenges-join")).toHaveLength(4);
+  expect(view.querySelectorAll(".ui-partner-challenges li button")).toHaveLength(4);
 });
 
 it("clears the section tab selection when the Berries button opens Rewards", async () => {
@@ -114,7 +115,7 @@ it("clears the section tab selection when the Berries button opens Rewards", asy
 it("joins a challenge with a friend through Steve and multiplies the reward", async () => {
   const view = await mount();
   await openSection(view, "Discover");
-  const first = view.querySelector(".challenges-join");
+  const first = view.querySelector(".ui-partner-challenges li button");
   if (!(first instanceof HTMLButtonElement)) throw new Error("missing join button");
   await act(async () => {
     first.click();
@@ -137,7 +138,7 @@ it("joins a challenge with a friend through Steve and multiplies the reward", as
   expect(view.querySelector(".ui-challenge-card")?.textContent).toContain("×1.5 as a team");
   expect(view.querySelector(".ui-challenge-card")?.textContent).toContain("Starts Monday 30 Nov");
   await openSection(view, "Discover");
-  expect(view.querySelectorAll(".challenges-join")).toHaveLength(3);
+  expect(view.querySelectorAll(".ui-partner-challenges li button")).toHaveLength(3);
 });
 
 it("lets Steve find a team when you have none", async () => {
@@ -165,8 +166,8 @@ it("splits my challenges into ongoing, upcoming and history", async () => {
   expect(rows[0]).toContain("+150");
 
   await openSection(view, "Discover");
-  const steps = [...view.querySelectorAll(".challenges-item")].find((row) => row.textContent?.includes("10,000 steps"));
-  const join = steps?.querySelector(".challenges-join");
+  const steps = [...view.querySelectorAll(".ui-partner-challenges li")].find((row) => row.textContent?.includes("10,000 steps"));
+  const join = steps?.querySelector("button");
   if (!(join instanceof HTMLButtonElement)) throw new Error("missing steps join");
   await act(async () => join.click());
   const sheet = view.querySelector('[role="dialog"]');
@@ -238,7 +239,7 @@ function setField(input: HTMLInputElement, value: string) {
 it.each([
   {
     locale: "en", mine: "My challenges", ongoing: "Ongoing", upcoming: "Upcoming", history: "History",
-    empty: "No ongoing challenge for now.", find: "Find a challenge", discover: "Discover",
+    empty: "No ongoing challenge for now.", find: "Find a challenge", discover: "Discover", partners: "From our partners",
     start: "Starts Monday 30 Nov", progress: "D1", days: "7 days", partner: "by Alan", avatars: "Me, Léa",
     multiplier: "×1.5 as a team", reward: "150 Berries to win", leave: "Leave",
     completed: [
@@ -249,7 +250,7 @@ it.each([
   },
   {
     locale: "fr", mine: "Mes défis", ongoing: "En cours", upcoming: "À venir", history: "Historique",
-    empty: "Aucun défi en cours pour le moment.", find: "Trouver un défi", discover: "Découvrir",
+    empty: "Aucun défi en cours pour le moment.", find: "Trouver un défi", discover: "Découvrir", partners: "Les défis de nos partenaires",
     start: "Commence le lundi 30 nov.", progress: "J1", days: "7 jours", partner: "par Alan", avatars: "Moi, Léa",
     multiplier: "×1,5 en équipe", reward: "150 Berries à gagner", leave: "Quitter",
     completed: [
@@ -267,7 +268,7 @@ it.each([
   expect(view.querySelector(".ui-empty-state h2")?.textContent).toBe(copy.empty);
   await act(async () => button(view, copy.find).click());
   expect(view.querySelector('.challenges-bar [aria-selected="true"]')?.textContent).toBe(copy.discover);
-  expect(view.textContent).toContain("From our partners");
+  expect(view.querySelector(".ui-partner-challenges h2")?.textContent).toBe(copy.partners);
 
   await act(async () => updateCommunity((state) => joinChallenge(state, "sleep-7x7", ["Léa"])));
   await openSection(view, copy.mine);
@@ -297,7 +298,67 @@ it("leaves an upcoming challenge and takes the empty-state action to Discover", 
   expect(view.querySelector(".ui-empty-state h2")?.textContent).toBe("No upcoming challenge.");
   await act(async () => button(view, "Find a challenge").click());
   expect(view.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe("Discover");
-  expect(view.querySelectorAll(".challenges-join")).toHaveLength(4);
+  expect(view.querySelectorAll(".ui-partner-challenges li button")).toHaveLength(4);
+});
+
+it.each([
+  {
+    locale: "en", discover: "Discover", create: "Create", team: "Find me a team", join: "Join",
+    createTitle: "Your own challenge", createHint: "Pick the goal, the length and who you invite.",
+    teamTitle: "No team?", teamHint: "Steve finds people near you doing the same challenge.",
+    partners: "From our partners", firstDetail: "Alan · 7 days · Starts Monday 30 Nov",
+    secondDetail: "Move Gym · 14 days · Already started", firstMeta: "23 teams · Léa is in",
+    empty: "You’ve joined every challenge running right now.", reset: "Reset the demo",
+  },
+  {
+    locale: "fr", discover: "Découvrir", create: "Créer", team: "Trouve-moi une équipe", join: "Rejoindre",
+    createTitle: "Ton propre défi", createHint: "Choisis l’objectif, la durée et les personnes à inviter.",
+    teamTitle: "Pas d’équipe ?", teamHint: "Steve trouve des personnes près de chez toi qui font le même défi.",
+    partners: "Les défis de nos partenaires", firstDetail: "Alan · 7 jours · Commence le lundi 30 nov.",
+    secondDetail: "Move Gym · 14 jours · Déjà commencé", firstMeta: "23 équipes · Léa participe",
+    empty: "Tu as rejoint tous les défis proposés pour le moment.", reset: "Réinitialiser la démo",
+  },
+] as const)("localizes Discover and the demo reset in $locale", async (copy) => {
+  setPlan("free");
+  const view = await mount(copy.locale);
+  await openSection(view, copy.discover);
+  const create = view.querySelector(".ui-challenge-create");
+  const team = view.querySelector(".ui-challenge-team");
+  const partnerList = () => view.querySelector(".ui-partner-challenges");
+  const rows = partnerList()?.querySelectorAll("li");
+  expect(create?.querySelector("h2")?.textContent).toBe(copy.createTitle);
+  expect(create?.textContent).toContain(copy.createHint);
+  expect(create?.querySelector("button")?.textContent).toBe(copy.create);
+  expect(team?.querySelector("h2")?.textContent).toBe(copy.teamTitle);
+  expect(team?.textContent).toContain(copy.teamHint);
+  expect(partnerList()?.querySelector("h2")?.textContent).toBe(copy.partners);
+  expect(rows).toHaveLength(4);
+  expect(rows?.[0]?.textContent).toContain(copy.firstDetail);
+  expect(rows?.[0]?.textContent).toContain(copy.firstMeta);
+  expect(rows?.[0]?.querySelector("[data-locked]")?.textContent).toBe("100");
+  expect(rows?.[0]?.querySelector("button")?.textContent).toBe(copy.join);
+  expect(rows?.[1]?.textContent).toContain(copy.secondDetail);
+
+  await act(async () => button(view, copy.team).click());
+  const sheet = view.querySelector('[role="dialog"]');
+  if (!(sheet instanceof HTMLElement)) throw new Error("Missing team join sheet");
+  expect(sheet.textContent).toContain("Sleep 7 × 7");
+  await act(async () => button(sheet, "Find me a team").click());
+  expect(sheet.textContent).toContain("I found Inès and Marc");
+  await act(async () => button(sheet, "See my challenges").click());
+  await openSection(view, copy.discover);
+  expect(partnerList()?.querySelectorAll("li")).toHaveLength(3);
+
+  await act(async () => updateCommunity((state) => demoChallenges.reduce(
+    (current, challenge) => joinChallenge(current, challenge.id, []), state,
+  )));
+  expect(partnerList()).toBeNull();
+  expect(view.querySelector(".ui-partner-challenges__empty")?.textContent).toBe(copy.empty);
+  expect(view.querySelector(".ui-challenge-team button")).toBeNull();
+  const reset = button(view, copy.reset);
+  expect(reset.textContent).toBe(copy.reset);
+  await act(async () => reset.click());
+  expect(partnerList()?.querySelectorAll("li")).toHaveLength(4);
 });
 
 it("keeps history and wallet Berries locked on the free plan", async () => {

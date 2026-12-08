@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import type { ComponentProps } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { EmptyState } from "../molecules";
-import { ChallengeCard, ChallengeHistory } from ".";
+import { ChallengeCard, ChallengeHistory, CreateChallengeCard, FindChallengeTeamCard, PartnerChallengeList } from ".";
 
 afterEach(cleanup);
 
@@ -71,4 +71,79 @@ it("runs the empty-state action", () => {
   expect(screen.getByRole("heading").textContent).toBe("No ongoing challenge for now.");
   fireEvent.click(screen.getByRole("button", { name: "Find a challenge" }));
   expect(find).toHaveBeenCalledOnce();
+});
+
+it("renders the create card and invokes its action", () => {
+  const create = vi.fn();
+  render(<CreateChallengeCard title="Your own challenge" hint="Pick the goal and length"
+    createLabel="Create" onCreate={create} />);
+  const card = within(screen.getByRole("region", { name: "Your own challenge" }));
+  expect(card.getByRole("heading").textContent).toBe("Your own challenge");
+  expect(card.getByText("Pick the goal and length")).toBeDefined();
+  fireEvent.click(card.getByRole("button", { name: "Create" }));
+  expect(create).toHaveBeenCalledOnce();
+});
+
+it.each([true, false])("shows the team finder action when an open challenge exists: %s", (open) => {
+  const findTeam = vi.fn();
+  render(<FindChallengeTeamCard title="No team?" hint="Find people doing the same challenge"
+    glyph={<span data-testid="team-glyph" />} findTeamLabel="Find me a team"
+    onFindTeam={open ? findTeam : undefined} />);
+  const card = within(screen.getByRole("region", { name: "No team?" }));
+  expect(card.getByRole("heading").textContent).toBe("No team?");
+  expect(card.getByText("Find people doing the same challenge")).toBeDefined();
+  expect(card.getByTestId("team-glyph")).toBeDefined();
+  const button = card.queryByRole("button", { name: "Find me a team" });
+  if (open) {
+    if (button === null) throw new Error("Missing team finder button");
+    fireEvent.click(button);
+    expect(findTeam).toHaveBeenCalledOnce();
+  } else {
+    expect(button).toBeNull();
+  }
+});
+
+const partners: ComponentProps<typeof PartnerChallengeList> = {
+  title: "From our partners", emptyLabel: "You’ve joined every challenge running right now.",
+  joinLabel: "Join", berryGlyph: <span data-testid="berry-glyph" />, berriesLocked: false,
+  onJoin: () => {},
+  challenges: [
+    { id: "walk", title: "Walk together", detail: "Example Club · 3 days · Starts tomorrow",
+      logo: <span data-testid="club-logo" />, berries: 150, teamsLabel: "6 teams", friendLabel: "Léa is in" },
+    { id: "stretch", title: "Stretch together", detail: "Example Gym · 7 days · Already started",
+      logo: <span data-testid="gym-logo" />, berries: 50, teamsLabel: "2 teams" },
+  ],
+};
+
+it.each([true, false])("renders partner rows with Berries locked set to %s", (berriesLocked) => {
+  const join = vi.fn();
+  render(<PartnerChallengeList {...partners} berriesLocked={berriesLocked} onJoin={join} />);
+  const list = within(screen.getByRole("region", { name: partners.title }));
+  expect(list.getByRole("heading").textContent).toBe(partners.title);
+  const rows = list.getAllByRole("listitem");
+  expect(rows).toHaveLength(2);
+  const [walkRow, stretchRow] = rows;
+  if (!walkRow || !stretchRow) throw new Error("Missing partner challenge rows");
+  const walk = within(walkRow);
+  const stretch = within(stretchRow);
+  expect(walk.getByText("Walk together")).toBeDefined();
+  expect(walk.getByText("Example Club · 3 days · Starts tomorrow")).toBeDefined();
+  expect(walk.getByTestId("club-logo")).toBeDefined();
+  expect(walk.getByText(/6 teams · Léa is in/)).toBeDefined();
+  expect(stretch.getByText("2 teams", { exact: false }).textContent).toBe("50 · 2 teams");
+  expect(stretch.getByTestId("gym-logo")).toBeDefined();
+  for (const [row, amount] of [[walk, "150"], [stretch, "50"]] as const) {
+    const berries = row.getByText(amount);
+    expect(berries.hasAttribute("data-locked")).toBe(berriesLocked);
+    expect(within(berries).getByTestId("berry-glyph")).toBeDefined();
+    fireEvent.click(row.getByRole("button", { name: partners.joinLabel }));
+  }
+  expect(join.mock.calls).toEqual([["walk"], ["stretch"]]);
+});
+
+it("shows the joined-all message when no partner challenges remain", () => {
+  render(<PartnerChallengeList {...partners} challenges={[]} />);
+  expect(screen.getByText(partners.emptyLabel)).toBeDefined();
+  expect(screen.queryByRole("list")).toBeNull();
+  expect(screen.queryByRole("button")).toBeNull();
 });

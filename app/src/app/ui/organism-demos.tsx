@@ -11,7 +11,8 @@ import { memoryFacts } from "../../profile/memory-facts";
 import { useProfileMemory } from "../../profile/use-profile-memory";
 import { CardSurface, Heading, Icon, IconChip, Text, TimePill } from "../../ui/atoms";
 import { ListRow, StatCard } from "../../ui/molecules";
-import { ActionPanel, AgentStyle, AlanAppLink, BerriesButton, CardGrid, CardGridItem, ChallengeCard, ChallengeHistory, HeroHeader, PillNav, ProfileChallenges, ProfileDetails, ProfileEditor, ProfileInvite, ProfileMembership, ProfileMemory, ProfilePlanSwitch, RewardsList, RewardsWallet, SegmentedControl, Sheet, AppointmentList, WeekStrip } from "../../ui/organisms";
+import { ActionPanel, AgentStyle, AlanAppLink, BerriesButton, CardGrid, CardGridItem, ChallengeCard, ChallengeHistory, CreateChallengeCard, FindChallengeTeamCard, HeroHeader, PartnerChallengeList, PillNav, ProfileChallenges, ProfileDetails, ProfileEditor, ProfileInvite, ProfileMembership, ProfileMemory, ProfilePlanSwitch, RewardsList, RewardsWallet, SegmentedControl, Sheet, AppointmentList, WeekStrip } from "../../ui/organisms";
+import { Berry, PartnerLogo, TeamIcon } from "../challenges/community-ui";
 import { agendaAppointments } from "./agenda-fixtures";
 
 const mascotAvatar = "/mascot/pfp-lavender-profile.webp";
@@ -282,6 +283,24 @@ export function OrganismDemos() {
       <div data-ui-preview="organisms/ChallengeHistory">
         <ChallengeHistory label={t("challenges.view.history")} locked={!demoMember}
           items={history.map(({ id, title, team, berries }) => ({ id, title, detail: team, earned: berries }))} />
+      </div>
+      <div data-ui-preview="organisms/CreateChallengeCard">
+        <CreateChallengeCard title={t("challenges.create.title")} hint={t("challenges.create.hint")}
+          createLabel={t("challenges.create.action")} onCreate={demoAction} />
+      </div>
+      <div data-ui-preview="organisms/FindChallengeTeamCard">
+        <FindChallengeTeamCard title={t("challenges.team.title")} hint={t("challenges.team.hint")} glyph={<TeamIcon />}
+          findTeamLabel={t("challenges.team.action")} onFindTeam={demoAction} />
+      </div>
+      <div data-ui-preview="organisms/PartnerChallengeList">
+        <PartnerChallengeList title={t("challenges.partners.title")} berryGlyph={<Berry />} berriesLocked={!demoMember}
+          emptyLabel={t("challenges.partners.empty")} joinLabel={t("challenges.partners.join")} onJoin={demoAction}
+          challenges={demoChallenges.slice(0, 1).map(({ id, title, partner, days, berries, teams }) => ({
+            id, title, berries, logo: <PartnerLogo partner={partner} />,
+            detail: `${partner.name} · ${t("challenges.days").replace("{days}", String(days))} · ${t("challenges.start.tomorrow")}`,
+            teamsLabel: t("challenges.partners.teams").replace("{teams}", String(teams)),
+            friendLabel: t("challenges.partners.friend").replace("{friend}", () => demoFriend.name),
+          }))} />
       </div>
       <div data-ui-preview="organisms/BerriesButton">
         <BerriesButton balance={rewardsBalance} lockedLabel={t("challenges.berries.locked")} glyph={berryGlyph}

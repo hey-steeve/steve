@@ -58,39 +58,3 @@
 .community-eyebrow-indigo { background: var(--color-indigo-50); color: var(--color-indigo-700); }
 .community-eyebrow-orange { background: #fff3e5; color: #9a4a17; }
 .community-eyebrow-teal { background: #e2f5f2; color: #0e6b62; }
-
-.community-alan-logo { display: block; flex: none; border-radius: 28%; object-fit: cover; }
-
-.community-plan-switch {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 4px;
-  padding: 4px;
-  border-radius: 999px;
-  background: var(--color-indigo-50);
-}
-
-.community-plan-switch button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-height: 40px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: 999px;
-  background: transparent;
-  box-shadow: none;
-  color: var(--color-indigo-700);
-  font: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.community-plan-switch button[aria-checked="true"] {
-  background: var(--color-canvas);
-  color: var(--color-indigo-900);
-  box-shadow: 0 2px 8px rgba(12, 10, 102, 0.12);
-}

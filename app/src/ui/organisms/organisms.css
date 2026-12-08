@@ -1164,6 +1164,34 @@
 .ui-challenge-card__row .ui-tag,
 .ui-challenge-card__reward { display: inline-flex; align-items: center; gap: var(--space-scale-xs); }
 
+.ui-challenge-create > .ui-card-surface {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-scale-sm);
+}
+.ui-challenge-team > .ui-card-surface {
+  display: grid;
+  gap: var(--space-scale-sm);
+  background-color: var(--color-indigo-900);
+  color: var(--color-canvas);
+}
+.ui-challenge-team__heading { display: flex; align-items: center; gap: var(--space-scale-sm); }
+.ui-challenge-team :is(.ui-heading, .ui-text) { color: inherit; }
+.ui-challenge-team button.ui-button:focus-visible { outline-color: var(--color-canvas); }
+.ui-challenge-create .ui-heading,
+.ui-challenge-team .ui-heading,
+.ui-partner-challenges .ui-heading { font-size: var(--type-scale-size-card-heading); }
+
+.ui-partner-challenges ul { margin: 0; padding: 0; list-style: none; }
+.ui-partner-challenges li { display: flex; align-items: flex-start; gap: var(--space-scale-sm); padding-block-start: var(--space-scale-sm); }
+.ui-partner-challenges li + li { margin-block-start: var(--space-scale-sm); border-top: calc(var(--space-scale-xs) / 4) solid var(--color-border); }
+.ui-partner-challenges__copy { display: grid; flex: 1; min-inline-size: 0; overflow-wrap: anywhere; }
+.ui-partner-challenges__berries { display: inline-flex; align-items: center; gap: var(--space-scale-xs); color: var(--color-heading); font-weight: var(--type-scale-weight-button); }
+.ui-partner-challenges__berries[data-locked] { color: var(--color-caption); filter: grayscale(1); }
+.ui-partner-challenges .ui-button { padding-inline: var(--space-scale-sm); font-size: var(--type-scale-size-caption); }
+.ui-partner-challenges__empty { margin: 0; text-align: center; }
+
 .ui-challenge-card__days,
 .ui-challenge-history__list { margin: 0; padding: 0; list-style: none; }
 
