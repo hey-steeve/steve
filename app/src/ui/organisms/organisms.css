@@ -828,6 +828,120 @@
 
 .ui-profile-memory__facts > li[data-locked] { background: var(--color-surface); }
 
+.ui-profile-plan-switch {
+  display: grid;
+  gap: var(--space-scale-sm);
+  padding: var(--space-scale-md);
+  border: calc(var(--space-scale-xs) / 4) dashed var(--color-caption);
+  border-radius: var(--radius-scale-card);
+}
+
+.ui-profile-plan-switch__options {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: var(--space-scale-xs);
+  padding: var(--space-scale-xs);
+  border-radius: var(--radius-scale-pill);
+  background: var(--color-indigo-50);
+}
+
+.ui-profile-plan-switch__options .ui-button {
+  min-inline-size: 0;
+  padding-inline: var(--space-scale-sm);
+  border-radius: var(--radius-scale-pill);
+  font-size: var(--type-scale-size-detail);
+}
+
+.ui-profile-plan-switch__options .ui-button[aria-checked="true"] {
+  background: var(--color-canvas);
+  color: var(--color-indigo-900);
+  box-shadow: var(--elevation-faint);
+}
+
+.ui-profile-membership > .ui-card-surface {
+  display: grid;
+  gap: var(--space-scale-md);
+}
+
+.ui-profile-membership[data-member] > .ui-card-surface { background: var(--color-indigo-50); }
+
+.ui-profile-membership__header,
+.ui-profile-membership__features > li,
+.ui-alan-app-link {
+  display: flex;
+  align-items: center;
+  gap: var(--space-scale-md);
+}
+
+.ui-profile-plan-switch__options .ui-button > img,
+.ui-profile-membership__header > img,
+.ui-alan-app-link > img {
+  flex: none;
+  border-radius: var(--radius-scale-xs);
+}
+
+.ui-profile-membership__header .ui-heading { font-size: var(--type-scale-size-card-heading); }
+
+.ui-profile-membership__features {
+  display: grid;
+  gap: var(--space-scale-sm);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ui-profile-membership__features > li > span:last-child,
+.ui-alan-app-link__copy { display: grid; }
+
+.ui-profile-membership__features strong,
+.ui-alan-app-link__copy strong {
+  color: var(--color-heading);
+  font-size: var(--type-scale-size-subhead);
+}
+
+.ui-profile-membership__mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: var(--space-scale-3xl);
+  block-size: var(--space-scale-3xl);
+  border-radius: var(--radius-scale-pill);
+  background: var(--color-surface);
+  color: var(--color-teal-deep);
+  font-weight: var(--type-scale-weight-heading);
+}
+
+.ui-profile-membership__features > [data-locked] :is(.ui-profile-membership__mark, strong) {
+  color: var(--color-caption);
+}
+
+.ui-alan-app-link {
+  padding: var(--space-scale-md);
+  border-radius: var(--radius-scale-card);
+  background: var(--color-indigo-50);
+  box-shadow: var(--elevation-faint);
+  text-decoration: none;
+}
+
+.ui-alan-app-link__copy { flex: 1; min-inline-size: 0; }
+.ui-alan-app-link__copy .ui-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.ui-alan-app-link__cta {
+  flex: none;
+  padding: var(--space-scale-sm) var(--space-scale-md);
+  border-radius: var(--radius-scale-pill);
+  background: var(--color-indigo-700);
+  color: var(--color-canvas);
+  font-size: var(--type-scale-size-detail);
+  font-weight: var(--type-scale-weight-heading);
+}
+
+.ui-alan-app-link:focus-visible {
+  outline: calc(var(--space-scale-xs) / 2) solid var(--color-primary);
+  outline-offset: var(--space-scale-xs);
+}
+
 .ui-agent-style { scroll-margin-block-start: var(--space-scale-xl); }
 
 .ui-agent-style > .ui-card-surface {

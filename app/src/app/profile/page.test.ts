@@ -3,6 +3,8 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { createElement } from "react";
 import { afterEach, expect, it, vi } from "vitest";
+import { alanAppStoreUrl, setPlan } from "../../community/plan";
+import { resetCommunity, updateCommunity } from "../../community/store";
 import { createTranslator, LOCALE_COOKIE, LocaleProvider, localeCookie, resolveLocale } from "../../i18n";
 import { getLocale } from "../../i18n/server";
 import { agentStyleStorageKey } from "../../profile/agent-style";
@@ -120,6 +122,44 @@ it("unlocks memory facts when the demo switches to Alan membership", async () =>
   fireEvent.click(screen.getByRole("radio", { name: "Alan member" }));
   expect(memory.getAllByRole("listitem")).toHaveLength(5);
   expect(memory.queryByText("3 more memories")).toBeNull();
+});
+
+it("switches the membership card and Alan app link with the demo plan", async ({ onTestFinished }) => {
+  onTestFinished(() => {
+    setPlan("alan");
+    resetCommunity();
+  });
+  setPlan("alan");
+  updateCommunity((state) => ({ ...state, berries: 321 }));
+  await mountEnglish();
+  const radios = within(screen.getByRole("radiogroup", { name: "Demo profile" }));
+  const identity = within(screen.getByRole("region", { name: "Patient identity" }));
+  const featureTitles = ["Long memory", "Steve calls the practice", "Reminder calls", "Berries and rewards"];
+
+  fireEvent.click(radios.getByRole("radio", { name: "No subscription", checked: false }));
+  expect(radios.getByRole("radio", { name: "No subscription", checked: true })).toBeDefined();
+  expect(identity.getByText(/· Free account$/)).toBeDefined();
+  const free = within(screen.getByRole("region", { name: "Upgrade to Steve + Alan" }));
+  expect(free.getByText("These features unlock with Alan.")).toBeDefined();
+  const locked = free.getAllByRole("listitem");
+  expect(locked.map((row) => row.querySelector("strong")?.textContent)).toEqual(featureTitles);
+  expect(locked.map((row) => row.hasAttribute("data-locked"))).toEqual([true, true, true, true]);
+  expect(screen.getByRole("link", {
+    name: "Unlock your Berries Join Alan to earn and spend them Download",
+  }).getAttribute("href")).toBe(alanAppStoreUrl);
+
+  fireEvent.click(radios.getByRole("radio", { name: "Alan member", checked: false }));
+  expect(radios.getByRole("radio", { name: "Alan member", checked: true })).toBeDefined();
+  expect(identity.getByText(/· Alan member$/)).toBeDefined();
+  const member = within(screen.getByRole("region", { name: "All of Steve, with Alan" }));
+  expect(member.getByText("Included in your Alan health insurance.")).toBeDefined();
+  const unlocked = member.getAllByRole("listitem");
+  expect(unlocked.map((row) => row.querySelector("strong")?.textContent)).toEqual(featureTitles);
+  expect(unlocked.map((row) => row.hasAttribute("data-locked"))).toEqual([false, false, false, false]);
+  const appLink = screen.getByRole("link", { name: "321 Berries to spend Your rewards are waiting in the Alan app Open" });
+  expect(appLink.getAttribute("href")).toBe(alanAppStoreUrl);
+  expect(appLink.getAttribute("target")).toBe("_blank");
+  expect(appLink.getAttribute("rel")).toBe("noreferrer");
 });
 
 it("unlocks the saved schedule when the demo switches to Alan membership", async () => {

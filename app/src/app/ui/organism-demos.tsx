@@ -1,13 +1,14 @@
 "use client";
 
 import { useState } from "react";
+import { isMember, planLabels, plans, premiumFeatures, type Plan } from "../../community/plan";
 import { useLocale, useT } from "../../i18n";
 import { agentStyleGroups, defaultStyle, previewLine } from "../../profile/agent-style";
 import { memoryFacts } from "../../profile/memory-facts";
 import { useProfileMemory } from "../../profile/use-profile-memory";
 import { CardSurface, Heading, Icon, IconChip, Text, TimePill } from "../../ui/atoms";
 import { ListRow, StatCard } from "../../ui/molecules";
-import { ActionPanel, AgentStyle, CardGrid, CardGridItem, HeroHeader, PillNav, ProfileDetails, ProfileEditor, ProfileMemory, Sheet, AppointmentList, WeekStrip } from "../../ui/organisms";
+import { ActionPanel, AgentStyle, AlanAppLink, CardGrid, CardGridItem, HeroHeader, PillNav, ProfileDetails, ProfileEditor, ProfileMembership, ProfileMemory, ProfilePlanSwitch, Sheet, AppointmentList, WeekStrip } from "../../ui/organisms";
 import { agendaAppointments } from "./agenda-fixtures";
 
 const mascotAvatar = "/mascot/pfp-lavender-profile.webp";
@@ -27,6 +28,9 @@ export function OrganismDemos() {
   const t = useT();
   const profile = useProfileMemory();
   const [style, setStyle] = useState(defaultStyle);
+  const [demoPlan, setDemoPlan] = useState<Plan>("alan");
+  const demoMember = isMember(demoPlan);
+  const demoPlanKey = demoMember ? "member" : "free";
   const hero = {
     title: t("gallery.hero.title"),
     date: t("gallery.hero.date"),
@@ -173,6 +177,36 @@ export function OrganismDemos() {
           onClearFeedback={profile.clearFeedback}
           onAddPreference={profile.addPreference}
           onAddNote={profile.addNote}
+        />
+      </div>
+      <div data-ui-preview="organisms/ProfilePlanSwitch">
+        <ProfilePlanSwitch
+          label={t("profile.plan.demo")}
+          plan={demoPlan}
+          options={plans.map((id) => ({
+            id,
+            label: planLabels[id],
+            logo: isMember(id) ? <img src="/brand/alan-logo.webp" alt="" width={20} height={20} /> : null,
+          }))}
+          onSelect={setDemoPlan}
+        />
+      </div>
+      <div id="gallery-membership" data-ui-preview="organisms/ProfileMembership">
+        <ProfileMembership
+          member={demoMember}
+          title={t(`profile.membership.${demoPlanKey}.title`)}
+          detail={t(`profile.membership.${demoPlanKey}.detail`)}
+          logo={<img src="/brand/alan-logo.webp" alt="" width={40} height={40} />}
+          features={[{ id: "memory", ...premiumFeatures.memory }]}
+        />
+      </div>
+      <div data-ui-preview="organisms/AlanAppLink">
+        <AlanAppLink
+          href="#gallery-membership" target="_self" rel="noreferrer"
+          logo={<img src="/brand/alan-logo.webp" alt="" width={36} height={36} />}
+          title={t(`profile.alanApp.${demoPlanKey}.title`).replace("{berries}", String(200))}
+          detail={t(`profile.alanApp.${demoPlanKey}.detail`)}
+          cta={t(`profile.alanApp.${demoPlanKey}.cta`)}
         />
       </div>
       <div data-ui-preview="organisms/ProfileMemory">
