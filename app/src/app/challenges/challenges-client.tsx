@@ -18,7 +18,8 @@ import {
   updateCommunity,
   useCommunity,
 } from "../../community/store";
-import { FeatureShell } from "../feature-shell";
+import { useT } from "../../i18n";
+import { SegmentedControl } from "../../ui/organisms";
 import { CreateSheet } from "./create-sheet";
 import { FriendsSection } from "./friends-section";
 import {
@@ -32,6 +33,8 @@ import {
   RewardList,
   TeamIcon,
 } from "./community-ui";
+// Remove in #286 when the remaining community UI moves off the feature shell styles.
+import "../feature-shell.css";
 import "./challenges.css";
 
 const foundTeam = ["Inès", "Marc"] as const;
@@ -47,15 +50,10 @@ export function teammatesFor(choice: Choice, challenge: Challenge): readonly str
 type Section = "mine" | "discover" | "friends" | "rewards";
 type MineView = "ongoing" | "upcoming" | "history";
 
-const sections: readonly Section[] = ["mine", "discover", "friends"];
-const sectionLabels: Record<Section, string> = {
-  mine: "My challenges",
-  discover: "Discover",
-  friends: "Friends",
-  rewards: "Rewards",
-};
+const sections = ["mine", "discover", "friends"] as const;
 
 export default function ChallengesClient() {
+  const t = useT();
   const state = useCommunity();
   const member = isMember(usePlan());
   const [joining, setJoining] = useState<Challenge | null>(null);
@@ -102,39 +100,19 @@ export default function ChallengesClient() {
   }
 
   return (
-    <FeatureShell
-      current="/challenges"
-      title="Challenges"
-      subtitle="Look after yourself, just not alone."
-      heroMascot={{ src: pageMascots.challenges, width: 600, height: 600 }}
-    >
+    <>
       <div className="challenges-bar">
-        <div
-          className="challenges-segments"
-          role="tablist"
-          aria-label="Challenges"
-          data-index={sections.indexOf(section)}
-          data-off={section === "rewards" ? "" : undefined}
-        >
-          <span className="challenges-segment-thumb" aria-hidden="true" />
-          {sections.map((item) => (
-            <button
-              key={item}
-              type="button"
-              role="tab"
-              aria-selected={section === item}
-              className="challenges-segment"
-              onClick={() => setSection(item)}
-            >
-              {sectionLabels[item]}
-            </button>
-          ))}
-        </div>
+        <SegmentedControl
+          label={t("nav.challenges")}
+          selected={section === "rewards" ? null : section}
+          options={sections.map((id) => ({ id, label: t(`challenges.section.${id}`) }))}
+          onSelect={setSection}
+        />
         <button
           type="button"
           className="challenges-berries-btn"
           aria-pressed={section === "rewards"}
-          aria-label={`${sectionLabels.rewards}${member ? ` · ${state.berries} Berries` : ""}`}
+          aria-label={`Rewards${member ? ` · ${state.berries} Berries` : ""}`}
           onClick={() => setSection("rewards")}
         >
           <BerriesPill count={state.berries} locked={!member} />
@@ -280,7 +258,7 @@ export default function ChallengesClient() {
           }}
         />
       ) : null}
-    </FeatureShell>
+    </>
   );
 }
 

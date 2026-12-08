@@ -2,9 +2,15 @@
 
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { resetCommunity } from "../../community/store";
+import { createTranslator, LocaleProvider, type Locale } from "../../i18n";
 import ChallengesPage from "./page.js";
+
+const preference = vi.hoisted(() => vi.fn<() => Locale>());
+vi.mock("../../i18n/server", () => ({
+  getT: async () => createTranslator(preference()),
+}));
 
 Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
 
@@ -23,13 +29,15 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-async function mount(): Promise<HTMLDivElement> {
+async function mount(locale: Locale = "en"): Promise<HTMLDivElement> {
+  preference.mockReturnValue(locale);
+  const page = await ChallengesPage();
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
   roots.push(root);
   await act(async () => {
-    root.render(createElement(ChallengesPage));
+    root.render(createElement(LocaleProvider, { locale, children: page }));
   });
   return container;
 }
@@ -46,14 +54,59 @@ function button(container: ParentNode, text: string): HTMLButtonElement {
   return found;
 }
 
+it.each([
+  ["en", "Challenges", "Look after yourself, just not alone.", ["My challenges", "Discover", "Friends"]],
+  ["fr", "Défis", "Prends soin de toi, à plusieurs.", ["Mes défis", "Découvrir", "Amis"]],
+] as const)("renders the %s tab shell and its Steve shortcut", async (locale, title, tagline, sections) => {
+  const view = await mount(locale);
+  expect(view.querySelector("main .ui-tab-template h1")?.textContent).toBe(title);
+  expect(view.querySelector(".ui-hero-header")?.textContent).toContain(tagline);
+  const active = view.querySelector('.app-nav [aria-current="page"]');
+  expect(active?.getAttribute("href")).toBe("/challenges");
+  expect(active?.textContent).toBe(title);
+  const steve = view.querySelector(".app-nav .ui-pill-nav__steve");
+  expect(steve?.getAttribute("aria-label")).toBe("Steve");
+  expect(steve?.getAttribute("href")).toBe("/chat?from=challenges");
+  const tablist = view.querySelector('.challenges-bar [role="tablist"]');
+  expect(tablist?.getAttribute("aria-label")).toBe(title);
+  expect(Array.from(tablist?.querySelectorAll('[role="tab"]') ?? [], (tab) => tab.textContent)).toEqual(sections);
+});
+
+it("keeps the Challenges screen shell and hero mascot dimensions", async () => {
+  const view = await mount("en");
+  const screen = view.firstElementChild;
+  expect(screen?.matches("main.ui-tab-screen")).toBe(true);
+
+  const template = screen?.querySelector(':scope > .ui-tab-screen__status-bar[aria-hidden="true"] ~ .ui-tab-template');
+  expect(template).toBeTruthy();
+  const mascot = template?.querySelector(".ui-hero-header__mascot img");
+  expect(mascot?.getAttribute("width")).toBe("600");
+  expect(mascot?.getAttribute("height")).toBe("600");
+});
+
 it("lists partner challenges and the team finder", async () => {
   const view = await mount();
   expect(view.querySelector("h1")?.textContent).toBe("Challenges");
-  expect(view.querySelector(".steve-hero-mascot")?.getAttribute("src")).toBe("/mascot/running.webp");
+  expect(view.querySelector(".ui-hero-header__mascot img")?.getAttribute("src")).toBe("/mascot/running.webp");
   await openSection(view, "Discover");
   expect(view.textContent).toContain("Sleep 7 × 7");
   expect(view.textContent).toContain("No team?");
   expect(view.querySelectorAll(".challenges-join")).toHaveLength(4);
+});
+
+it("clears the section tab selection when the Berries button opens Rewards", async () => {
+  const view = await mount();
+  const tablist = view.querySelector('.challenges-bar [role="tablist"]');
+  const berries = view.querySelector<HTMLButtonElement>(".challenges-berries-btn");
+  if (!tablist || !berries) throw new Error("Missing Challenges section controls");
+  expect(tablist.querySelector('[aria-selected="true"]')?.textContent).toBe("My challenges");
+
+  await act(async () => berries.click());
+
+  expect(view.querySelector("#challenges-rewards-title")?.textContent).toBe("Rewards");
+  expect(berries.getAttribute("aria-pressed")).toBe("true");
+  expect(Array.from(tablist.querySelectorAll('[role="tab"]'), (tab) => tab.getAttribute("aria-selected")))
+    .toEqual(["false", "false", "false"]);
 });
 
 it("joins a challenge with a friend through Steve and multiplies the reward", async () => {

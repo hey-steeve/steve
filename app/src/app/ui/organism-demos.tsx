@@ -10,7 +10,7 @@ import { memoryFacts } from "../../profile/memory-facts";
 import { useProfileMemory } from "../../profile/use-profile-memory";
 import { CardSurface, Heading, Icon, IconChip, Text, TimePill } from "../../ui/atoms";
 import { ListRow, StatCard } from "../../ui/molecules";
-import { ActionPanel, AgentStyle, AlanAppLink, CardGrid, CardGridItem, HeroHeader, PillNav, ProfileChallenges, ProfileDetails, ProfileEditor, ProfileInvite, ProfileMembership, ProfileMemory, ProfilePlanSwitch, Sheet, AppointmentList, WeekStrip } from "../../ui/organisms";
+import { ActionPanel, AgentStyle, AlanAppLink, CardGrid, CardGridItem, HeroHeader, PillNav, ProfileChallenges, ProfileDetails, ProfileEditor, ProfileInvite, ProfileMembership, ProfileMemory, ProfilePlanSwitch, SegmentedControl, Sheet, AppointmentList, WeekStrip } from "../../ui/organisms";
 import { agendaAppointments } from "./agenda-fixtures";
 
 const mascotAvatar = "/mascot/pfp-lavender-profile.webp";
@@ -23,6 +23,7 @@ const items = [
 const center = { href: "#gallery-nav-steve" };
 const activeStates = ["home", "agenda", "steve", "documents", "challenges", undefined] as const;
 const weekDays = [7, 8, 9, 10, 11, 12, 13] as const;
+const challengeSections = ["mine", "discover", "friends"] as const;
 
 function demoAction() {}
 
@@ -32,6 +33,7 @@ export function OrganismDemos() {
   const [style, setStyle] = useState(defaultStyle);
   const [demoPlan, setDemoPlan] = useState<Plan>("alan");
   const [inviteReady, setInviteReady] = useState(false);
+  const [challengeSection, setChallengeSection] = useState<(typeof challengeSections)[number]>("mine");
   const demoMember = isMember(demoPlan);
   const demoPlanKey = demoMember ? "member" : "free";
   const history = challengeHistory(t);
@@ -242,6 +244,14 @@ export function OrganismDemos() {
             id, title, team: t("profile.challenges.team").replace("{names}", demoFriend.name),
           }))}
           history={history}
+        />
+      </div>
+      <div data-ui-preview="organisms/SegmentedControl">
+        <SegmentedControl
+          label={t("nav.challenges")}
+          selected={challengeSection}
+          onSelect={setChallengeSection}
+          options={challengeSections.map((id) => ({ id, label: t(`challenges.section.${id}`) }))}
         />
       </div>
       <div data-ui-preview="organisms/ProfileInvite">
