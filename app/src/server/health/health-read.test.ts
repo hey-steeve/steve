@@ -1,11 +1,14 @@
-import { DEMO_EXPORT_DAYS, DEMO_SOURCE_NAME, generateDemoExport } from "@steve/health";
+import { DEMO_EXPORT_DAYS, DEMO_SOURCE_NAME, evolution, generateDemoExport } from "@steve/health";
 import { afterEach, expect, it, vi } from "vitest";
 import { createDemoClock } from "../demo/demo-clock.ts";
 import { readHealthView } from "./health-read.ts";
 
 vi.mock("server-only", () => ({}));
 vi.mock("@steve/health", { spy: true });
-afterEach(() => vi.mocked(generateDemoExport).mockReset());
+afterEach(() => {
+  vi.mocked(evolution).mockReset();
+  vi.mocked(generateDemoExport).mockReset();
+});
 
 const start = "2026-12-02T00:00:00.000Z";
 
@@ -40,6 +43,32 @@ it("returns the same data at a fixed demo time and shifts the window when the cl
   expect(advanced.items.map(({ points }) => points[0].start.toISOString())).toEqual([
     "2026-10-23T00:00:00.000Z", "2026-10-23T00:00:00.000Z", "2026-10-23T00:00:00.000Z",
   ]);
+});
+
+it("keeps finite points in order and drops series without a finite point", async () => {
+  const first = { start: new Date("2026-11-29T00:00:00Z"), value: 73, unit: "kg" };
+  const latest = { start: new Date("2026-12-01T00:00:00Z"), value: 74, unit: "kg" };
+  vi.mocked(evolution)
+    .mockReturnValueOnce([
+      { ...first, start: new Date("2026-11-28T00:00:00Z"), value: NaN },
+      first,
+      latest,
+      { ...latest, start: new Date(start), value: -Infinity },
+    ])
+    .mockReturnValueOnce([{ start: new Date(start), value: Infinity, unit: "count" }])
+    .mockReturnValueOnce([]);
+
+  const view = await readHealthView(demoAtStart());
+  expect(view).toEqual({
+    status: "ok",
+    items: [{ id: "weight", source: "scripted", points: [first, latest] }],
+    export: { source: "scripted", publisher: DEMO_SOURCE_NAME },
+  });
+});
+
+it("returns an empty view when every series has only non-finite points", async () => {
+  vi.mocked(evolution).mockReturnValue([{ start: new Date(start), value: Infinity, unit: "count" }]);
+  await expect(readHealthView(demoAtStart())).resolves.toEqual({ status: "empty" });
 });
 
 it.each([

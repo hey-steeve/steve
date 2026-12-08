@@ -4,8 +4,9 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createTranslator, LocaleProvider, type Locale } from "../../i18n";
 import { locales, dateTimeLocales } from "../../i18n/config";
+import { getDemoRuntime } from "../../server/demo/demo-runtime.ts";
 import { readHealthView, type HealthView } from "../../server/health/health-read.ts";
-import HealthPage from "./page";
+import HealthPage, { dynamic } from "./page";
 
 const preference = vi.hoisted((): { locale: Locale } => ({ locale: "fr" }));
 vi.mock("../../i18n/server", () => ({
@@ -13,7 +14,7 @@ vi.mock("../../i18n/server", () => ({
   getT: async () => createTranslator(preference.locale),
 }));
 vi.mock("../../server/demo/demo-runtime.ts", () => ({
-  getDemoRuntime: () => ({}),
+  getDemoRuntime: vi.fn(() => ({})),
 }));
 vi.mock("../../server/health/health-read.ts", () => ({ readHealthView: vi.fn() }));
 
@@ -42,7 +43,14 @@ const data: HealthView = {
   })),
 };
 
-beforeEach(() => vi.mocked(readHealthView).mockReset().mockResolvedValue(data));
+beforeEach(() => {
+  vi.mocked(getDemoRuntime).mockReset();
+  vi.mocked(readHealthView).mockReset().mockResolvedValue(data);
+});
+
+it("renders dynamically on request", () => {
+  expect(dynamic).toBe("force-dynamic");
+});
 
 it.each([
   ["fr", "Santé", "Retour", "22 oct.", { 1: "1 déc.", 2: "2 déc." }],
@@ -96,6 +104,23 @@ it("reports equal endpoints even when the middle value differs", async () => {
   expect(screen.getByText("Latest value equal to the first (73 vs 73)")).toBeDefined();
 });
 
+it("shows a single reading without comparing it to itself", async () => {
+  vi.mocked(readHealthView).mockResolvedValueOnce({
+    ...data,
+    items: [{ id: "weight", source: "scripted", points: [
+      { start: new Date("2026-12-02T00:00:00Z"), value: 73, unit: "kg" },
+    ] }],
+  });
+  const t = await mount("en");
+  const chart = within(screen.getByRole("article"));
+  expect(chart.getByRole("img", { name: t("health.chart.weight") }).querySelectorAll("circle")).toHaveLength(1);
+  expect(chart.getByText("73 kg")).toBeDefined();
+  for (const direction of ["higher", "lower", "equal"] as const) {
+    const comparison = t(`health.direction.${direction}`).replace("{latest}", "73").replace("{first}", "73");
+    expect(chart.queryByText(comparison)).toBeNull();
+  }
+});
+
 it.each(locales)("includes only the device section and no lab or insight content in %s", async (locale) => {
   const t = await mount(locale);
   expect(screen.getAllByRole("heading").map(({ textContent }) => textContent)).toEqual([
@@ -109,10 +134,18 @@ it.each(locales)("includes only the device section and no lab or insight content
   for (const phrase of ["medlineplus", "laboratory", "laboratoire", "insights"]) expect(copy).not.toContain(phrase);
 });
 
-it.each(locales.flatMap((locale) => (["empty", "error"] as const).map((status) => ({ locale, status }))))(
-  "shows the $locale $status state inside device trends",
-  async ({ locale, status }) => {
-    vi.mocked(readHealthView).mockResolvedValueOnce({ status });
+const failedRead = new Error("Synthetic health view failure");
+const unavailableViews = [
+  { reason: "empty response", status: "empty", arrange: () => vi.mocked(readHealthView).mockResolvedValueOnce({ status: "empty" }) },
+  { reason: "error response", status: "error", arrange: () => vi.mocked(readHealthView).mockResolvedValueOnce({ status: "error" }) },
+  { reason: "runtime throw", status: "error", arrange: () => vi.mocked(getDemoRuntime).mockImplementationOnce(() => { throw failedRead; }) },
+  { reason: "read rejection", status: "error", arrange: () => vi.mocked(readHealthView).mockRejectedValueOnce(failedRead) },
+] as const;
+
+it.each(locales.flatMap((locale) => unavailableViews.map((view) => ({ locale, ...view }))))(
+  "shows the $locale $status state inside device trends after $reason",
+  async ({ locale, status, arrange }) => {
+    arrange();
     const t = await mount(locale);
     const section = within(screen.getByRole("region", { name: t("health.device.title") }));
     expect(section.getByRole("heading", { level: 3, name: t(`health.${status}.title`) })).toBeDefined();

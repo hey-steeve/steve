@@ -37,7 +37,9 @@ export default async function HealthPage() {
                 unit={id === "steps" ? t("health.unit.steps") : latest.unit}
                 latest={{ value, when: t("health.latest").replace("{date}", date.format(latest.start)) }}
                 points={points.map((point) => ({ id: point.start.toISOString(), value: point.value, label: date.format(point.start) }))}
-                directionLabel={t(`health.direction.${direction}`).replace("{latest}", value).replace("{first}", number.format(first.value))}
+                {...(points.length >= 2 && {
+                  directionLabel: t(`health.direction.${direction}`).replace("{latest}", value).replace("{first}", number.format(first.value)),
+                })}
                 chartLabel={t(`health.chart.${id}`)} sourcesLabel={t("health.sources")}
                 sources={[{ id: "apple-health-export", title: t("health.source.export"), publisher: data.export.publisher }]} />
             );

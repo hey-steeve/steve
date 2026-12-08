@@ -32,7 +32,7 @@ export async function readHealthView(demo: Pick<DemoRuntime, "now">): Promise<He
     from.setUTCDate(from.getUTCDate() - DEMO_EXPORT_DAYS);
     const period: EvolutionPeriod = { from, to, bucket: "day" };
     const items = measures.flatMap(({ id, type }) => {
-      const [first, ...rest] = evolution(parsed.value, type, period);
+      const [first, ...rest] = evolution(parsed.value, type, period).filter(({ value }) => Number.isFinite(value));
       return first === undefined ? [] : [scripted({ id, points: [first, ...rest] as const })];
     });
     return items.length === 0

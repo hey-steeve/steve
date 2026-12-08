@@ -11,6 +11,28 @@ const entries = Object.entries(expectedCatalogs).flatMap(([locale, catalog]) =>
 );
 const sharedCopyKeys = new Set(["app.name", "nav.steve", "nav.documents", "locale.fr", "locale.en"]);
 const pinnedPhrases = ["Call 15", "Call 3114", "[Simulated reply]", "You always speak English"];
+// Use the same wording list as the booking and health gallery test.
+const judgementWords = new Set([
+  "normal", "normale", "normales", "normals", "normaux",
+  "anormal", "anormale", "anormales", "anormals", "anormaux",
+  "abnormal", "abnormale", "abnormales", "abnormals", "abnormaux",
+  "carence", "carences", "maladie", "maladies", "disease", "diseases", "risque", "risques", "risk", "risks",
+  "traitement", "traitements", "treatment", "treatments",
+  "good", "bad", "bon", "bons", "bonne", "bonnes", "mauvais", "mauvaise", "mauvaises",
+]);
+const judgementPrefixes = ["diagnos", "deficien", "déficien"];
+
+function findJudgementWording(copy: string, segmenter: Intl.Segmenter) {
+  const words = [...segmenter.segment(copy.toLowerCase().replaceAll("’", " ").replaceAll("'", " "))]
+    .filter(({ isWordLike }) => isWordLike)
+    .map(({ segment }) => segment);
+  return words.find((word, index) => {
+    const next = words[index + 1] ?? "";
+    return judgementWords.has(word) || judgementPrefixes.some((prefix) => word.startsWith(prefix))
+      || (word === "too" && (next === "high" || next === "low"))
+      || (word === "trop" && (next === "high" || next === "low" || next.startsWith("haut") || next.startsWith("bas")));
+  });
+}
 
 describe("locale catalogs", () => {
   it("has identical keys in French and English", () => {
@@ -50,11 +72,20 @@ describe("locale catalogs", () => {
     },
   );
 
-  it("keeps device trend copy free of diagnostic phrases in both locales", () => {
-    const healthEntries = entries.filter(({ key }) => key.startsWith("health.") || key.startsWith("home.health."));
+  it.each(locales)("keeps device trend copy neutral before and after substitution in %s", (locale) => {
+    const healthEntries = Object.entries(expectedCatalogs[locale])
+      .filter(([key]) => key.startsWith("health.") || key.startsWith("home.health."));
     expect(healthEntries.length).toBeGreaterThan(0);
-    for (const { locale, key, value } of healthEntries) {
-      expect(findDiagnosticPhrase(value), `${locale} ${key}`).toBeUndefined();
+    const segmenter = new Intl.Segmenter(locale, { granularity: "word" });
+    for (const [key, value] of healthEntries) {
+      const rendered = value
+        .replace("{latest}", locale === "fr" ? "74,2" : "74.2")
+        .replace("{first}", "73")
+        .replace("{date}", locale === "fr" ? "2 déc." : "2 Dec");
+      for (const copy of [value, rendered]) {
+        expect(findDiagnosticPhrase(copy), `${key} (${copy})`).toBeUndefined();
+        expect(findJudgementWording(copy, segmenter), `${key} (${copy})`).toBeUndefined();
+      }
     }
   });
 
