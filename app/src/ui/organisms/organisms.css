@@ -735,6 +735,8 @@
 
 .ui-profile-details select { margin-inline-start: auto; }
 
+.ui-profile-editor { --card-line: calc(var(--space-scale-xs) / 4) solid var(--color-border); }
+
 .ui-profile-editor > .ui-card-surface,
 .ui-profile-editor__panel,
 .ui-profile-editor form,
