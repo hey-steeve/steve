@@ -23,3 +23,4 @@ export { TrendChart, type InsightSource } from "./trend-chart";
 export { ProfileDetails } from "./profile-details";
 export { ProfileMemory } from "./profile-memory";
 export { ProfileEditor } from "./profile-editor";
+export { AgentStyle } from "./agent-style";

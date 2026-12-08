@@ -827,3 +827,33 @@
 }
 
 .ui-profile-memory__facts > li[data-locked] { background: var(--color-surface); }
+
+.ui-agent-style { scroll-margin-block-start: var(--space-scale-xl); }
+
+.ui-agent-style > .ui-card-surface {
+  display: grid;
+  gap: var(--space-scale-md);
+}
+
+.ui-agent-style fieldset { min-inline-size: 0; margin: 0; border: 0; padding: 0; }
+.ui-agent-style legend {
+  margin-block-end: var(--space-scale-xs);
+  padding: 0;
+  color: var(--color-heading);
+  font-weight: var(--type-scale-weight-button);
+}
+
+.ui-agent-style__options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-scale-sm);
+}
+
+.ui-agent-style__preview {
+  display: grid;
+  gap: var(--space-scale-xs);
+  padding: var(--space-scale-sm);
+  border-radius: var(--radius-scale-md);
+  background: var(--color-indigo-50);
+  overflow-wrap: anywhere;
+}

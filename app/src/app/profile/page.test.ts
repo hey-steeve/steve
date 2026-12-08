@@ -5,6 +5,7 @@ import { createElement } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { createTranslator, LOCALE_COOKIE, LocaleProvider, localeCookie, resolveLocale } from "../../i18n";
 import { getLocale } from "../../i18n/server";
+import { agentStyleStorageKey } from "../../profile/agent-style";
 import ProfilePage from "./page.js";
 
 const { refresh } = vi.hoisted(() => ({ refresh: vi.fn() }));
@@ -25,6 +26,8 @@ vi.mock("../../server/demo/profile", () => import("@steve/profile"));
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
+  window.localStorage.removeItem(agentStyleStorageKey);
   refresh.mockClear();
   document.cookie = `${LOCALE_COOKIE}=; Path=/; Max-Age=0`;
 });
@@ -117,6 +120,60 @@ it("unlocks memory facts when the demo switches to Alan membership", async () =>
   fireEvent.click(screen.getByRole("radio", { name: "Alan member" }));
   expect(memory.getAllByRole("listitem")).toHaveLength(5);
   expect(memory.queryByText("3 more memories")).toBeNull();
+});
+
+it("unlocks the saved schedule when the demo switches to Alan membership", async () => {
+  window.localStorage.setItem(agentStyleStorageKey, '{"address":"tu","tone":"doux","calls":"samedi"}');
+  await mountEnglish();
+  const card = within(screen.getByRole("region", { name: "Your Steve" }));
+
+  fireEvent.click(screen.getByRole("radio", { name: "No subscription" }));
+  const locked = card.getByRole("group", { name: "When I phone you With Alan" });
+  expect(locked).toHaveProperty("disabled", true);
+  const lockedSaturday = within(locked).getByRole("button", { name: "Saturday morning", pressed: false });
+  expect(lockedSaturday).toHaveProperty("disabled", true);
+  fireEvent.click(within(locked).getByRole("button", { name: "Never" }));
+  expect(JSON.parse(window.localStorage.getItem(agentStyleStorageKey) ?? "null")).toMatchObject({ calls: "samedi" });
+
+  fireEvent.click(screen.getByRole("radio", { name: "Alan member" }));
+  const enabled = card.getByRole("group", { name: "When I phone you" });
+  expect(enabled).toHaveProperty("disabled", false);
+  expect(within(enabled).getByRole("button", { name: "Saturday morning", pressed: true })).toHaveProperty("disabled", false);
+  fireEvent.click(within(enabled).getByRole("button", { name: "Never", pressed: false }));
+  expect(within(enabled).getByRole("button", { name: "Never", pressed: true })).toBeDefined();
+  expect(JSON.parse(window.localStorage.getItem(agentStyleStorageKey) ?? "null")).toMatchObject({ calls: "jamais" });
+});
+
+it("restores style choices and persists updated values with a refreshed preview", async () => {
+  window.localStorage.setItem(agentStyleStorageKey, '{"address":"vous","tone":"direct","calls":"samedi"}');
+  await mountEnglish();
+  const card = within(screen.getByRole("region", { name: "Your Steve" }));
+  expect(card.getByRole("button", { name: "Formal", pressed: true })).toBeDefined();
+  expect(card.getByRole("button", { name: "Direct", pressed: true })).toBeDefined();
+  expect(card.getByText(/I will remind you the day before/)).toBeDefined();
+
+  fireEvent.click(card.getByRole("button", { name: "Playful", pressed: false }));
+  expect(card.getByRole("button", { name: "Playful", pressed: true })).toBeDefined();
+  expect(card.getByText(/Your calendar and I are counting on you/)).toBeDefined();
+  expect(JSON.parse(window.localStorage.getItem(agentStyleStorageKey) ?? "null")).toEqual({
+    address: "vous", tone: "drole", calls: "samedi",
+  });
+});
+
+it("keeps the selected style in the current screen when storage is blocked", async () => {
+  vi.spyOn(window, "localStorage", "get").mockImplementation(() => {
+    throw new DOMException("Storage blocked", "SecurityError");
+  });
+  await mountEnglish();
+  const card = within(screen.getByRole("region", { name: "Your Steve" }));
+  expect(card.getByRole("button", { name: "Casual", pressed: true })).toBeDefined();
+  fireEvent.click(card.getByRole("button", { name: "Formal", pressed: false }));
+  expect(card.getByRole("button", { name: "Formal", pressed: true })).toBeDefined();
+  expect(card.getByText(/Would that suit you/)).toBeDefined();
+
+  cleanup();
+  await mountEnglish();
+  expect(screen.getByRole("button", { name: "Casual", pressed: true })).toBeDefined();
 });
 
 it("persists a selected locale, refreshes the route and rejects a tampered value", async () => {
