@@ -24,3 +24,6 @@ export { ProfileDetails } from "./profile-details";
 export { ProfileMemory } from "./profile-memory";
 export { ProfileEditor } from "./profile-editor";
 export { AgentStyle } from "./agent-style";
+export { ProfilePlanSwitch } from "./profile-plan-switch";
+export { ProfileMembership } from "./profile-membership";
+export { AlanAppLink } from "./alan-app-link";

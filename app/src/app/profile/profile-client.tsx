@@ -3,18 +3,25 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { pageMascots } from "../../chat/faces";
-import { isMember, premiumFeatures, usePlan, type PremiumFeature } from "../../community/plan";
+import { alanAppStoreUrl, isMember, planLabels, plans, premiumFeatures, setPlan, usePlan } from "../../community/plan";
 import { useCommunity } from "../../community/store";
 import { isLocale, localeCookie, useLocale, useT } from "../../i18n";
 import { agentStyleGroups, agentStyleStorageKey, defaultStyle, parseAgentStyle, previewLine } from "../../profile/agent-style";
 import { memoryFacts } from "../../profile/memory-facts";
 import type { PatientMemory } from "../../profile/store";
 import { useProfileMemory } from "../../profile/use-profile-memory";
-import { AgentStyle, ProfileDetails, ProfileEditor, ProfileMemory } from "../../ui/organisms";
-import { AlanAppBar, AlanLogo, PlanSwitch } from "../challenges/community-ui";
-import { LockIcon } from "../feature-shell";
+import { AgentStyle, AlanAppLink, ProfileDetails, ProfileEditor, ProfileMembership, ProfileMemory, ProfilePlanSwitch } from "../../ui/organisms";
 import { ProfileChallenges, ProfileInvite } from "./profile-community";
 import "./profile.css";
+
+const planOptions = plans.map((id) => ({
+  id,
+  label: planLabels[id],
+  logo: isMember(id) ? <img src="/brand/alan-logo.webp" alt="" width={20} height={20} /> : null,
+}));
+
+const membershipFeatures = (["memory", "booking-call", "phone-reminders", "berries"] as const)
+  .map((id) => ({ id, ...premiumFeatures[id] }));
 
 export default function ProfileClient({
   initialMemory, source,
@@ -28,7 +35,8 @@ export default function ProfileClient({
   const t = useT();
   const plan = usePlan();
   const member = isMember(plan);
-  const community = useCommunity();
+  const planKey = member ? "member" : "free";
+  const { berries } = useCommunity();
   const [style, setStyle] = useState(defaultStyle);
 
   useEffect(() => {
@@ -59,7 +67,7 @@ export default function ProfileClient({
     <>
       <ProfileDetails
         identity={memory.identity}
-        planLabel={t(member ? "profile.plan.member" : "profile.plan.free")}
+        planLabel={t(`profile.plan.${planKey}`)}
         source={source}
         preferences={memory.preferences}
         onRemovePreference={removePreference}
@@ -76,12 +84,15 @@ export default function ProfileClient({
         onAddNote={addNote}
       />
 
-      <section className="steve-card profile-demo" aria-label="Demo profile">
-        <span className="steve-detail-secondary">Demo profile</span>
-        <PlanSwitch plan={plan} />
-      </section>
+      <ProfilePlanSwitch label={t("profile.plan.demo")} plan={plan} options={planOptions} onSelect={setPlan} />
 
-      <MembershipCard member={member} />
+      <ProfileMembership
+        member={member}
+        title={t(`profile.membership.${planKey}.title`)}
+        detail={t(`profile.membership.${planKey}.detail`)}
+        features={membershipFeatures}
+        logo={<img src="/brand/alan-logo.webp" alt="" width={40} height={40} />}
+      />
 
       <ProfileMemory
         {...memoryFacts(memory, member, t)}
@@ -99,47 +110,16 @@ export default function ProfileClient({
       />
 
       <ProfileChallenges />
-      <AlanAppBar plan={plan} berries={community.berries} />
+      <AlanAppLink
+        href={alanAppStoreUrl}
+        target="_blank"
+        rel="noreferrer"
+        logo={<img src="/brand/alan-logo.webp" alt="" width={36} height={36} />}
+        title={t(`profile.alanApp.${planKey}.title`).replace("{berries}", String(berries))}
+        detail={t(`profile.alanApp.${planKey}.detail`)}
+        cta={t(`profile.alanApp.${planKey}.cta`)}
+      />
       <ProfileInvite />
     </>
-  );
-}
-
-const featureOrder: readonly PremiumFeature[] = ["memory", "booking-call", "phone-reminders", "berries"];
-
-// What membership adds. Members see it all unlocked; a free account sees
-// the same list in grey, so the value of Alan is plain.
-function MembershipCard(props: { readonly member: boolean }) {
-  return (
-    <section
-      className="steve-card profile-membership"
-      data-member={props.member ? "" : undefined}
-      aria-labelledby="profile-membership-title"
-    >
-      <div className="profile-membership-head">
-        <AlanLogo size={40} />
-        <span>
-          <h2 id="profile-membership-title" className="steve-card-title">
-            {props.member ? "All of Steve, with Alan" : "Upgrade to Steve + Alan"}
-          </h2>
-          <span className="steve-detail-secondary">
-            {props.member ? "Included in your Alan health insurance." : "These features unlock with Alan."}
-          </span>
-        </span>
-      </div>
-      <ul className="profile-features">
-        {featureOrder.map((id) => (
-          <li key={id} data-locked={props.member ? undefined : ""}>
-            <span className="profile-feature-mark" aria-hidden="true">
-              {props.member ? "✓" : <LockIcon />}
-            </span>
-            <span>
-              <strong>{premiumFeatures[id].title}</strong>
-              <span>{premiumFeatures[id].detail}</span>
-            </span>
-          </li>
-        ))}
-      </ul>
-    </section>
   );
 }

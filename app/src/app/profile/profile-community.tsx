@@ -5,6 +5,8 @@ import { demoHistory, demoStreakDays, referral } from "../../community/demo";
 import { isMember, usePlan } from "../../community/plan";
 import { challengeById, recordInvite, updateCommunity, useCommunity } from "../../community/store";
 import { Berry, Eyebrow, ShareIcon, SmallLockIcon } from "../challenges/community-ui";
+// Remove in 284c2 when ProfileChallenges and ProfileInvite move to organisms.
+import "../feature-shell.css";
 import "./profile-community.css";
 
 export function ProfileChallenges() {
