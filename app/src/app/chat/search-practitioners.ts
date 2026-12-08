@@ -12,8 +12,9 @@ export type DirectoryResult =
 
 const demoOrigin = { lat: 48.858, lon: 2.371 };
 export async function runPractitionerSearch(input: unknown): Promise<DirectoryResult> {
-  const filters = parseDirectoryFilters(input);
-  if (filters === undefined) return { kind: "failed" };
+  const parsed = parseDirectoryFilters(input, { includeDistance: false });
+  if (parsed === undefined) return { kind: "failed" };
+  const { maxDistanceKm: _unused, ...filters } = parsed;
   const apiKey = envString("ESANTE_API_KEY");
   const demo = apiKey === undefined;
   const outcome = await searchPractitioners(

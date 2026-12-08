@@ -47,10 +47,14 @@ export function BookingCallButton({ label, onClick, pending = false }: { label: 
   return <Button leadingIcon="phone" onClick={onClick} disabled={pending} loading={pending}>{label}</Button>;
 }
 
+const filterNames = ["maxDistanceKm", "conventionnement"] as const;
+type FilterName = typeof filterNames[number];
+type FilterLabel = { label: string; options: readonly { value: string; label: string }[] };
+
 export function PractitionerSearch({ action, labels, values, error }: {
   action: string;
-  labels: { specialty: string; example: string; postalCode: string; submit: string };
-  values: { specialty?: string | undefined; postalCode?: string | undefined };
+  labels: { specialty: string; example: string; postalCode: string; submit: string } & Record<FilterName, FilterLabel>;
+  values: Partial<Record<"specialty" | "postalCode" | FilterName, string | undefined>>;
   error?: string | undefined;
 }) {
   return (
@@ -68,6 +72,16 @@ export function PractitionerSearch({ action, labels, values, error }: {
             pattern="[0-9]{5}" maxLength={5} required />
         </span>
       </label>
+      {filterNames.map((name) => (
+        <label key={name} className="ui-search-field">
+          <Text variant="label">{labels[name].label}</Text>
+          <span className="ui-search-field__control">
+            <select name={name} defaultValue={values[name] ?? ""}>
+              {labels[name].options.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+            </select>
+          </span>
+        </label>
+      ))}
       {error && <p role="alert">{error}</p>}
       <Button type="submit" leadingIcon="search">{labels.submit}</Button>
     </Form>

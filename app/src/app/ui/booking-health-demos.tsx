@@ -1,4 +1,5 @@
 import type { CatalogKey } from "../../i18n";
+import { bookingSearchLabels } from "../../i18n/booking-search";
 import { CardSurface, Heading } from "../../ui/atoms";
 import {
   ActionLogTimeline, BookingCallButton, BookingCallResult, DeviceTrends, HeroHeader, PillNav, PractitionerDetail, PractitionerResults,
@@ -48,8 +49,7 @@ export function BookingHealthDemos({ t }: { t: (key: CatalogKey) => string }) {
       <CardSurface>
         <div className="ui-gallery-stack" data-ui-preview="organisms/PractitionerSearch">
           <Heading level={2}>{t("booking.title")}</Heading>
-          <PractitionerSearch action="/booking" values={{}} labels={{ specialty: t("booking.specialty"),
-            example: t("booking.specialty.example"), postalCode: t("booking.postalCode"), submit: t("booking.search") }} />
+          <PractitionerSearch action="/booking" values={{}} labels={bookingSearchLabels(t)} />
           <div data-ui-preview="organisms/PractitionerResults"><PractitionerResults label={t("booking.results")}
             items={[{ ...practitioner, href: "#gallery-practitioner" }]} /></div>
           <div id="gallery-practitioner" data-ui-preview="organisms/PractitionerDetail"><PractitionerDetail

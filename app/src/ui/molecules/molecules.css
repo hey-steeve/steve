@@ -100,7 +100,7 @@ a.ui-stat-card, a.ui-list-row { text-decoration: none; }
 
 .ui-search-field__control > .ui-icon { flex: none; }
 
-.ui-search-field input {
+.ui-search-field :is(input, select) {
   flex: 1;
   min-inline-size: 0;
   min-block-size: calc(var(--space-scale-4xl) + var(--space-scale-xs));
@@ -119,7 +119,7 @@ a.ui-stat-card, a.ui-list-row { text-decoration: none; }
 .ui-day-chip:focus-visible,
 :is(a, button).ui-list-row:focus-visible,
 a.ui-stat-card:focus-visible,
-.ui-search-field input:focus-visible {
+.ui-search-field :is(input, select):focus-visible {
   outline: calc(var(--space-scale-xs) / 2) solid var(--color-primary);
   outline-offset: var(--space-scale-xs);
 }

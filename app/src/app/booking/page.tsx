@@ -1,4 +1,5 @@
-import { parseDirectoryFilters, type DirectoryFilters } from "../../chat/directory-query";
+import { parseDirectoryFilters, parseDirectorySelections, type DirectoryFilters } from "../../chat/directory-query";
+import { bookingSearchLabels } from "../../i18n/booking-search";
 import { getLocale, getT } from "../../i18n/server";
 import {
   resolvePractitionerSelection, searchBookingPractitioners, type BookingPractitioner, type DirectoryErrorReason,
@@ -28,7 +29,12 @@ export default async function BookingPage({ searchParams }: {
 }) {
   const [params, t] = await Promise.all([searchParams, getT()]);
   const rpps = stringParam(params?.["practitioner"]);
-  const values = { specialty: stringParam(params?.["specialty"]), postalCode: stringParam(params?.["postalCode"]) };
+  const values = {
+    specialty: stringParam(params?.["specialty"]),
+    postalCode: stringParam(params?.["postalCode"]),
+    maxDistanceKm: params?.["maxDistanceKm"] || undefined,
+    conventionnement: params?.["conventionnement"] || undefined,
+  };
   const filters = parseDirectoryFilters(values);
   const searchHref = bookingHref(filters);
   const title = t("booking.title");
@@ -58,7 +64,8 @@ export default async function BookingPage({ searchParams }: {
   }
 
   const outcome = filters ? await searchBookingPractitioners(filters) : undefined;
-  const invalid = outcome?.kind === "invalid" || (!filters && (values.specialty !== undefined || values.postalCode !== undefined));
+  const invalid = outcome?.kind === "invalid" || (!filters && Object.values(values).some((value) => value !== undefined));
+  const selections = parseDirectorySelections(values);
   const distance = outcome?.kind === "results" ? new Intl.NumberFormat(await getLocale(), {
     style: "unit", unit: "kilometer", maximumFractionDigits: 1,
   }) : undefined;
@@ -66,9 +73,9 @@ export default async function BookingPage({ searchParams }: {
   return (
     <main>
       <FlowTemplate title={title} step={{ ...step, current: 1 }} backHref="/" backLabel={t("common.back")}>
-        <PractitionerSearch key={JSON.stringify(values)} action="/booking" values={values}
-          error={invalid ? t("booking.invalid") : undefined} labels={{ specialty: t("booking.specialty"),
-            example: t("booking.specialty.example"), postalCode: t("booking.postalCode"), submit: t("booking.search") }} />
+        <PractitionerSearch key={JSON.stringify(values)} action="/booking"
+          values={{ specialty: values.specialty, postalCode: values.postalCode, ...selections }}
+          error={invalid ? t("booking.invalid") : undefined} labels={bookingSearchLabels(t)} />
         {outcome?.kind === "results" && <PractitionerResults label={t("booking.results")} items={outcome.practitioners.map((item) => ({
           ...practitionerView(item), href: bookingHref(filters, item.rpps),
           distance: item.distanceKm === undefined ? undefined : distance?.format(item.distanceKm),

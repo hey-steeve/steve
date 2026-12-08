@@ -476,7 +476,7 @@ function ChatScreen(props: ChatPageProps & {
         return;
       }
       const directory = typeof payload === "object" && payload !== null && "directory" in payload
-        ? parseDirectoryFilters(payload.directory)
+        ? parseDirectoryFilters(payload.directory, { includeDistance: false })
         : undefined;
       if (directory !== undefined) {
         await postDirectorySearch(directory, ticket, base);

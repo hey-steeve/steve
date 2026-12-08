@@ -2,19 +2,23 @@
 
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import { createTranslator } from "../../i18n";
+import { bookingSearchLabels } from "../../i18n/booking-search";
 import { BookingCallButton, PractitionerDetail, PractitionerSearch } from "./index";
 
 afterEach(cleanup);
 
 it("serializes the prefilled search fields and keeps leading zeroes in the postcode", () => {
   render(<PractitionerSearch action="/booking" values={{ specialty: "généraliste", postalCode: "01000" }}
-    labels={{ specialty: "Specialty", example: "e.g. généraliste", postalCode: "Postcode", submit: "Search" }} />);
+    labels={bookingSearchLabels(createTranslator("en"))} />);
   const form = screen.getByRole("search");
   if (!(form instanceof HTMLFormElement)) throw new Error("Missing search form");
   const postcode = within(form).getByRole("textbox", { name: "Postcode" });
   expect(postcode.getAttribute("inputmode")).toBe("numeric");
   expect(postcode.hasAttribute("required")).toBe(true);
-  expect(Object.fromEntries(new FormData(form))).toEqual({ specialty: "généraliste", postalCode: "01000" });
+  expect(Object.fromEntries(new FormData(form))).toEqual({
+    specialty: "généraliste", postalCode: "01000", maxDistanceKm: "", conventionnement: "",
+  });
 });
 
 it("shows a clean address when the street and phone are unavailable", () => {

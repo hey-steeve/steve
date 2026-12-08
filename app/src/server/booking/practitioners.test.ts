@@ -57,6 +57,20 @@ describe("searchBookingPractitioners", () => {
     }
   });
 
+  it.each([
+    [{ conventionnement: "secteur-2-optam" }, ["10000000002"]],
+    [{ maxDistanceKm: "2" }, ["10000000001"]],
+    [{ maxDistanceKm: "2", conventionnement: "secteur-2-optam" }, []],
+    [{ maxDistanceKm: "5", conventionnement: "secteur-2-optam" }, ["10000000002"]],
+  ] as const)("filters demo results by distance and sector (%j)", async (criteria, expected) => {
+    const out = await searchBookingPractitioners({ ...query, ...criteria }, demoDeps);
+    if (expected.length === 0) {
+      expect(out).toEqual({ kind: "empty" });
+    } else {
+      expect(out).toMatchObject({ kind: "results", practitioners: expected.map((rpps) => ({ rpps })) });
+    }
+  });
+
   it("returns empty when nobody matches", async () => {
     const fetch = vi.fn(async () => json({ resourceType: "Bundle" }));
     expect(await searchBookingPractitioners(query, liveDeps(fetch))).toEqual({ kind: "empty" });

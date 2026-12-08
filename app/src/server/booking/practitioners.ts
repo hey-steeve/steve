@@ -7,7 +7,7 @@ import {
 import type { Practitioner } from "@steve/shared";
 import { parseDirectoryFilters } from "../../chat/directory-query";
 import { envString } from "../../app/api/env";
-import { demoPractitioners } from "../../chat/demo-practitioners";
+import { demoPractitioners, parisOrigin } from "../../chat/demo-practitioners";
 import { live, scripted, type Sourced } from "../view-models/provenance";
 
 export type BookingPractitioner = Sourced<Practitioner>;
@@ -71,8 +71,12 @@ export async function searchBookingPractitioners(
             }),
         }
       : liveClient(apiKey, deps);
+  const { maxDistanceKm, ...criteria } = filters;
   const outcome = await searchPractitioners(
-    { specialty: filters.specialty, postalCode: filters.postalCode, limit: SEARCH_LIMIT },
+    {
+      ...criteria, limit: SEARCH_LIMIT,
+      ...(maxDistanceKm === undefined ? {} : { maxDistanceKm: Number(maxDistanceKm), origin: parisOrigin }),
+    },
     { source },
   );
   if (!outcome.ok) {
