@@ -32,6 +32,7 @@ const region = (): HTMLElement => {
   if (found === null) throw new Error("no result region");
   return found;
 };
+const settled = () => waitFor(() => expect(region().getAttribute("aria-busy")).toBe("false"));
 
 it("sends nothing before the confirm click and names document, recipient and a health warning", () => {
   view();
@@ -58,6 +59,7 @@ it("shows the Demo tag only inside the result region, focuses the heading, and o
   expect(document.body.textContent).not.toContain("Demo");
   pick("Dr Alpha"); next(); confirm();
   await waitFor(() => expect(within(region()).getByText("Document sent")).toBeTruthy());
+  await settled();
   expect(send).toHaveBeenCalledWith({ requestId: uid(1), documentId: "doc-1", recipientId: "a", confirmed: true });
   expect(within(region()).getByText("Demo")).toBeTruthy();
   expect(document.body.textContent?.match(/Demo/g)).toHaveLength(1);
@@ -77,7 +79,9 @@ it("retries with the same request id on a retryable error only", async () => {
   send.mockResolvedValueOnce({ status: "retryable" });
   view();
   pick("Dr Alpha"); next(); confirm();
-  fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
+  const retry = await screen.findByRole("button", { name: "Try again" });
+  await settled();
+  fireEvent.click(retry);
   await waitFor(() => expect(send).toHaveBeenCalledTimes(2));
   expect(send.mock.calls[0]?.[0]).toMatchObject({ requestId: uid(1) });
   expect(send.mock.calls[1]?.[0]).toMatchObject({ requestId: uid(1) });
@@ -97,6 +101,7 @@ it("a new recipient or a cancel makes a new request id", async () => {
   view();
   pick("Dr Alpha"); next(); confirm();
   await screen.findByRole("button", { name: "Try again" });
+  await settled();
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
   pick("Dr Beta"); next(); confirm();
   await waitFor(() => expect(send).toHaveBeenCalledTimes(2));
@@ -131,6 +136,7 @@ it("after a sent result the confirmation panel is gone and the result heading st
   expect(screen.getByRole("note")).toBeTruthy();
   confirm();
   await waitFor(() => expect(within(region()).getByRole("heading", { name: "Document sent" })).toBeTruthy());
+  await settled();
   expect(screen.queryByRole("note")).toBeNull();
   expect(screen.queryByRole("button", { name: "Confirm and send" })).toBeNull();
   expect(screen.queryAllByRole("radio")).toHaveLength(0);
