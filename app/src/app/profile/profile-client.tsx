@@ -1,57 +1,51 @@
 "use client";
 
-import { pageMascots } from "../../chat/faces";
-import {
-  createInMemoryProfileStore,
-  loadDemoPatientMemory,
-  type PatientMemory,
-  type ProfileMutationError,
-} from "@steve/profile";
-import { useRef, useState } from "react";
-import {
-  CalendarIcon,
-  ChevronRightIcon,
-  FeatureShell,
-  LockIcon,
-  SettingsIcon,
-  UserIcon,
-} from "../feature-shell";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
 import { isMember, premiumFeatures, usePlan, type PremiumFeature } from "../../community/plan";
 import { useCommunity } from "../../community/store";
+import { isLocale, localeCookie, useLocale, useT, type CatalogKey } from "../../i18n";
+import { AgentStyleCard, MemoryCard } from "../../profile/home-memory";
+import { createInMemoryProfileStore, type PatientMemory, type ProfileMutationError } from "../../profile/store";
+import { ProfileDetails } from "../../ui/organisms";
 import { AlanAppBar, AlanLogo, PlanSwitch } from "../challenges/community-ui";
-import { AgentStyleCard, MemoryCard } from "../chat/home-memory";
+import { CalendarIcon, ChevronRightIcon, LockIcon, UserIcon } from "../feature-shell";
 import { ProfileChallenges, ProfileInvite } from "./profile-community";
 import "./profile.css";
 
-type ProfileSection = "preferences" | "history" | "edit" | null;
+type ProfileSection = "history" | "edit" | null;
 
-const mutationMessages: Record<ProfileMutationError, string> = {
-  "invalid-input": "Enter valid text before saving.",
-  duplicate: "This preference is already saved.",
-  "not-found": "Item not found.",
-  "limit-reached": "Limit reached for this section.",
+const mutationMessages: Record<ProfileMutationError, CatalogKey> = {
+  "invalid-input": "profile.error.invalid",
+  duplicate: "profile.error.duplicate",
+  "not-found": "profile.error.missing",
+  "limit-reached": "profile.error.limit",
 };
 
-function initialsFor(memory: PatientMemory): string {
-  const first = memory.identity.givenName.trim().charAt(0).toUpperCase();
-  const last = memory.identity.familyName.trim().charAt(0).toUpperCase();
-  return `${first}${last}` || "ST";
-}
-
-export default function ProfileClient(props: {
-  readonly initialMemory?: PatientMemory;
+export default function ProfileClient({
+  initialMemory, source,
+}: {
+  initialMemory: PatientMemory;
+  source: "scripted" | "live";
 }) {
-  const storeRef = useRef(
-    createInMemoryProfileStore(props.initialMemory ?? loadDemoPatientMemory()),
-  );
-  const [memory, setMemory] = useState<PatientMemory>(() => storeRef.current.get());
+  const [store] = useState(() => createInMemoryProfileStore(initialMemory));
+  const [memory, setMemory] = useState<PatientMemory>(() => store.get());
   const [section, setSection] = useState<ProfileSection>(null);
   const [newPreference, setNewPreference] = useState("");
   const [newNote, setNewNote] = useState("");
-  const [feedback, setFeedback] = useState<{ readonly kind: "ok" | "error"; readonly text: string } | null>(null);
+  const [feedback, setFeedback] = useState<{ kind: "ok" | "error"; key: CatalogKey } | null>(null);
+  const router = useRouter();
+  const locale = useLocale();
+  const t = useT();
   const plan = usePlan();
   const member = isMember(plan);
   const community = useCommunity();
+
+  function changeLocale(value: string) {
+    if (!isLocale(value) || value === locale) return;
+    document.cookie = localeCookie(value);
+    router.refresh();
+  }
 
   function toggleSection(next: Exclude<ProfileSection, null>) {
     setSection((current) => (current === next ? null : next));
@@ -60,58 +54,48 @@ export default function ProfileClient(props: {
 
   function handleAddPreference(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const result = storeRef.current.addPreference(newPreference);
+    const result = store.addPreference(newPreference);
     if (!result.ok) {
-      setFeedback({ kind: "error", text: mutationMessages[result.reason] });
+      setFeedback({ kind: "error", key: mutationMessages[result.reason] });
       return;
     }
     setMemory(result.memory);
     setNewPreference("");
-    setFeedback({ kind: "ok", text: "Preference added." });
+    setFeedback({ kind: "ok", key: "profile.preferences.added" });
   }
 
   function handleRemovePreference(preference: string) {
-    const result = storeRef.current.removePreference(preference);
+    const result = store.removePreference(preference);
     if (!result.ok) {
-      setFeedback({ kind: "error", text: mutationMessages[result.reason] });
+      setFeedback({ kind: "error", key: mutationMessages[result.reason] });
       return;
     }
     setMemory(result.memory);
-    setFeedback({ kind: "ok", text: "Preference removed." });
+    setFeedback({ kind: "ok", key: "profile.preferences.removed" });
   }
 
   function handleAddNote(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const result = storeRef.current.addDeclaredNote(newNote);
+    const result = store.addDeclaredNote(newNote);
     if (!result.ok) {
-      setFeedback({ kind: "error", text: mutationMessages[result.reason] });
+      setFeedback({ kind: "error", key: mutationMessages[result.reason] });
       return;
     }
     setMemory(result.memory);
     setNewNote("");
-    setFeedback({ kind: "ok", text: "Declared note saved." });
+    setFeedback({ kind: "ok", key: "profile.note.saved" });
   }
 
   return (
-    <FeatureShell
-      current="/profile"
-      title="My profile"
-      heroMascot={{ src: pageMascots.profile, width: 600, height: 600 }}
-    >
-      <section className="profile-identity-card" aria-label="Patient identity">
-        <span className="profile-avatar" aria-hidden="true">
-          {initialsFor(memory)}
-        </span>
-        <div className="steve-detail-copy">
-          <h2 className="profile-name">
-            {memory.identity.givenName} {memory.identity.familyName}
-          </h2>
-          <span className="profile-plan" data-member={member ? "" : undefined}>
-            {member ? <AlanLogo size={16} /> : null}
-            {member ? "Alan member" : "Free account"}
-          </span>
-        </div>
-      </section>
+    <>
+      <ProfileDetails
+        identity={memory.identity}
+        planLabel={t(member ? "profile.plan.member" : "profile.plan.free")}
+        source={source}
+        preferences={memory.preferences}
+        onRemovePreference={handleRemovePreference}
+        onLocaleChange={changeLocale}
+      />
 
       <section className="steve-card profile-demo" aria-label="Demo profile">
         <span className="steve-detail-secondary">Demo profile</span>
@@ -127,22 +111,8 @@ export default function ProfileClient(props: {
       <AlanAppBar plan={plan} berries={community.berries} />
       <ProfileInvite />
 
-      <section className="steve-card" aria-label="Profile sections">
+      <section className="steve-card" aria-label={t("profile.sections")}>
         <ul className="steve-row-list">
-          <li>
-            <button
-              type="button"
-              className="steve-row-button"
-              aria-expanded={section === "preferences"}
-              onClick={() => toggleSection("preferences")}
-            >
-              <SettingsIcon />
-              <span>Preferences</span>
-              <span className="steve-row-chevron" aria-hidden="true">
-                <ChevronRightIcon />
-              </span>
-            </button>
-          </li>
           <li>
             <button
               type="button"
@@ -151,7 +121,7 @@ export default function ProfileClient(props: {
               onClick={() => toggleSection("history")}
             >
               <CalendarIcon />
-              <span>Declared history</span>
+              <span>{t("profile.history.title")}</span>
               <span className="steve-row-chevron" aria-hidden="true">
                 <ChevronRightIcon />
               </span>
@@ -166,7 +136,7 @@ export default function ProfileClient(props: {
           onClick={() => toggleSection("edit")}
         >
           <UserIcon />
-          <span>Edit my profile</span>
+          <span>{t("profile.edit")}</span>
         </button>
       </section>
 
@@ -175,43 +145,17 @@ export default function ProfileClient(props: {
           className={feedback.kind === "error" ? "steve-alert" : "steve-status"}
           role={feedback.kind === "error" ? "alert" : "status"}
         >
-          {feedback.text}
+          {t(feedback.key)}
         </p>
       )}
-
-      {section === "preferences" ? (
-        <section className="steve-card" aria-labelledby="profile-preferences-title">
-          <h2 id="profile-preferences-title" className="steve-card-title">
-            Preferences
-          </h2>
-          {memory.preferences.length === 0 ? (
-            <p className="steve-detail-secondary">No preference saved.</p>
-          ) : (
-            <ul className="profile-entry-list">
-              {memory.preferences.map((item) => (
-                <li key={item} className="profile-entry profile-entry-row">
-                  <span>{item}</span>
-                  <button
-                    type="button"
-                    className="profile-remove-btn"
-                    onClick={() => handleRemovePreference(item)}
-                  >
-                    Remove
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-      ) : null}
 
       {section === "history" ? (
         <section className="steve-card" aria-labelledby="profile-history-title">
           <h2 id="profile-history-title" className="steve-card-title">
-            Declared history
+            {t("profile.history.title")}
           </h2>
           <p className="steve-detail-secondary">
-            Declared memory, kept without medical interpretation.
+            {t("profile.history.description")}
           </p>
           <ul className="profile-entry-list">
             {memory.declaredHistory.map((entry, index) => (
@@ -224,7 +168,7 @@ export default function ProfileClient(props: {
                       {entry.practitioner.name} · {entry.specialty}
                     </span>
                     <span className="steve-detail-secondary">
-                      Seen {entry.seenOn} · {entry.reason}
+                      {t("profile.history.seen").replace("{date}", () => entry.seenOn)} · {entry.reason}
                     </span>
                   </>
                 )}
@@ -237,49 +181,47 @@ export default function ProfileClient(props: {
       {section === "edit" ? (
         <section className="steve-card" aria-labelledby="profile-edit-title">
           <h2 id="profile-edit-title" className="steve-card-title">
-            Edit my profile
+            {t("profile.edit")}
           </h2>
-          <p className="steve-detail-secondary">
-            {memory.identity.situation} · {memory.identity.ageYears} years old
-          </p>
+          <p className="steve-detail-secondary">{memory.identity.situation}</p>
           <form className="profile-form" onSubmit={handleAddPreference}>
             <div className="steve-field-group">
               <label className="steve-field-label" htmlFor="profile-new-preference">
-                Add a preference
+                {t("profile.preferences.add")}
               </label>
               <input
                 id="profile-new-preference"
                 className="steve-input"
                 value={newPreference}
-                placeholder="E.g. Sector 1 practitioners only"
+                placeholder={t("profile.preferences.placeholder")}
                 onChange={(event) => setNewPreference(event.target.value)}
               />
             </div>
             <button type="submit" className="steve-btn-primary">
-              Save preference
+              {t("profile.preferences.save")}
             </button>
           </form>
           <hr className="steve-divider" />
           <form className="profile-form" onSubmit={handleAddNote}>
             <div className="steve-field-group">
               <label className="steve-field-label" htmlFor="profile-new-note">
-                Add a declared note
+                {t("profile.note.label")}
               </label>
               <textarea
                 id="profile-new-note"
                 className="steve-textarea"
                 value={newNote}
-                placeholder="E.g. Follow-up appointment planned in December"
+                placeholder={t("profile.note.placeholder")}
                 onChange={(event) => setNewNote(event.target.value)}
               />
             </div>
             <button type="submit" className="steve-btn-secondary">
-              Add note
+              {t("profile.note.add")}
             </button>
           </form>
         </section>
       ) : null}
-    </FeatureShell>
+    </>
   );
 }
 

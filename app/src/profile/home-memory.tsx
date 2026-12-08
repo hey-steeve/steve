@@ -3,10 +3,11 @@
 import { loadDemoPatientMemory, type PatientMemory } from "@steve/profile";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { pageMascots } from "../../chat/faces";
-import { isMember, usePlan } from "../../community/plan";
-import { PremiumTag } from "../challenges/community-ui";
-import "./home-memory.css";
+import { pageMascots } from "../chat/faces";
+import { isMember, usePlan } from "../community/plan";
+import { useT } from "../i18n";
+import { Tag } from "../ui/atoms/tag";
+import "../app/chat/home-memory.css";
 
 export type MemoryFact = { readonly kind: "family" | "care" | "habit" | "visit"; readonly label: string; readonly text: string };
 
@@ -39,6 +40,7 @@ export function MemoryCard(props: {
   readonly memory?: PatientMemory;
 }) {
   const member = isMember(usePlan());
+  const t = useT();
   const facts = memoryFacts(props.memory ?? loadDemoPatientMemory());
   const shown = member ? facts : facts.slice(0, freeFacts);
   const hidden = facts.length - shown.length;
@@ -69,7 +71,7 @@ export function MemoryCard(props: {
         {hidden > 0 ? (
           <li className="home-memory-fact home-memory-locked">
             <span>
-              {hidden} more memories <PremiumTag />
+              {hidden} more memories <Tag>{t("profile.plan.withAlan")}</Tag>
             </span>
             <strong>With Alan, Steve keeps everything from one call to the next.</strong>
           </li>
@@ -132,6 +134,7 @@ function readStyle(): AgentStyle {
 // The person shapes their own Steve: how it speaks and when it may call.
 export function AgentStyleCard() {
   const member = isMember(usePlan());
+  const t = useT();
   const [style, setStyle] = useState<AgentStyle>(defaultStyle);
 
   useEffect(() => {
@@ -161,7 +164,7 @@ export function AgentStyleCard() {
           <fieldset key={key} className="agent-style-group" disabled={locked} data-locked={locked ? "" : undefined}>
             <legend>
               {styleLabels[key]}
-              {locked ? <PremiumTag /> : null}
+              {locked ? <Tag>{t("profile.plan.withAlan")}</Tag> : null}
             </legend>
             <div className="agent-style-options">
               {styleOptions[key].map((option) => (

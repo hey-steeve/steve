@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useLocale, useT } from "../../i18n";
 import { CardSurface, Heading, Icon, IconChip, Text, TimePill } from "../../ui/atoms";
 import { ListRow, StatCard } from "../../ui/molecules";
-import { ActionPanel, CardGrid, CardGridItem, HeroHeader, PillNav, Sheet, AppointmentList, WeekStrip } from "../../ui/organisms";
+import { ActionPanel, CardGrid, CardGridItem, HeroHeader, PillNav, ProfileDetails, Sheet, AppointmentList, WeekStrip } from "../../ui/organisms";
 import { agendaAppointments } from "./agenda-fixtures";
 
 const mascotAvatar = "/mascot/pfp-lavender-profile.webp";
@@ -147,6 +147,17 @@ export function OrganismDemos() {
           </Sheet>
           <PillNav items={[items[0], { ...items[1], href: "#agenda" }, items[2], items[3]]} center={center} active="agenda" />
         </div>
+      </section>
+      <section className="ui-gallery-stack" data-ui-preview="organisms/ProfileDetails">
+        <Heading level={2}>{t("profile.title")}</Heading>
+        <ProfileDetails
+          identity={{ givenName: "Peter", familyName: "Parker", ageYears: 32, children: [{ givenName: "Lina", ageYears: 4 }] }}
+          planLabel={t("profile.plan.member")}
+          source="scripted"
+          preferences={[]}
+          onRemovePreference={demoAction}
+          onLocaleChange={demoAction}
+        />
       </section>
     </>
   );
