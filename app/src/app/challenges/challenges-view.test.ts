@@ -1,7 +1,7 @@
 import { findDiagnosticPhrase } from "@steve/shared";
 import { expect, it } from "vitest";
 import { catalogs, createTranslator, locales } from "../../i18n";
-import { challengeDate, challengeStartLabel } from "./challenges-view";
+import { challengeDate, challengeFriendsSummary, challengeStartLabel } from "./challenges-view";
 
 it.each([
   ["en", "Already started", "Starts tomorrow", "Starts Monday 30 Nov", "9 November"],
@@ -13,6 +13,11 @@ it.each([
   expect(challengeStartLabel(locale, t, "2026-11-30", 0)).toBe(tomorrow);
   expect(challengeStartLabel(locale, t, "2026-11-30", -2)).toBe(later);
   expect(challengeDate(locale, "2026-11-09", "short")).toBe(completed);
+});
+
+it.each([0, 1])("uses singular French completion copy for %i completed challenges", (done) => {
+  const t = createTranslator("fr");
+  expect(challengeFriendsSummary("fr", t, 0, 0, done)).toBe(`Aucun défi pour le moment · ${done} terminé`);
 });
 
 it.each(locales)("keeps challenge copy free of diagnostic phrases in %s", (locale) => {

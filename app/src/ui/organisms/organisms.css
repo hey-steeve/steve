@@ -1194,6 +1194,59 @@
 .ui-partner-challenges .ui-button { flex: none; padding-inline: var(--space-scale-sm); font-size: var(--type-scale-size-caption); }
 .ui-partner-challenges__empty { margin: 0; text-align: center; }
 
+.ui-challenge-friends,
+.ui-challenge-friends ul,
+.ui-challenge-friends__search,
+.ui-challenge-friends__detail { display: grid; gap: var(--space-scale-sm); }
+.ui-challenge-friends ul { margin: 0; padding: 0; list-style: none; }
+.ui-challenge-friends .ui-heading { font-size: var(--type-scale-size-card-heading); }
+.ui-challenge-friends__row,
+button.ui-challenge-friends__head { display: flex; align-items: center; gap: var(--space-scale-sm); }
+.ui-challenge-friends__row { justify-content: space-between; }
+.ui-challenge-friends__copy { display: grid; flex: 1; min-inline-size: 0; overflow-wrap: anywhere; }
+.ui-challenge-friends__search,
+.ui-challenge-friends__detail { margin-block-start: var(--space-scale-sm); }
+.ui-challenge-friends__search input {
+  min-inline-size: 0;
+  min-block-size: calc(var(--space-scale-4xl) + var(--space-scale-xs));
+  padding-inline: var(--space-scale-sm);
+  border: calc(var(--space-scale-xs) / 4) solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background-color: var(--color-surface);
+  color: var(--color-foreground);
+  font: inherit;
+}
+.ui-challenge-friends__search input::placeholder { color: var(--color-caption); }
+.ui-challenge-friends__search input:focus-visible {
+  outline: calc(var(--space-scale-xs) / 2) solid var(--color-primary);
+}
+.ui-challenge-friends__empty { margin: 0; text-align: center; }
+
+button.ui-challenge-friends__head {
+  inline-size: 100%;
+  min-block-size: calc(var(--space-scale-4xl) + var(--space-scale-xs));
+  padding: 0;
+  border-radius: var(--radius-scale-xs);
+  background: none;
+  box-shadow: var(--elevation-none);
+  text-align: start;
+}
+.ui-challenge-friends__head .ui-icon { flex: none; }
+.ui-challenge-friends__head[aria-expanded="true"] .ui-icon { transform: rotate(90deg); }
+.ui-challenge-friends__challenge {
+  padding: var(--space-scale-sm);
+  border-radius: var(--radius-lg);
+  background: var(--color-page);
+}
+.ui-challenge-friends__challenge .ui-tag { justify-self: start; }
+.ui-challenge-friends__detail > .ui-button {
+  justify-self: start;
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+.ui-challenge-friends__row .ui-button { flex: none; padding-inline: var(--space-scale-sm); }
+
 .ui-challenge-card__days,
 .ui-challenge-history__list { margin: 0; padding: 0; list-style: none; }
 

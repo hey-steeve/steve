@@ -5,12 +5,17 @@ import { askAvatarSrc, pageMascots } from "../../chat/faces";
 import { demoChallenges, demoFriend, demoHistory, demoRewards, type Challenge } from "../../community/demo";
 import { alanAppStoreUrl, isMember, usePlan } from "../../community/plan";
 import {
+  addFriend,
   challengeById,
   challengeDay,
   challengeStatus,
+  findPeople,
+  friendsOf,
   joinChallenge,
   leaveChallenge,
+  membershipFor,
   multiplierLabel,
+  removeFriend,
   resetCommunity,
   rewardFor,
   teamMultiplier,
@@ -18,15 +23,15 @@ import {
   useCommunity,
 } from "../../community/store";
 import { useLocale, useT } from "../../i18n";
+import { dateTimeLocales } from "../../i18n/config";
 import { historyTeam } from "../../profile/challenge-history";
 import {
-  AlanAppLink, BerriesButton, ChallengeCard, ChallengeHistory, CreateChallengeCard, FindChallengeTeamCard,
+  AlanAppLink, BerriesButton, ChallengeCard, ChallengeFriends, ChallengeHistory, CreateChallengeCard, FindChallengeTeamCard,
   PartnerChallengeList, RewardsList, RewardsWallet, SegmentedControl,
 } from "../../ui/organisms";
 import { EmptyState } from "../../ui/templates/empty-state";
-import { challengeDate, challengeDaysLabel, challengeStartLabel, challengeTeamsLabel } from "./challenges-view";
+import { challengeDate, challengeDaysLabel, challengeFriendsSummary, challengeStartLabel, challengeTeamsLabel } from "./challenges-view";
 import { CreateSheet } from "./create-sheet";
-import { FriendsSection } from "./friends-section";
 import { Avatars, Berry, Eyebrow, PartnerLogo, TeamIcon } from "./community-ui";
 // Remove in #286 when the remaining community UI moves off the feature shell styles.
 import "../feature-shell.css";
@@ -212,6 +217,66 @@ export default function ChallengesClient() {
         />
       ) : null}
     </>
+  );
+}
+
+function FriendsSection({ onJoin }: { readonly onJoin: (challenge: Challenge) => void }) {
+  const t = useT();
+  const locale = useLocale();
+  const state = useCommunity();
+  const [adding, setAdding] = useState(false);
+  const [query, setQuery] = useState("");
+  const [openId, setOpenId] = useState<string | null>(null);
+  const friends = friendsOf(state);
+  const teammateList = new Intl.ListFormat(dateTimeLocales[locale]);
+
+  return (
+    <ChallengeFriends
+      title={t("challenges.friends.title").replace("{count}", String(friends.length))}
+      adding={adding} query={query} openId={openId}
+      labels={{
+        openSearch: t("challenges.friends.openSearch"), close: t("challenges.friends.close"),
+        search: t("challenges.friends.search"), placeholder: t("challenges.friends.placeholder"),
+        add: t("challenges.friends.add"), noMatch: t("challenges.friends.noMatch"), empty: t("challenges.friends.empty"),
+        joined: t("challenges.friends.joined"), join: t("challenges.friends.join"),
+      }}
+      people={findPeople(state, query).map(({ id, name, city }) => ({
+        id, name, city, avatar: <Avatars names={[name]} />,
+        addLabel: t("challenges.friends.addNamed").replace("{name}", () => name),
+      }))}
+      friends={friends.map(({ id, name, done, challenges: entries }) => {
+        const challenges = entries.flatMap(({ challengeId, teammates }) => {
+          const challenge = challengeById(challengeId);
+          if (challenge === undefined) return [];
+          const ongoing = challengeStatus(challenge) === "ongoing";
+          const withTeammates = t("challenges.friends.with").replace("{names}", () => teammateList.format(teammates));
+          return [{
+            id: challenge.id, title: challenge.title, ongoing,
+            detail: teammates.length === 0 ? challenge.goal : `${challenge.goal} · ${withTeammates}`,
+            status: ongoing ? t("challenges.friends.ongoing") : challengeStartLabel(locale, t, challenge.startsOn, challengeDay(challenge)),
+            ...(membershipFor(state, challenge.id) === undefined && {
+              join: {
+                label: t("challenges.friends.joinNamed").replaceAll(/\{(title|name)\}/g, (key) => key === "{title}" ? challenge.title : name),
+                onClick: () => onJoin({ ...challenge, friend: name }),
+              },
+            }),
+          }];
+        });
+        return {
+          id, name, challenges, avatar: <Avatars names={[name]} />,
+          summary: challengeFriendsSummary(locale, t, challenges.length, challenges.filter(({ ongoing }) => ongoing).length, done),
+          removeLabel: t("challenges.friends.remove").replace("{name}", () => name),
+        };
+      })}
+      onToggleAdd={() => { setAdding((value) => !value); setQuery(""); }}
+      onQueryChange={setQuery}
+      onAdd={(id) => updateCommunity((current) => addFriend(current, id))}
+      onToggleFriend={(id) => setOpenId((current) => current === id ? null : id)}
+      onRemove={(id) => {
+        setOpenId((current) => current === id ? null : current);
+        updateCommunity((current) => removeFriend(current, id));
+      }}
+    />
   );
 }
 
