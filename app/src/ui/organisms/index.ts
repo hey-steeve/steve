@@ -8,6 +8,7 @@ export { CallPanel } from "./call-panel";
 export { CardGrid, CardGridItem } from "./card-grid";
 export { Composer } from "./composer";
 export { ConfirmationCard } from "./confirmation-card";
+export { DeviceTrends } from "./device-trends";
 export { DocumentList } from "./document-list";
 export { DocumentSend, type DocumentSendLabels, type DocumentSendResult } from "./document-send";
 export { DocumentSections } from "./document-sections";

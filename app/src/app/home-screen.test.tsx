@@ -113,13 +113,21 @@ it("orders the hero, next visit, shortcuts, booking and merged navigation in one
   expect(nav.getByRole("link", { name: "Accueil", current: "page" }).getAttribute("href")).toBe("/");
   expect(nav.getByRole("link", { name: "Steve" }).getAttribute("href")).toBe("/chat?from=home");
   const links = within(main).getAllByRole("link");
-  expect(links.slice(0, 6).map((link) => link.getAttribute("href"))).toEqual([
-    "/profile", "/agenda", "/documents", "/inbox", "/booking", "/reminders",
+  expect(links.slice(0, 7).map((link) => link.getAttribute("href"))).toEqual([
+    "/profile", "/agenda", "/documents", "/inbox", "/booking", "/reminders", "/health",
   ]);
   const next = screen.getByRole("region", { name: "Prochain rendez-vous" });
   if (!hero) throw new Error("missing hero header");
   expect(hero.compareDocumentPosition(next) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(next.compareDocumentPosition(screen.getByRole("link", { name: "Documents 3 documents" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
+it.each([
+  ["fr", "Santé Poids, pas et énergie active"],
+  ["en", "Health Weight, steps and active energy"],
+] as const)("links from Home to the Health detail in %s", (locale, name) => {
+  renderHome(homeFixture, locale);
+  expect(screen.getByRole("link", { name }).getAttribute("href")).toBe("/health");
 });
 
 it.each([

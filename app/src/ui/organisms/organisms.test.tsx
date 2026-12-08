@@ -3,8 +3,9 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
 import type { ComponentProps } from "react";
 import { afterEach, expect, expectTypeOf, it } from "vitest";
-import { LocaleProvider } from "../../i18n";
-import { CardGrid, CardGridItem, HeroHeader, PillNav, Sheet } from "./index";
+import { LocaleProvider, locales } from "../../i18n";
+import { expectDemoTags } from "../../server/view-models/testing";
+import { CardGrid, CardGridItem, DeviceTrends, HeroHeader, PillNav, Sheet } from "./index";
 
 afterEach(cleanup);
 
@@ -124,4 +125,52 @@ it("keeps cards in order and lets the last row span both columns", () => {
   expect(grid?.classList.contains("ui-card-grid")).toBe(true);
   expect(fullRow?.classList.contains("ui-card-grid__full")).toBe(true);
   expect(Array.from(grid?.children ?? [])).toEqual([documents, inbox, fullRow]);
+});
+
+it("renders linked cards followed by full-width linked rows from props", () => {
+  const cards = [
+    { href: "/documents", icon: "folder", tone: "lavender", title: "Documents", caption: "2 files" },
+    { href: "/inbox", icon: "mail", tone: "peach", title: "Inbox", caption: "1 message" },
+  ] as const;
+  const rows = [
+    { href: "/booking", icon: "phone", tone: "mint", title: "Booking", subtitle: "Find an appointment" },
+    { href: "/health", icon: "clock", tone: "lavender", title: "Health", subtitle: "Device trends" },
+  ] as const;
+  const { container } = render(<CardGrid cards={cards} rows={rows} />);
+  const grid = container.firstElementChild;
+  const cardLinks = cards.map(({ title, caption }) => screen.getByRole("link", { name: `${title} ${caption}` }));
+  const rowLinks = rows.map(({ title, subtitle }) => screen.getByRole("link", { name: `${title} ${subtitle}` }));
+  expect([...cardLinks, ...rowLinks].map((link) => link.getAttribute("href"))).toEqual(
+    [...cards, ...rows].map(({ href }) => href),
+  );
+  const rowWrappers = rowLinks.map((link) => link.parentElement);
+  expect(rowWrappers.every((wrapper) => wrapper?.classList.contains("ui-card-grid__full"))).toBe(true);
+  expect(Array.from(grid?.children ?? [])).toEqual([...cardLinks, ...rowWrappers]);
+});
+
+it("renders device trends with children when export info is omitted", () => {
+  render(<DeviceTrends title="Device trends"><p>One reading</p></DeviceTrends>);
+  const region = screen.getByRole("region", { name: "Device trends" });
+  expect(within(region).getByRole("heading", { level: 2, name: "Device trends" })).toBeDefined();
+  expect(Array.from(region.children).map((child) => child.textContent)).toEqual(["Device trends", "One reading"]);
+});
+
+it.each(locales)("tags only scripted device exports in %s", (locale) => {
+  const exports = [
+    { id: "live-export", source: "live", caption: "Live export" },
+    { id: "scripted-export", source: "scripted", caption: "Synthetic export" },
+  ] as const;
+  const { container } = render(
+    <LocaleProvider locale={locale}>
+      {exports.map((info) => (
+        <div key={info.id} data-item-id={info.id}>
+          <DeviceTrends title={info.id} exportInfo={info} />
+        </div>
+      ))}
+    </LocaleProvider>,
+  );
+  for (const { id, caption } of exports) {
+    expect(within(screen.getByRole("region", { name: id })).getByText(caption)).toBeDefined();
+  }
+  expectDemoTags(container, exports, locale);
 });

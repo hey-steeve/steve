@@ -1,6 +1,6 @@
 import { dirname, posix } from "node:path";
 
-export const routes = ["agenda", "booking", "challenges", "chat", "directory", "documents", "inbox", "profile", "reminders"];
+export const routes = ["agenda", "booking", "challenges", "chat", "directory", "documents", "health", "inbox", "profile", "reminders"];
 const appDir = "app/src/app/";
 
 // Shrink-only: later screen issues remove rows, never add.

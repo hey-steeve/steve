@@ -1,7 +1,7 @@
 import type { CatalogKey } from "../../i18n";
 import { CardSurface, Heading } from "../../ui/atoms";
 import {
-  ActionLogTimeline, BookingCallButton, BookingCallResult, HeroHeader, PillNav, PractitionerDetail, PractitionerResults,
+  ActionLogTimeline, BookingCallButton, BookingCallResult, DeviceTrends, HeroHeader, PillNav, PractitionerDetail, PractitionerResults,
   PractitionerSearch, Sheet, TrendChart, type ActionLogTimelineItem,
 } from "../../ui/organisms";
 
@@ -77,6 +77,9 @@ export function BookingHealthDemos({ t }: { t: (key: CatalogKey) => string }) {
           <TrendChart {...chart} id="readings-flat" source="live" points={points.map((point) => ({ ...point, value: 44 }))} />
         </section>
       </CardSurface>
+      <div data-ui-preview="organisms/DeviceTrends">
+        <DeviceTrends title={t("health.device.title")} exportInfo={{ caption: t("health.export.caption"), source: "scripted" }} />
+      </div>
       <section id="booking-health" className="ui-gallery-shell ui-gallery-booking-health"
         aria-label={healthTitle} data-ui-preview="compositions/booking-health">
         <HeroHeader title={healthTitle} headingLevel={2} bigNumber={{ value: "1", caption: t("gallery.health.countCaption") }}
