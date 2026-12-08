@@ -34,3 +34,4 @@ export { AlanAppLink } from "./alan-app-link";
 export { ProfileChallenges } from "./profile-challenges";
 export { ProfileInvite } from "./profile-invite";
 export { SegmentedControl } from "./segmented-control";
+export { CreateChallengeCard, FindChallengeTeamCard, PartnerChallengeList } from "./challenge-discovery";

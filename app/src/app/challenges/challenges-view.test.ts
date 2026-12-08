@@ -4,7 +4,7 @@ import { catalogs, createTranslator, locales } from "../../i18n";
 import { challengeDate, challengeStartLabel } from "./challenges-view";
 
 it.each([
-  ["en", "Started", "Starts tomorrow", "Starts Monday 30 Nov", "9 November"],
+  ["en", "Already started", "Starts tomorrow", "Starts Monday 30 Nov", "9 November"],
   ["fr", "Déjà commencé", "Commence demain", "Commence le lundi 30 nov.", "9 novembre"],
 ] as const)("formats challenge start and completion dates in %s", (locale, started, tomorrow, later, completed) => {
   const t = createTranslator(locale);

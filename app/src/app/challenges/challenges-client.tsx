@@ -8,7 +8,6 @@ import {
   challengeById,
   challengeDay,
   challengeStatus,
-  startLabel,
   joinChallenge,
   leaveChallenge,
   multiplierLabel,
@@ -20,9 +19,12 @@ import {
 } from "../../community/store";
 import { useLocale, useT } from "../../i18n";
 import { historyTeam } from "../../profile/challenge-history";
-import { AlanAppLink, BerriesButton, ChallengeCard, ChallengeHistory, RewardsList, RewardsWallet, SegmentedControl } from "../../ui/organisms";
+import {
+  AlanAppLink, BerriesButton, ChallengeCard, ChallengeHistory, CreateChallengeCard, FindChallengeTeamCard,
+  PartnerChallengeList, RewardsList, RewardsWallet, SegmentedControl,
+} from "../../ui/organisms";
 import { EmptyState } from "../../ui/templates/empty-state";
-import { challengeDate, challengeStartLabel } from "./challenges-view";
+import { challengeDate, challengeDaysLabel, challengeStartLabel, challengeTeamsLabel } from "./challenges-view";
 import { CreateSheet } from "./create-sheet";
 import { FriendsSection } from "./friends-section";
 import { Avatars, Berry, Eyebrow, PartnerLogo, TeamIcon } from "./community-ui";
@@ -78,6 +80,7 @@ export default function ChallengesClient() {
     (challenge) =>
       challengeStatus(challenge) !== "done" && !state.joined.some((item) => item.challengeId === challenge.id),
   );
+  const [firstOpen] = open;
   const counts: Record<MineView, number> = {
     ongoing: ongoing.length,
     upcoming: upcoming.length,
@@ -155,68 +158,46 @@ export default function ChallengesClient() {
         <FriendsSection onJoin={setJoining} />
       ) : (
         <>
-          <section className="steve-card create-card" aria-labelledby="create-card-title">
-            <span className="challenges-item-copy">
-              <h2 id="create-card-title" className="steve-card-title">Your own challenge</h2>
-              <span className="steve-detail-secondary">Pick the goal, the length and who you invite.</span>
-            </span>
-            <button type="button" className="challenges-team-btn challenges-find" onClick={() => setCreating(true)}>
-              Create
-            </button>
-          </section>
-
-          <section className="steve-card challenges-team" aria-labelledby="challenges-team-title">
-            <div className="challenges-row">
-              <TeamIcon />
-              <h2 id="challenges-team-title" className="steve-card-title">No team?</h2>
-            </div>
-            <p className="challenges-team-copy">Steve finds people near you doing the same challenge.</p>
-            {open[0] === undefined ? null : (
-              <button type="button" className="challenges-team-btn" onClick={() => setJoining(open[0] ?? null)}>
-                Find me a team
-              </button>
-            )}
-          </section>
-
-          {open.length === 0 ? (
-            <p className="steve-detail-secondary challenges-all-joined">You’ve joined every challenge running right now.</p>
-          ) : (
-            <section className="steve-card" aria-labelledby="challenges-partners-title">
-              <h2 id="challenges-partners-title" className="steve-card-title">From our partners</h2>
-              <ul className="challenges-list">
-                {open.map((challenge) => (
-                  <li key={challenge.id} className="challenges-item">
-                    <PartnerLogo partner={challenge.partner} />
-                    <span className="challenges-item-copy">
-                      <span className="steve-detail-primary">{challenge.title}</span>
-                      <span className="steve-detail-secondary">
-                        {challenge.partner.name} · {challenge.days} days ·{" "}
-                        {challengeStatus(challenge) === "ongoing" ? "already started" : startLabel(challenge)}
-                      </span>
-                      <span className="challenges-meta">
-                        <span className="challenges-meta-berries" data-locked={member ? undefined : ""}>
-                          <Berry />
-                          {challenge.berries}
-                        </span>{" "}
-                        · {challenge.teams} teams
-                        {challenge.friend === undefined ? null : <> · {challenge.friend} is in</>}
-                      </span>
-                    </span>
-                    <button type="button" className="challenges-join" onClick={() => setJoining(challenge)}>
-                      Join
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
+          <CreateChallengeCard
+            title={t("challenges.create.title")}
+            hint={t("challenges.create.hint")}
+            createLabel={t("challenges.create.action")}
+            onCreate={() => setCreating(true)}
+          />
+          <FindChallengeTeamCard
+            title={t("challenges.team.title")}
+            hint={t("challenges.team.hint")}
+            glyph={<TeamIcon />}
+            findTeamLabel={t("challenges.team.action")}
+            onFindTeam={firstOpen === undefined ? undefined : () => setJoining(firstOpen)}
+          />
+          <PartnerChallengeList
+            title={t("challenges.partners.title")}
+            challenges={open.map((challenge) => {
+              const { id, title, partner, days, startsOn, berries, teams, friend } = challenge;
+              const duration = challengeDaysLabel(t, days);
+              const start = challengeStartLabel(locale, t, startsOn, challengeDay(challenge));
+              return {
+                id, title, berries, logo: <PartnerLogo partner={partner} />,
+                detail: `${partner.name} · ${duration} · ${start}`,
+                teamsLabel: challengeTeamsLabel(t, teams),
+                joinAriaLabel: t("challenges.partners.joinNamed").replace("{title}", () => title),
+                friendLabel: friend === undefined ? undefined : t("challenges.partners.friend").replace("{friend}", () => friend),
+              };
+            })}
+            berryGlyph={<Berry />}
+            berriesLocked={!member}
+            emptyLabel={t("challenges.partners.empty")}
+            joinLabel={t("challenges.partners.join")}
+            onJoin={(id) => setJoining(open.find((challenge) => challenge.id === id) ?? null)}
+          />
         </>
       )}
 
       {section === "rewards" ? null : <AlanAppBar member={member} berries={state.berries} />}
 
       <button type="button" className="challenges-link challenges-reset" onClick={resetCommunity}>
-        Reset the demo
+        {t("challenges.reset")}
       </button>
 
       {joining === null ? null : <JoinSheet challenge={joining} member={member} onClose={close} />}
@@ -288,7 +269,7 @@ function JoinedChallenge({ challenge, teammates, member }: {
       progressLabel={today > 0
         ? t("challenges.progress").replace("{day}", String(today)).replace("{days}", String(challenge.days))
         : challengeStartLabel(locale, t, challenge.startsOn, today)}
-      daysLabel={t("challenges.days").replace("{days}", String(challenge.days))}
+      daysLabel={challengeDaysLabel(t, challenge.days)}
       days={Array.from({ length: challenge.days }, (_, index) => t("challenges.day").replace("{day}", String(index + 1)))}
       avatars={<Avatars names={[t("challenges.avatar.self"), ...teammates]} />}
       reward={challenge.custom ? { kind: "private", label: t("challenges.reward.private") }

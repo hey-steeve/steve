@@ -33,7 +33,6 @@ const forcedEslint = new ESLint({
 const BASELINE = Object.freeze([
   "app/src/app/agenda/demo-reminder-schedule.ts",
   "app/src/app/challenges/challenges-client.tsx",
-  "app/src/app/challenges/community-ui.tsx",
   "app/src/app/challenges/create-sheet.tsx",
   "app/src/app/challenges/friends-section.tsx",
   "app/src/app/chat/agent-call-bar.tsx",

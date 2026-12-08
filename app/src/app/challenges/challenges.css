@@ -1,7 +1,6 @@
 
 .challenges-between { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .challenges-between > span:first-child { display: grid; gap: 2px; min-width: 0; }
-.challenges-row { display: flex; align-items: center; gap: 10px; }
 
 .challenges-link {
   padding: 4px 0;
@@ -17,42 +16,7 @@
 
 .challenges-reset { justify-self: center; }
 
-.steve-card.challenges-team {
-  position: relative;
-  overflow: hidden;
-  border-color: transparent;
-  background: radial-gradient(120% 140% at 100% 0%, #3b37c9 0%, var(--color-indigo-900) 60%);
-  color: #fff;
-}
-.challenges-team .steve-card-title { color: #fff; }
-.challenges-team-copy { margin: 0; color: rgba(255, 255, 255, 0.75); font-size: 14px; line-height: 1.4; }
-
-.challenges-team-btn {
-  min-height: 46px;
-  border: 0;
-  border-radius: 999px;
-  box-shadow: none;
-  background: #fff;
-  color: var(--color-indigo-900);
-  font: inherit;
-  font-size: 15px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.challenges-list { display: grid; margin: 0; padding: 0; list-style: none; }
-
-.challenges-item {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  padding: 14px 0;
-  border-top: 1px solid var(--color-border);
-}
-
-.challenges-item:first-child { padding-top: 0; border-top: 0; }
 .challenges-item-copy { display: grid; flex: 1; gap: 2px; min-width: 0; }
-.challenges-meta { margin-top: 2px; color: var(--color-caption); font-size: 13px; }
 
 .challenges-join {
   flex: none;
@@ -163,7 +127,6 @@
 
 .challenges-bar { display: flex; align-items: center; gap: 10px; }
 
-.challenges-find { padding: 0 20px; background: var(--color-indigo-900); color: #fff; }
 .challenges-all-joined { margin: 0; text-align: center; }
 
 .friends-add-toggle {
@@ -214,7 +177,6 @@
 
 .friends-joined { color: #157a5c; font-size: 13px; font-weight: 600; white-space: nowrap; }
 
-.create-card { display: flex; flex-direction: row; align-items: center; gap: 12px; }
 .create-sheet { max-height: 88dvh; overflow-y: auto; }
 .create-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .create-form { display: grid; gap: 14px; }
@@ -236,8 +198,3 @@
 
 .create-options button[aria-pressed="true"] { border-color: var(--color-primary); background: var(--color-indigo-50); color: var(--color-indigo-900); font-weight: 600; }
 .create-note { margin: 0; }
-
-.challenges-meta-berries { display: inline-flex; align-items: center; gap: 4px; color: #9a4a17; font-weight: 600; }
-.challenges-meta-berries .community-berry { width: 11px; height: 11px; }
-.challenges-meta-berries[data-locked] { color: var(--color-grey-500); opacity: 0.6; }
-.challenges-meta-berries[data-locked] .community-berry { filter: grayscale(1); }
