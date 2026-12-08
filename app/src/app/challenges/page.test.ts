@@ -82,6 +82,21 @@ it("lists partner challenges and the team finder", async () => {
   expect(view.querySelectorAll(".challenges-join")).toHaveLength(4);
 });
 
+it("clears the section tab selection when the Berries button opens Rewards", async () => {
+  const view = await mount();
+  const tablist = view.querySelector('.challenges-bar [role="tablist"]');
+  const berries = view.querySelector<HTMLButtonElement>(".challenges-berries-btn");
+  if (!tablist || !berries) throw new Error("Missing Challenges section controls");
+  expect(tablist.querySelector('[aria-selected="true"]')?.textContent).toBe("My challenges");
+
+  await act(async () => berries.click());
+
+  expect(view.querySelector("#challenges-rewards-title")?.textContent).toBe("Rewards");
+  expect(berries.getAttribute("aria-pressed")).toBe("true");
+  expect(Array.from(tablist.querySelectorAll('[role="tab"]'), (tab) => tab.getAttribute("aria-selected")))
+    .toEqual(["false", "false", "false"]);
+});
+
 it("joins a challenge with a friend through Steve and multiplies the reward", async () => {
   const view = await mount();
   await openSection(view, "Discover");

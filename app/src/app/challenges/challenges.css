@@ -38,7 +38,7 @@
   cursor: pointer;
 }
 
-.challenges-reset { align-self: center; margin-bottom: 120px; }
+.challenges-reset { justify-self: center; }
 
 .steve-card.challenges-team {
   position: relative;

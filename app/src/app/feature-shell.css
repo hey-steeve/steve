@@ -15,12 +15,12 @@
 .ui-sheet:has(> .challenges-bar),
 .steve-screen {
   --steve-radius-card: 24px;
+  --steve-radius-pill: 999px;
+  --steve-hit: 44px;
 }
 
 .steve-screen {
   --steve-radius-row: 16px;
-  --steve-radius-pill: 999px;
-  --steve-hit: 44px;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;

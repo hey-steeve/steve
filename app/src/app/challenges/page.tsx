@@ -7,10 +7,11 @@ import ChallengesClient from "./challenges-client";
 export default async function ChallengesPage() {
   const t = await getT();
   const title = t("nav.challenges");
-  const hero = { title, date: t("challenges.tagline"), mascot: <img src={pageMascots.challenges} alt="" /> };
+  const hero = { title, date: t("challenges.tagline"), mascot: <img src={pageMascots.challenges} alt="" width={600} height={600} /> };
   return (
-    <main>
-      <TabTemplate hero={hero} sheetLabel={title} nav={<AppNav current="/challenges" />}>
+    <main className="ui-tab-screen">
+      <div className="ui-tab-screen__status-bar" aria-hidden="true" />
+      <TabTemplate hero={hero} nav={<AppNav current="/challenges" />}>
         <ChallengesClient />
       </TabTemplate>
     </main>
