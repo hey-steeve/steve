@@ -1,3 +1,4 @@
+import { findDiagnosticPhrase } from "@steve/shared";
 import { describe, expect, it } from "vitest";
 import { en } from "./catalogs/en";
 import { fr, type CatalogKey } from "./catalogs/fr";
@@ -48,6 +49,14 @@ describe("locale catalogs", () => {
       }
     },
   );
+
+  it("keeps device trend copy free of diagnostic phrases in both locales", () => {
+    const healthEntries = entries.filter(({ key }) => key.startsWith("health.") || key.startsWith("home.health."));
+    expect(healthEntries.length).toBeGreaterThan(0);
+    for (const { locale, key, value } of healthEntries) {
+      expect(findDiagnosticPhrase(value), `${locale} ${key}`).toBeUndefined();
+    }
+  });
 
   it.each(locales)("translates every catalog key into %s", (locale) => {
     const keys = Object.keys(fr).filter((key): key is CatalogKey => Object.hasOwn(fr, key));

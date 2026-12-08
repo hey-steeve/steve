@@ -10,7 +10,7 @@ const tabs = [
 
 it("defines the four tabs in navigation order", () => {
   expect(appTabs.map(({ id, href }) => [id, href])).toEqual(tabs);
-  for (const path of ["/chat", "/inbox", "/profile"]) {
+  for (const path of ["/chat", "/health", "/inbox", "/profile"]) {
     expect(tabIdFor(path)).toBeUndefined();
     expect(isTabRoute(path)).toBe(false);
   }

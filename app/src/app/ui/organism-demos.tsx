@@ -125,7 +125,7 @@ export function OrganismDemos() {
             <CardGrid cards={[
               { href: "#gallery-nav-documents", icon: "folder", tone: "lavender", title: t("gallery.stat.documents"), caption: t("gallery.stat.documentsCaption") },
               { href: "#shell", icon: "mail", tone: "peach", title: t("gallery.stat.inbox"), caption: t("gallery.stat.inboxCaption"), badge: String(1) },
-            ]} row={{ href: "#shell-agenda", icon: "phone", tone: "mint", title: t("gallery.listRow.book"), subtitle: t("gallery.listRow.subtitle") }} />
+            ]} rows={[{ href: "#shell-agenda", icon: "phone", tone: "mint", title: t("gallery.listRow.book"), subtitle: t("gallery.listRow.subtitle") }]} />
           </Sheet>
           <PillNav items={items} center={center} active="home" />
         </div>

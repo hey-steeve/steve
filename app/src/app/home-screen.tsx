@@ -69,11 +69,11 @@ export function HomeScreen({ data, firstName, locale, t }: HomeScreenProps) {
             href: "/inbox", icon: "mail", tone: "peach", title: t("inbox.title"), caption: countCaption("inbox", inbox),
             ...(inbox.status === "ok" && inbox.count > 0 && { badge: formatCount(inbox.count) }),
           },
-        ]} row={{
-          href: "/booking", icon: "phone", tone: "mint", title: t("home.booking.title"), subtitle: t("home.booking.subtitle"),
-        }} extraRow={{
-          href: "/reminders", icon: "bell", tone: "lavender", title: t("reminders.link.title"), subtitle: t("reminders.link.subtitle"),
-        }} />
+        ]} rows={[
+          { href: "/booking", icon: "phone", tone: "mint", title: t("home.booking.title"), subtitle: t("home.booking.subtitle") },
+          { href: "/reminders", icon: "bell", tone: "lavender", title: t("reminders.link.title"), subtitle: t("reminders.link.subtitle") },
+          { href: "/health", icon: "clock", tone: "mint", title: t("health.title"), subtitle: t("home.health.subtitle") },
+        ]} />
       </TabTemplate>
     </main>
   );

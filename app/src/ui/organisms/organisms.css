@@ -592,6 +592,16 @@
   overflow-wrap: anywhere;
 }
 
+.ui-device-trends { display: grid; gap: var(--space-scale-md); }
+
+.ui-device-trends__export {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-scale-xs) var(--space-scale-sm);
+  margin: 0;
+}
+
 .ui-action-log__row,
 .ui-trend-chart__title,
 .ui-trend-chart__latest,
