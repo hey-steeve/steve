@@ -10,7 +10,7 @@ import { memoryFacts } from "../../profile/memory-facts";
 import { useProfileMemory } from "../../profile/use-profile-memory";
 import { CardSurface, Heading, Icon, IconChip, Text, TimePill } from "../../ui/atoms";
 import { ListRow, StatCard } from "../../ui/molecules";
-import { ActionPanel, AgentStyle, AlanAppLink, CardGrid, CardGridItem, HeroHeader, PillNav, ProfileChallenges, ProfileDetails, ProfileEditor, ProfileInvite, ProfileMembership, ProfileMemory, ProfilePlanSwitch, SegmentedControl, Sheet, AppointmentList, WeekStrip } from "../../ui/organisms";
+import { ActionPanel, AgentStyle, AlanAppLink, CardGrid, CardGridItem, ChallengeCard, ChallengeHistory, HeroHeader, PillNav, ProfileChallenges, ProfileDetails, ProfileEditor, ProfileInvite, ProfileMembership, ProfileMemory, ProfilePlanSwitch, SegmentedControl, Sheet, AppointmentList, WeekStrip } from "../../ui/organisms";
 import { agendaAppointments } from "./agenda-fixtures";
 
 const mascotAvatar = "/mascot/pfp-lavender-profile.webp";
@@ -24,6 +24,7 @@ const center = { href: "#gallery-nav-steve" };
 const activeStates = ["home", "agenda", "steve", "documents", "challenges", undefined] as const;
 const weekDays = [7, 8, 9, 10, 11, 12, 13] as const;
 const challengeSections = ["mine", "discover", "friends"] as const;
+const challengeViews = ["ongoing", "upcoming", "history"] as const;
 
 function demoAction() {}
 
@@ -34,9 +35,12 @@ export function OrganismDemos() {
   const [demoPlan, setDemoPlan] = useState<Plan>("alan");
   const [inviteReady, setInviteReady] = useState(false);
   const [challengeSection, setChallengeSection] = useState<(typeof challengeSections)[number]>("mine");
+  const [challengeView, setChallengeView] = useState<(typeof challengeViews)[number]>("ongoing");
   const demoMember = isMember(demoPlan);
   const demoPlanKey = demoMember ? "member" : "free";
   const history = challengeHistory(t);
+  const challengeCounts = { ongoing: 1, upcoming: 0, history: history.length };
+  const [challenge] = demoChallenges;
   const hero = {
     title: t("gallery.hero.title"),
     date: t("gallery.hero.date"),
@@ -253,6 +257,27 @@ export function OrganismDemos() {
           onSelect={setChallengeSection}
           options={challengeSections.map((id) => ({ id, label: t(`challenges.section.${id}`) }))}
         />
+        <SegmentedControl variant="chips" label={t("challenges.section.mine")} selected={challengeView}
+          onSelect={setChallengeView}
+          options={challengeViews.map((id) => ({ id, label: t(`challenges.view.${id}`), count: challengeCounts[id] }))} />
+      </div>
+      <div data-ui-preview="organisms/ChallengeCard">
+        {challenge && (
+          <ChallengeCard
+            label={t("challenges.card.label").replace("{title}", () => challenge.title)}
+            title={challenge.title} detail={challenge.goal}
+            progressLabel={t("challenges.progress").replace("{day}", "2").replace("{days}", String(challenge.days))}
+            daysLabel={t("challenges.days").replace("{days}", String(challenge.days))}
+            days={Array.from({ length: challenge.days }, (_, index) => t("challenges.day").replace("{day}", String(index + 1)))}
+            currentDay={2} avatars={<Text variant="caption">{demoFriend.name}</Text>}
+            reward={{ kind: "premium", label: t("challenges.reward.premium") }}
+            leaveLabel={t("challenges.leave")} onLeave={demoAction}
+          />
+        )}
+      </div>
+      <div data-ui-preview="organisms/ChallengeHistory">
+        <ChallengeHistory label={t("challenges.view.history")} locked={!demoMember}
+          items={history.map(({ id, title, team, berries }) => ({ id, title, detail: team, earned: berries }))} />
       </div>
       <div data-ui-preview="organisms/ProfileInvite">
         <ProfileInvite

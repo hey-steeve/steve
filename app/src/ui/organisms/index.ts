@@ -6,6 +6,8 @@ export { BookingCallResult } from "./booking-call-result";
 export { CallBar } from "./call-bar";
 export { CallPanel } from "./call-panel";
 export { CardGrid, CardGridItem } from "./card-grid";
+export { ChallengeCard } from "./challenge-card";
+export { ChallengeHistory } from "./challenge-history";
 export { Composer } from "./composer";
 export { ConfirmationCard } from "./confirmation-card";
 export { DeviceTrends } from "./device-trends";
