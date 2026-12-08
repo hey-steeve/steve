@@ -1379,3 +1379,84 @@ button.ui-berries-button[data-locked][aria-pressed="true"]:is(:hover, :active) {
   outline: calc(var(--space-scale-xs) / 2) solid var(--color-primary);
   outline-offset: calc(var(--space-scale-xs) / 2);
 }
+
+.ui-challenge-sheet {
+  position: fixed;
+  z-index: 40;
+  inset: 0;
+  display: grid;
+  place-items: end center;
+}
+
+button.ui-challenge-sheet__backdrop {
+  position: absolute;
+  inset: 0;
+  border-radius: 0;
+  background: color-mix(in srgb, var(--color-indigo-900) 35%, transparent);
+  box-shadow: none;
+}
+
+.ui-challenge-sheet__dialog {
+  position: relative;
+  box-sizing: border-box;
+  display: grid;
+  gap: var(--space-scale-md);
+  inline-size: min(100%, 26.875rem);
+  max-block-size: 88dvh;
+  overflow-y: auto;
+  padding: var(--space-scale-lg) var(--space-scale-lg) calc(var(--space-scale-xl) + env(safe-area-inset-bottom));
+  border-radius: var(--radius-scale-sheet) var(--radius-scale-sheet) 0 0;
+  background: var(--color-page);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ui-challenge-sheet__dialog { animation: ui-challenge-sheet-in var(--motion-duration-slow) var(--motion-easing-emphasized); }
+}
+
+@keyframes ui-challenge-sheet-in {
+  from { transform: translateY(var(--space-scale-4xl)); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+
+.ui-challenge-sheet__header { display: flex; align-items: center; gap: var(--space-scale-sm); }
+.ui-challenge-sheet__header > div { flex: 1; min-inline-size: 0; overflow-wrap: anywhere; }
+.ui-challenge-sheet__header > img { border-radius: var(--radius-scale-pill); }
+.ui-challenge-sheet__title { margin: 0; color: var(--color-heading); font-size: var(--type-scale-size-card-heading); }
+button.ui-challenge-sheet__close { border-radius: var(--radius-scale-pill); padding: 0; background: var(--color-canvas); font-size: var(--type-scale-size-section-heading); }
+
+.ui-join-sheet__chat { display: grid; gap: var(--space-scale-sm); margin: 0; padding: 0; list-style: none; }
+.ui-join-sheet__bubble {
+  justify-self: start;
+  max-inline-size: 85%;
+  padding: var(--space-scale-md);
+  border-radius: var(--radius-scale-card) var(--radius-scale-card) var(--radius-scale-card) var(--radius-scale-xs);
+  background: var(--color-canvas);
+  box-shadow: var(--elevation-faint);
+  font-size: var(--type-scale-size-body);
+  overflow-wrap: anywhere;
+}
+.ui-join-sheet__bubble[data-from="me"] {
+  justify-self: end;
+  border-radius: var(--radius-scale-card) var(--radius-scale-card) var(--radius-scale-xs) var(--radius-scale-card);
+  background: var(--color-primary);
+  color: var(--color-canvas);
+}
+
+.ui-join-sheet__confirmation {
+  display: grid;
+  gap: var(--space-scale-sm);
+  max-inline-size: 90%;
+  padding: var(--space-scale-md);
+  border: calc(var(--space-scale-xs) / 2) solid var(--color-indigo-100);
+  border-radius: var(--radius-scale-card-large);
+  background: var(--color-canvas);
+}
+.ui-join-sheet__confirmation > div { display: flex; align-items: center; justify-content: space-between; gap: var(--space-scale-md); }
+.ui-join-sheet__confirmation > div > span:first-child { display: grid; min-inline-size: 0; overflow-wrap: anywhere; }
+.ui-join-sheet__confirmation .ui-tag { justify-self: start; }
+
+.ui-join-sheet__choices { display: flex; flex-wrap: wrap; gap: var(--space-scale-sm); }
+.ui-join-sheet__choices button { border-radius: var(--radius-scale-pill); }
+.ui-join-sheet__choices .ui-button--primary { flex: 1; }
+
+.ui-challenge-reset { justify-self: center; }

@@ -1,21 +1,4 @@
 
-.challenges-between { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.challenges-between > span:first-child { display: grid; gap: 2px; min-width: 0; }
-
-.challenges-link {
-  padding: 4px 0;
-  border: 0;
-  background: none;
-  box-shadow: none;
-  color: var(--color-caption);
-  font: inherit;
-  font-size: 13px;
-  text-decoration: underline;
-  cursor: pointer;
-}
-
-.challenges-reset { justify-self: center; }
-
 .challenges-sheet-layer {
   position: fixed;
   z-index: 40;
@@ -52,12 +35,6 @@
   to { transform: none; opacity: 1; }
 }
 
-.challenges-sheet-head { display: flex; align-items: center; gap: 10px; }
-.challenges-sheet-head img { border-radius: 50%; }
-.challenges-sheet-head > span { display: grid; flex: 1; }
-.challenges-sheet-head strong { color: var(--color-heading); font-size: 16px; }
-.challenges-sheet-head span span { color: var(--color-caption); font-size: 13px; }
-
 .challenges-sheet-close {
   box-shadow: none;
   width: 40px;
@@ -69,41 +46,6 @@
   font-size: 22px;
   cursor: pointer;
 }
-
-.challenges-chat { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; }
-
-.challenges-msg { max-width: 85%; padding: 12px 14px; font-size: 15px; line-height: 1.4; }
-.challenges-msg-steve { border-radius: 20px 20px 20px 6px; background: var(--color-canvas); color: var(--color-heading); box-shadow: var(--shadow-faint); }
-.challenges-msg-me { align-self: flex-end; border-radius: 20px 20px 6px 20px; background: var(--color-primary); color: #fff; }
-
-.challenges-confirm {
-  display: grid;
-  gap: 10px;
-  max-width: 90%;
-  padding: 14px;
-  border: 2px solid var(--color-indigo-100);
-  border-radius: 22px;
-  background: var(--color-canvas);
-}
-
-.challenges-confirm strong { color: var(--color-heading); font-size: 16px; }
-
-.challenges-quick { display: flex; flex-wrap: wrap; gap: 8px; }
-
-.challenges-quick button {
-  box-shadow: none;
-  padding: 10px 14px;
-  border: 1px solid var(--color-indigo-100);
-  border-radius: 999px;
-  background: var(--color-canvas);
-  color: var(--color-indigo-700);
-  font: inherit;
-  font-size: 14px;
-  font-weight: 500;
-  cursor: pointer;
-}
-
-.challenges-quick .challenges-quick-primary { flex: 1; border-color: transparent; background: var(--color-primary); color: #fff; }
 
 @media (prefers-reduced-motion: reduce) {
   .challenges-sheet { animation: none; }

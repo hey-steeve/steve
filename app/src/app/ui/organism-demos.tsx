@@ -9,10 +9,10 @@ import { agentStyleGroups, defaultStyle, previewLine } from "../../profile/agent
 import { challengeHistory } from "../../profile/challenge-history";
 import { memoryFacts } from "../../profile/memory-facts";
 import { useProfileMemory } from "../../profile/use-profile-memory";
-import { CardSurface, Heading, Icon, IconChip, Text, TimePill } from "../../ui/atoms";
+import { Button, CardSurface, Heading, Icon, IconChip, Text, TimePill } from "../../ui/atoms";
 import { ListRow, StatCard } from "../../ui/molecules";
-import { ActionPanel, AgentStyle, AlanAppLink, BerriesButton, CardGrid, CardGridItem, ChallengeCard, ChallengeFriends, ChallengeHistory, CreateChallengeCard, FindChallengeTeamCard, HeroHeader, PartnerChallengeList, PillNav, ProfileChallenges, ProfileDetails, ProfileEditor, ProfileInvite, ProfileMembership, ProfileMemory, ProfilePlanSwitch, RewardsList, RewardsWallet, SegmentedControl, Sheet, AppointmentList, WeekStrip } from "../../ui/organisms";
-import { challengeDaysLabel, challengeFriendsSummary, challengeTeamsLabel } from "../challenges/challenges-view";
+import { ActionPanel, AgentStyle, AlanAppLink, BerriesButton, CardGrid, CardGridItem, ChallengeCard, ChallengeFriends, ChallengeHistory, ChallengeReset, CreateChallengeCard, FindChallengeTeamCard, HeroHeader, JoinSheet, PartnerChallengeList, PillNav, ProfileChallenges, ProfileDetails, ProfileEditor, ProfileInvite, ProfileMembership, ProfileMemory, ProfilePlanSwitch, RewardsList, RewardsWallet, SegmentedControl, Sheet, AppointmentList, WeekStrip } from "../../ui/organisms";
+import { challengeDaysLabel, challengeFriendsSummary, challengeTeamsLabel, openingLines } from "../challenges/challenges-view";
 import { Berry, PartnerLogo, TeamIcon } from "../challenges/community-ui";
 import { agendaAppointments } from "./agenda-fixtures";
 
@@ -45,6 +45,7 @@ export function OrganismDemos() {
   const [addingFriend, setAddingFriend] = useState(true);
   const [friendQuery, setFriendQuery] = useState("");
   const [openFriend, setOpenFriend] = useState<string | null>("lea");
+  const [joinPreview, setJoinPreview] = useState<"closed" | "open" | "joined">("closed");
   const [rewardsPressed, setRewardsPressed] = useState(false);
   const demoMember = isMember(demoPlan);
   const rewardsBalance = demoMember ? demoStartingBerries : null;
@@ -308,6 +309,24 @@ export function OrganismDemos() {
             joinAriaLabel: t("challenges.partners.joinNamed").replace("{title}", () => title),
             friendLabel: t("challenges.partners.friend").replace("{friend}", () => demoFriend.name),
           }))} />
+      </div>
+      <Button onClick={() => setJoinPreview("open")}>{t("challenges.partners.join")}</Button>
+      <div data-ui-preview="organisms/JoinSheet" hidden={joinPreview === "closed"}>
+        {challenge && <JoinSheet title={t("nav.steve")} subtitle={challenge.title}
+          avatar={<img src={mascotAvatar} alt="" width={38} height={38} />}
+          closeLabel={t("challenges.join.close")} doneLabel={t("challenges.join.done")}
+          lines={[...openingLines(locale, t, challenge, null), ...(joinPreview === "joined"
+            ? [{ id: "solo", from: "me" as const, text: t("challenges.join.choice.solo") }] : [])]}
+          choices={[{ id: "solo", label: t("challenges.join.choice.solo") }]}
+          onChoose={() => setJoinPreview("joined")} onClose={() => setJoinPreview("closed")}
+          confirmation={joinPreview === "joined" ? {
+            badge: t("challenges.join.confirmed"), title: challenge.title, days: challengeDaysLabel(t, challenge.days),
+            berries: t("challenges.join.berries.free"), avatars: <Text>{demoFriend.initial}</Text>,
+            closingLine: t("challenges.join.chat.closingSolo"),
+          } : undefined} />}
+      </div>
+      <div data-ui-preview="organisms/ChallengeReset">
+        <ChallengeReset label={t("challenges.reset")} onReset={demoAction} />
       </div>
       <div data-ui-preview="organisms/ChallengeFriends">
         <ChallengeFriends

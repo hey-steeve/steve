@@ -1,4 +1,3 @@
-import type { ReactNode } from "react";
 import type { Partner } from "../../community/demo";
 import "./community-ui.css";
 
@@ -24,10 +23,6 @@ export function PartnerLogo(props: { readonly partner: Partner }) {
       {props.partner.initials}
     </span>
   );
-}
-
-export function Eyebrow(props: { readonly tone?: "indigo" | "orange" | "teal"; readonly children: ReactNode }) {
-  return <span className={`community-eyebrow community-eyebrow-${props.tone ?? "indigo"}`}>{props.children}</span>;
 }
 
 export function TeamIcon() {

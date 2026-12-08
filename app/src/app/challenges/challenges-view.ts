@@ -32,3 +32,20 @@ export function challengeFriendsSummary(locale: Locale, t: (key: CatalogKey) => 
     ? "challenges.friends.completed.one" : "challenges.friends.completed.other").replace("{count}", String(done));
   return (ongoing === 0 ? [challenges, completed] : [challenges, active, completed]).join(" · ");
 }
+
+export function openingLines(
+  locale: Locale, t: (key: CatalogKey) => string, challenge: { title: string; days: number; friend?: string },
+  multiplier: number | null,
+): readonly { id: string; from: "steve" | "me"; text: string }[] {
+  const { title, days, friend } = challenge;
+  const intro = friend === undefined
+    ? t("challenges.join.chat.duration").replace(/\{title\}|\{days\}/g, (key) => key === "{title}" ? title : challengeDaysLabel(t, days))
+    : t("challenges.join.chat.friend").replace(/\{title\}|\{friend\}/g, (key) => key === "{title}" ? title : friend);
+  const bonus = multiplier === null ? t("challenges.join.chat.free")
+    : t("challenges.join.chat.member").replace("{multiplier}", new Intl.NumberFormat(locale).format(multiplier));
+  return [{ id: "intro", from: "steve", text: intro }, { id: "bonus", from: "steve", text: bonus }];
+}
+
+export function choiceLabel(t: (key: CatalogKey) => string, choice: "friend" | "team" | "solo", friend: string): string {
+  return t(`challenges.join.choice.${choice}`).replace("{friend}", () => friend);
+}
