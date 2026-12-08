@@ -790,3 +790,40 @@
 
 .ui-profile-editor :is([role="alert"], [role="status"]) { margin: 0; }
 .ui-profile-editor [role="alert"] { color: var(--color-danger); }
+
+.ui-profile-memory > .ui-card-surface {
+  display: grid;
+  gap: var(--space-scale-md);
+  background: var(--color-indigo-50);
+}
+
+.ui-profile-memory__header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-scale-sm);
+}
+
+.ui-profile-memory__header > img {
+  inline-size: var(--space-scale-4xl);
+  block-size: auto;
+  flex: none;
+}
+
+.ui-profile-memory__facts {
+  display: grid;
+  gap: var(--space-scale-sm);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ui-profile-memory__facts > li {
+  display: grid;
+  gap: var(--space-scale-xs);
+  padding: var(--space-scale-sm);
+  border-radius: var(--radius-scale-md);
+  background: var(--color-canvas);
+  overflow-wrap: anywhere;
+}
+
+.ui-profile-memory__facts > li[data-locked] { background: var(--color-surface); }

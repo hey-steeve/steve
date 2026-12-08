@@ -106,6 +106,19 @@ it("removes a deleted preference from the preferences and memory cards", async (
   expect(preferences.queryByText(preference)).toBeNull();
 });
 
+it("unlocks memory facts when the demo switches to Alan membership", async () => {
+  await mountEnglish();
+  const memory = within(screen.getByRole("region", { name: "I remember you" }));
+
+  fireEvent.click(screen.getByRole("radio", { name: "No subscription" }));
+  expect(memory.getAllByRole("listitem")).toHaveLength(3);
+  expect(memory.getByText("3 more memories")).toBeDefined();
+
+  fireEvent.click(screen.getByRole("radio", { name: "Alan member" }));
+  expect(memory.getAllByRole("listitem")).toHaveLength(5);
+  expect(memory.queryByText("3 more memories")).toBeNull();
+});
+
 it("persists a selected locale, refreshes the route and rejects a tampered value", async () => {
   await mount();
   const language = screen.getByRole("combobox", { name: "Langue de l’interface" });

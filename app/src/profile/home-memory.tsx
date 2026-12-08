@@ -1,90 +1,10 @@
 "use client";
 
-import { loadDemoPatientMemory, type PatientMemory } from "@steve/profile";
-import Link from "next/link";
 import { useEffect, useState } from "react";
-import { pageMascots } from "../chat/faces";
 import { isMember, usePlan } from "../community/plan";
 import { useT } from "../i18n";
 import { Tag } from "../ui/atoms/tag";
 import "../app/chat/home-memory.css";
-
-export type MemoryFact = { readonly kind: "family" | "care" | "habit" | "visit"; readonly label: string; readonly text: string };
-
-// What Steve remembers, read back as declared. No interpretation: each fact
-// is a field of the patient memory, shown as it was given.
-export function memoryFacts(memory: PatientMemory): readonly MemoryFact[] {
-  const facts: MemoryFact[] = [];
-  for (const child of memory.identity.children) {
-    facts.push({ kind: "family", label: "Family", text: `${child.givenName}, age ${child.ageYears}` });
-  }
-  const visits = memory.declaredHistory.flatMap((entry) => (entry.kind === "visit" ? [entry] : []));
-  const doctor = visits.find((visit) => visit.specialty === "médecin traitant");
-  if (doctor !== undefined) {
-    facts.push({ kind: "care", label: "Regular doctor", text: doctor.practitioner.name });
-  }
-  for (const preference of memory.preferences) {
-    facts.push({ kind: "habit", label: "Preference", text: preference });
-  }
-  const last = visits.at(-1);
-  if (last !== undefined) {
-    facts.push({ kind: "visit", label: "Last appointment", text: `${last.reason} · ${last.specialty}` });
-  }
-  return facts;
-}
-
-const freeFacts = 2;
-
-export function MemoryCard(props: {
-  readonly variant?: "home" | "profile";
-  readonly memory?: PatientMemory;
-}) {
-  const member = isMember(usePlan());
-  const t = useT();
-  const facts = memoryFacts(props.memory ?? loadDemoPatientMemory());
-  const shown = member ? facts : facts.slice(0, freeFacts);
-  const hidden = facts.length - shown.length;
-  const home = props.variant !== "profile";
-
-  return (
-    <section className="chat-home-card home-memory" aria-labelledby={`home-memory-title-${home ? "home" : "profile"}`}>
-      <div className="home-memory-head">
-        <img className="home-memory-mascot" src={pageMascots.memory} alt="" width={300} height={544} />
-        <span className="home-memory-intro">
-          <span className="home-memory-eyebrow">
-            <SparkIcon />
-            Steve’s memory
-          </span>
-          <h2 id={`home-memory-title-${home ? "home" : "profile"}`}>I remember you</h2>
-          <span>
-            No need to repeat yourself: I use it to search, call and remind you.
-          </span>
-        </span>
-      </div>
-      <ul className="home-memory-facts">
-        {shown.map((fact) => (
-          <li key={`${fact.label}-${fact.text}`} className={`home-memory-fact home-memory-${fact.kind}`}>
-            <span>{fact.label}</span>
-            <strong>{fact.text}</strong>
-          </li>
-        ))}
-        {hidden > 0 ? (
-          <li className="home-memory-fact home-memory-locked">
-            <span>
-              {hidden} more memories <Tag>{t("profile.plan.withAlan")}</Tag>
-            </span>
-            <strong>With Alan, Steve keeps everything from one call to the next.</strong>
-          </li>
-        ) : null}
-      </ul>
-      {home ? (
-        <Link className="home-memory-link" href="/profile#ton-steve">
-          Customize my Steve
-        </Link>
-      ) : null}
-    </section>
-  );
-}
 
 type StyleKey = "address" | "tone" | "calls";
 
@@ -201,12 +121,4 @@ export function previewLine(style: AgentStyle): string {
   return you
     ? "I found a slot Tuesday at 6:30 pm, after work. Does that work?"
     : "I found a slot on Tuesday at 6:30 pm, after your working day. Would that suit you?";
-}
-
-function SparkIcon() {
-  return (
-    <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-      <path d="M12 2l2.2 6.3L20 10l-5.8 1.7L12 18l-2.2-6.3L4 10l5.8-1.7z" />
-    </svg>
-  );
 }
