@@ -41,7 +41,12 @@ export function SegmentedControl<Id extends string>({
           onClick={() => onSelect(id)}
         >
           {optionLabel}
-          {variant === "chips" && count !== undefined && <span className="ui-segmented-control__count">{count}</span>}
+          {variant === "chips" && count !== undefined && (
+            <>
+              {" "}
+              <span className="ui-segmented-control__count">{count}</span>
+            </>
+          )}
         </button>
       ))}
     </div>

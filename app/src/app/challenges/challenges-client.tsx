@@ -19,6 +19,7 @@ import {
   useCommunity,
 } from "../../community/store";
 import { useLocale, useT } from "../../i18n";
+import { historyTeam } from "../../profile/challenge-history";
 import { ChallengeCard, ChallengeHistory, SegmentedControl } from "../../ui/organisms";
 import { EmptyState } from "../../ui/templates/empty-state";
 import { challengeDate, challengeStartLabel } from "./challenges-view";
@@ -144,7 +145,7 @@ export default function ChallengesClient() {
                 detail: t("challenges.completed")
                   .replace("{date}", challengeDate(locale, item.endedOn, "short"))
                   .replace("{days}", String(item.days))
-                  .replace("{team}", () => item.team),
+                  .replace("{team}", () => historyTeam(item.team, t)),
                 earned: item.berries,
               }))}
             />

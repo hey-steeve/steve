@@ -21,9 +21,11 @@ it("shows ongoing progress, the avatar slot, team multiplier and member prize", 
   render(<ChallengeCard {...card} onLeave={leave} />);
   const content = within(screen.getByRole("region", { name: card.label }));
   expect(content.getByRole("heading").textContent).toBe(card.title);
-  for (const text of [card.detail, card.progressLabel, "×1.5 as a team", "Me, Léa", card.reward.label]) {
+  for (const text of [card.detail, "×1.5 as a team", "Me, Léa"]) {
     expect(content.getByText(text)).toBeDefined();
   }
+  expect(content.getByText(card.progressLabel).classList.contains("ui-tag--peach")).toBe(true);
+  expect(content.getByText(card.reward.label).classList.contains("ui-text--label")).toBe(true);
   expect(content.getByTestId("berry")).toBeDefined();
   const days = within(content.getByRole("list", { name: card.daysLabel })).getAllByRole("listitem");
   expect(days.map((day) => day.getAttribute("data-state"))).toEqual(["done", "today", null]);
@@ -33,20 +35,24 @@ it("shows ongoing progress, the avatar slot, team multiplier and member prize", 
 });
 
 it.each([
-  ["premium", "With Alan"],
-  ["private", "Personal challenge · private"],
-] as const)("shows an upcoming %s card without completed days, a team bonus, or a prize", (kind, label) => {
+  ["premium", "With Alan", "ui-tag--neutral"],
+  ["private", "Personal challenge · private", "ui-text--caption"],
+] as const)("shows an upcoming %s card without completed days, a team bonus, or a prize", (kind, label, rewardClass) => {
   render(<ChallengeCard {...card} currentDay={0} progressLabel="Starts tomorrow" teamLabel={undefined}
     reward={{ kind, label }} />);
-  expect(screen.getByText("Starts tomorrow")).toBeDefined();
-  expect(screen.getByText(label)).toBeDefined();
+  expect(screen.getByText("Starts tomorrow").classList.contains("ui-tag--lavender")).toBe(true);
+  const reward = screen.getByText(label);
+  expect(reward.classList.contains(rewardClass)).toBe(true);
   expect(screen.queryByText("×1.5 as a team")).toBeNull();
   expect(screen.queryByText("150 Berries to win")).toBeNull();
   expect(screen.getAllByRole("listitem").every((day) => !day.hasAttribute("data-state"))).toBe(true);
-  expect(screen.getByText(label).querySelector("svg") !== null).toBe(kind === "premium");
+  expect(reward.querySelector("svg") !== null).toBe(kind === "premium");
 });
 
-it.each([true, false])("shows the history reward with locked set to %s", (locked) => {
+it.each([
+  [true, "ui-tag--neutral"],
+  [false, "ui-tag--peach"],
+] as const)("shows the history reward with locked set to %s", (locked, rewardClass) => {
   render(<ChallengeHistory label="History" locked={locked} items={[
     { id: "walk", title: "Walk together", detail: "Completed 9 November · 3 days · with Léa", earned: 150 },
   ]} />);
@@ -54,7 +60,9 @@ it.each([true, false])("shows the history reward with locked set to %s", (locked
   expect(row.getByText("Walk together")).toBeDefined();
   expect(row.getByText("Completed 9 November · 3 days · with Léa")).toBeDefined();
   expect(row.getByText("✓").getAttribute("aria-hidden")).toBe("true");
-  expect(row.getByText("+150").closest("[data-locked]") !== null).toBe(locked);
+  const reward = row.getByText("+150");
+  expect(reward.classList.contains(rewardClass)).toBe(true);
+  expect(reward.closest("[data-locked]") !== null).toBe(locked);
 });
 
 it("runs the empty-state action", () => {

@@ -133,7 +133,7 @@ it("joins a challenge with a friend through Steve and multiplies the reward", as
   });
   expect(view.querySelector('[role="dialog"]')).toBeNull();
   // Sleep 7 × 7 starts on Monday, so it lands under Upcoming.
-  expect(view.querySelector('.ui-segmented-control--chips [aria-selected="true"]')?.textContent).toBe("Upcoming1");
+  expect(view.querySelector('.ui-segmented-control--chips [aria-selected="true"]')?.textContent).toBe("Upcoming 1");
   expect(view.querySelector(".ui-challenge-card")?.textContent).toContain("×1.5 as a team");
   expect(view.querySelector(".ui-challenge-card")?.textContent).toContain("Starts Monday 30 Nov");
   await openSection(view, "Discover");
@@ -173,7 +173,7 @@ it("splits my challenges into ongoing, upcoming and history", async () => {
   if (!(sheet instanceof HTMLElement)) throw new Error("missing join sheet");
   await act(async () => button(sheet, "Solo for now").click());
   await act(async () => button(sheet, "See my challenges").click());
-  expect(view.querySelector('.ui-segmented-control--chips [aria-selected="true"]')?.textContent).toBe("Ongoing1");
+  expect(view.querySelector('.ui-segmented-control--chips [aria-selected="true"]')?.textContent).toBe("Ongoing 1");
   expect(view.querySelector(".ui-challenge-card")?.textContent).toContain("Day 8 of 14");
   expect(view.querySelectorAll('.ui-challenge-card__days li[data-state="done"]')).toHaveLength(7);
 });
@@ -219,7 +219,7 @@ it("creates a private challenge from Discover and lists it under Upcoming", asyn
   await act(async () => button(sheet, "Inès").click());
   await act(async () => button(sheet, "Create challenge").click());
   expect(view.querySelector('[role="dialog"]')).toBeNull();
-  expect(view.querySelector('.ui-segmented-control--chips [aria-selected="true"]')?.textContent).toBe("Upcoming1");
+  expect(view.querySelector('.ui-segmented-control--chips [aria-selected="true"]')?.textContent).toBe("Upcoming 1");
   const card = view.querySelector(".ui-challenge-card")?.textContent ?? "";
   expect(card).toContain("Marche du midi");
   expect(card).toContain("created by you");
@@ -241,21 +241,29 @@ it.each([
     empty: "No ongoing challenge for now.", find: "Find a challenge", discover: "Discover",
     start: "Starts Monday 30 Nov", progress: "D1", days: "7 days", partner: "by Alan", avatars: "Me, Léa",
     multiplier: "×1.5 as a team", reward: "150 Berries to win", leave: "Leave",
-    completed: "Completed 9 November · 14 days · team of 4",
+    completed: [
+      "Completed 9 November · 14 days · team of 4",
+      "Completed 26 October · 5 days · solo",
+      "Completed 12 October · 7 days · with Léa",
+    ],
   },
   {
     locale: "fr", mine: "Mes défis", ongoing: "En cours", upcoming: "À venir", history: "Historique",
     empty: "Aucun défi en cours pour le moment.", find: "Trouver un défi", discover: "Découvrir",
     start: "Commence le lundi 30 nov.", progress: "J1", days: "7 jours", partner: "par Alan", avatars: "Moi, Léa",
     multiplier: "×1,5 en équipe", reward: "150 Berries à gagner", leave: "Quitter",
-    completed: "Terminé le 9 novembre · 14 jours · team of 4",
+    completed: [
+      "Terminé le 9 novembre · 14 jours · équipe de 4",
+      "Terminé le 26 octobre · 5 jours · en solo",
+      "Terminé le 12 octobre · 7 jours · avec Léa",
+    ],
   },
 ] as const)("localizes the My challenges view in $locale", async (copy) => {
   const view = await mount(copy.locale);
   const chips = view.querySelector(".ui-segmented-control--chips");
   expect(chips?.getAttribute("aria-label")).toBe(copy.mine);
   expect(Array.from(chips?.querySelectorAll('[role="tab"]') ?? [], (tab) => tab.textContent))
-    .toEqual([`${copy.ongoing}0`, `${copy.upcoming}0`, `${copy.history}3`]);
+    .toEqual([`${copy.ongoing} 0`, `${copy.upcoming} 0`, `${copy.history} 3`]);
   expect(view.querySelector(".ui-empty-state h2")?.textContent).toBe(copy.empty);
   await act(async () => button(view, copy.find).click());
   expect(view.querySelector('.challenges-bar [aria-selected="true"]')?.textContent).toBe(copy.discover);
@@ -276,7 +284,8 @@ it.each([
   expect(card?.querySelector(".community-avatars")?.getAttribute("aria-label")).toBe(copy.avatars);
 
   await openSection(view, copy.history);
-  expect(view.querySelector(".ui-challenge-history li")?.textContent).toContain(copy.completed);
+  expect(Array.from(view.querySelectorAll(".ui-challenge-history__copy .ui-text--caption"), (detail) => detail.textContent))
+    .toEqual(copy.completed);
 });
 
 it("leaves an upcoming challenge and takes the empty-state action to Discover", async () => {

@@ -3,7 +3,7 @@ import type { CatalogKey } from "../i18n";
 
 type Translate = (key: CatalogKey) => string;
 
-function historyTeam(team: string, t: Translate): string {
+export function historyTeam(team: string, t: Translate): string {
   if (team === "solo") return t("profile.challenges.solo");
   const count = /^team of (\d+)$/.exec(team)?.[1];
   if (count) return t("profile.challenges.teamSize").replace("{count}", count);

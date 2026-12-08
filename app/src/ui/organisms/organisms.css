@@ -1167,10 +1167,13 @@
 .ui-challenge-card__days,
 .ui-challenge-history__list { margin: 0; padding: 0; list-style: none; }
 
-.ui-challenge-card__days { display: flex; flex-wrap: wrap; gap: var(--space-scale-xs); }
+.ui-challenge-card__days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: var(--space-scale-xs);
+}
 .ui-challenge-card__days li {
   display: grid;
-  flex: 1 0 var(--space-scale-xl);
   place-items: center;
   min-block-size: var(--space-scale-3xl);
   border-radius: var(--radius-scale-sm);
