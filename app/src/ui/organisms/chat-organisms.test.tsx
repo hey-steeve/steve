@@ -3,10 +3,10 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { designTokens } from "@steve/shared";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { type ComponentProps, createRef } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CallBar, CallPanel, Composer, Transcript } from "./index";
+import { CallBar, CallPanel, Composer, ThinkingTrace, Transcript } from "./index";
 
 afterEach(cleanup);
 
@@ -328,5 +328,55 @@ describe("CallPanel", () => {
     expect(screen.queryByRole("region")).toBeNull();
     rerender(<CallPanel image={null} status="Cut off" actionLabel=" " onAction={vi.fn()} />);
     expect(screen.queryByRole("button")).toBeNull();
+  });
+});
+
+describe("ThinkingTrace", () => {
+  const steps = [
+    { id: "read", title: "Reading", status: "done" },
+    { id: "search", title: "Searching", status: "doing", tag: "Directory" },
+    { id: "answer", title: "Preparing", status: "failed", detail: "Unavailable" },
+  ] as const;
+
+  it("controls a hidden panel and exposes step statuses and progress text when expanded", () => {
+    const { container } = render(<ThinkingTrace kind="summary" steps={steps} label="3 steps"
+      inProgressLabel="(in progress)" />);
+    const summary = screen.getByRole("button", { name: "3 steps" });
+    const panel = container.querySelector<HTMLElement>(`[id="${summary.getAttribute("aria-controls")}"]`);
+    expect(summary.getAttribute("aria-expanded")).toBe("false");
+    expect(panel?.hidden).toBe(true);
+    fireEvent.click(summary);
+    expect(summary.getAttribute("aria-expanded")).toBe("true");
+    expect(panel?.hidden).toBe(false);
+    const rows = screen.getAllByRole("listitem");
+    expect(rows.map((row) => row.getAttribute("data-status"))).toEqual(["done", "doing", "failed"]);
+    expect(rows[1]?.querySelector(".ui-thinking-trace__sr")?.textContent).toBe(" (in progress)");
+    expect(rows[1]?.textContent).toContain("Directory");
+    expect(rows[2]?.textContent).toContain("Unavailable");
+    fireEvent.click(summary);
+    expect(summary.getAttribute("aria-expanded")).toBe("false");
+    expect(panel?.hidden).toBe(true);
+  });
+
+  it("shows the supplied face, updates the elapsed label and clears its timer on unmount", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+    try {
+      const elapsedLabel = (ms: number) => `${ms / 1000} seconds`;
+      const { unmount } = render(<ThinkingTrace kind="live" steps={steps} label="Thinking…"
+        statusLabel="Thinking" inProgressLabel="(in progress)" faceSrc="/thinking.webp"
+        startedAt={Date.now()} elapsedLabel={elapsedLabel} />);
+      const live = screen.getByRole("status", { name: "Thinking" });
+      expect(live.getAttribute("aria-live")).toBe("polite");
+      expect(live.querySelector("img")?.getAttribute("src")).toBe("/thinking.webp");
+      expect(within(live).getByText("0 seconds")).toBeTruthy();
+      await act(() => {
+        vi.advanceTimersByTime(2000);
+      });
+      expect(within(live).getByText("2 seconds")).toBeTruthy();
+      unmount();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

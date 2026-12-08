@@ -10,7 +10,6 @@ export const legacyRawStyleCss = [
   "app/src/app/chat/chat.css",
   "app/src/app/chat/directory-widget.css",
   "app/src/app/chat/home-memory.css",
-  "app/src/app/chat/thinking-trace.css",
   "app/src/app/directory/directory.css",
   "app/src/app/feature-shell.css",
   "app/src/app/globals.css",

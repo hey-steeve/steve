@@ -1,9 +1,11 @@
 "use client";
 
 import { useState } from "react";
+import { steveFace } from "../../chat/faces";
+import { elapsedLabel, traceSummary } from "../../chat/thinking-trace";
 import { useT } from "../../i18n";
 import { Avatar, CardSurface, Heading, Text } from "../../ui/atoms";
-import { CallBar, CallPanel, Composer, Transcript } from "../../ui/organisms";
+import { CallBar, CallPanel, Composer, ThinkingTrace, Transcript } from "../../ui/organisms";
 
 function demoAction() {}
 
@@ -12,6 +14,10 @@ export function ChatOrganismDemos() {
   const [homeDraft, setHomeDraft] = useState("");
   const [threadDraft, setThreadDraft] = useState<string>();
   const [listening, setListening] = useState(true);
+  const [startedAt] = useState(Date.now);
+  const read = { id: "read", title: t("chat.trace.read"), status: "done" } as const;
+  const answer = { id: "answer", title: t("chat.trace.answer"), status: "doing" } as const;
+  const progress = t("chat.trace.progress");
   const messages = [
     { id: "question", role: "user", text: t("gallery.chat.user") },
     { id: "reply", role: "agent", text: t("gallery.chat.agent"), footer: <Text variant="caption">{t("gallery.chat.footer")}</Text> },
@@ -58,6 +64,13 @@ export function ChatOrganismDemos() {
         <section className="ui-gallery-stack" data-ui-preview="organisms/CallPanel">
           <CallPanel image={<img src="/mascot/state-listening.webp" alt="" width={64} height={64} />}
             status={t("gallery.chat.error")} actionLabel={t("common.retry")} onAction={() => undefined} />
+        </section>
+        <section className="ui-gallery-stack" data-ui-preview="organisms/ThinkingTrace">
+          <ThinkingTrace kind="live" label={t("chat.trace.thinking")} statusLabel={t("chat.trace.status")}
+            faceSrc={steveFace.thinking} startedAt={startedAt} elapsedLabel={(ms) => elapsedLabel(ms, t)}
+            steps={[read, answer]} inProgressLabel={progress} />
+          <ThinkingTrace kind="summary" steps={[read]}
+            label={traceSummary({ steps: [read], ms: 1000 }, t)} inProgressLabel={progress} />
         </section>
       </CardSurface>
       <section id="chat" className="ui-gallery-shell ui-gallery-chat" aria-label={t("gallery.chat.composition")}>

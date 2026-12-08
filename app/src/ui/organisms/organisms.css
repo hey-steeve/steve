@@ -409,7 +409,6 @@
 .ui-call-bar {
   display: flex;
   flex: none;
-  margin: var(--space-scale-sm) var(--space-scale-md) 0;
   align-items: center;
   gap: var(--space-scale-xs);
   padding: var(--space-scale-sm);
@@ -419,6 +418,7 @@
 }
 
 .ui-call-bar__avatar { display: flex; flex: none; }
+.ui-call-bar__avatar img { display: block; border-radius: var(--radius-scale-pill); object-fit: cover; }
 .ui-call-bar__status {
   display: grid;
   flex: 1;
@@ -446,7 +446,6 @@
   flex: none;
   justify-items: center;
   gap: var(--space-scale-sm);
-  margin: var(--space-scale-sm) var(--space-scale-md) 0;
   padding: var(--space-scale-md);
   border-radius: var(--radius-scale-card);
   background-color: var(--color-canvas);
@@ -457,6 +456,98 @@
 .ui-call-panel > div, .ui-call-panel p { margin: 0; }
 .ui-call-panel p { color: var(--color-indigo-900); font-size: var(--type-scale-size-detail); }
 .ui-call-panel .ui-button { inline-size: 100%; }
+
+.ui-thinking-trace {
+  --panel-line: calc(var(--space-scale-xs) / 4) solid var(--color-border);
+  min-inline-size: 0;
+  padding: var(--space-scale-md);
+  border: var(--panel-line);
+  border-radius: var(--radius-scale-card);
+  background-color: var(--color-canvas);
+  box-shadow: var(--elevation-faint);
+  overflow-wrap: anywhere;
+}
+
+.ui-thinking-trace[data-collapsed="true"] { padding: 0; border-radius: var(--radius-scale-pill); }
+.ui-thinking-trace__head,
+.ui-thinking-trace__summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-scale-sm);
+  color: var(--color-heading);
+}
+
+.ui-thinking-trace__head img { flex: none; object-fit: contain; }
+.ui-thinking-trace__head > span,
+.ui-thinking-trace__copy { display: grid; justify-items: start; }
+.ui-thinking-trace__time,
+.ui-thinking-trace__copy { color: var(--color-caption); font-size: var(--type-scale-size-caption); }
+.ui-thinking-trace__step-title { color: var(--color-heading); font-size: var(--type-scale-size-subhead); }
+
+.ui-thinking-trace__summary {
+  min-block-size: var(--space-scale-3xl);
+  padding: var(--space-scale-xs) var(--space-scale-sm);
+  border: 0;
+  border-radius: var(--radius-scale-pill);
+  background: transparent;
+  font: inherit;
+  font-size: var(--type-scale-size-detail);
+  text-align: start;
+  cursor: pointer;
+}
+
+.ui-thinking-trace__summary > span::before { content: "✓"; color: var(--color-primary); }
+.ui-thinking-trace__summary .ui-icon { flex: none; inline-size: var(--space-scale-md); transform: rotate(90deg); }
+.ui-thinking-trace__summary[aria-expanded="true"] .ui-icon { transform: rotate(-90deg); }
+
+.ui-thinking-trace__steps {
+  display: grid;
+  gap: var(--space-scale-sm);
+  margin: var(--space-scale-sm) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ui-thinking-trace__steps > li { display: flex; align-items: start; gap: var(--space-scale-sm); }
+.ui-thinking-trace__marker {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: var(--space-scale-xl);
+  aspect-ratio: 1;
+  border-radius: var(--radius-scale-pill);
+  background-color: var(--color-indigo-50);
+  color: var(--color-primary);
+  font-weight: var(--type-scale-weight-heading);
+}
+.ui-thinking-trace [data-status="failed"] .ui-thinking-trace__marker { color: var(--color-danger); }
+.ui-thinking-trace [data-status="doing"] .ui-thinking-trace__marker::after {
+  content: "";
+  inline-size: var(--space-scale-sm);
+  aspect-ratio: 1;
+  border: calc(var(--space-scale-xs) / 2) solid currentColor;
+  border-inline-end-color: transparent;
+  border-radius: var(--radius-scale-pill);
+  animation: ui-trace-spin calc(var(--motion-duration-base) * 4) linear infinite;
+}
+
+.ui-thinking-trace__sr {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+@keyframes ui-trace-spin { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) {
+  .ui-thinking-trace [data-status="doing"] .ui-thinking-trace__marker::after { animation: none; }
+}
+
+.ui-thinking-trace__summary:focus-visible {
+  outline: calc(var(--space-scale-xs) / 2) solid var(--color-primary);
+  outline-offset: calc(var(--space-scale-xs) / 2);
+}
 
 .ui-gallery-chat {
   box-sizing: border-box;

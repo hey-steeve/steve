@@ -176,7 +176,7 @@ it("shows a typing indicator for a plain reply and attaches no trace", async () 
   const typing = container.querySelector('[aria-label="Steve is typing"]');
   expect(typing?.getAttribute("aria-live")).toBe("polite");
   expect(typing?.querySelectorAll(".chat-dot")).toHaveLength(3);
-  expect(container.querySelector(".chat-trace")).toBeNull();
+  expect(container.querySelector(".ui-thinking-trace")).toBeNull();
 
   const finish = pending[0];
   if (finish === undefined) {
@@ -190,26 +190,26 @@ it("shows a typing indicator for a plain reply and attaches no trace", async () 
 
   expect(container.querySelector('[aria-label="Steve is typing"]')).toBeNull();
   expect(container.textContent).toContain("D'accord.");
-  expect(container.querySelector(".chat-trace-summary")).toBeNull();
+  expect(container.querySelector(".ui-thinking-trace__summary")).toBeNull();
 });
 
 it("traces a practitioner search live, then folds it above the result", async () => {
   const reply = Response.json({ directory: { specialty: "médecin généraliste", postalCode: "75011" } });
   reply.headers.set("x-steve-triage", "consult");
   vi.stubGlobal("fetch", vi.fn<typeof fetch>(async () => reply));
-  const container = await renderPage();
+  const container = await renderPage("en");
   await act(async () => {
     setField(fieldIn(container), "Je cherche un généraliste près de 75011");
   });
   await act(async () => {
     sendButton(container).click();
   });
-  for (let tries = 0; tries < 20 && container.querySelector(".chat-trace-summary") === null; tries += 1) {
+  for (let tries = 0; tries < 20 && container.querySelector(".ui-thinking-trace__summary") === null; tries += 1) {
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 10));
     });
   }
-  const summary = container.querySelector(".chat-trace-summary");
+  const summary = container.querySelector(".ui-thinking-trace__summary");
   if (!(summary instanceof HTMLButtonElement)) {
     throw new Error("missing trace summary");
   }
@@ -218,7 +218,7 @@ it("traces a practitioner search live, then folds it above the result", async ()
   expect(summary.textContent).toMatch(/^Thought for \d+ s · 4 steps$/);
   await act(async () => summary.click());
   expect(
-    [...container.querySelectorAll(".chat-trace-step-title")].map((step) => step.textContent),
+    [...container.querySelectorAll(".ui-thinking-trace__step-title")].map((step) => step.textContent),
   ).toEqual([
     "Reading your request",
     "Checking for an emergency",
