@@ -124,6 +124,31 @@ it("unlocks memory facts when the demo switches to Alan membership", async () =>
   expect(memory.queryByText("3 more memories")).toBeNull();
 });
 
+it("shows challenges and invites for member and free profiles", async ({ onTestFinished }) => {
+  onTestFinished(() => {
+    setPlan("alan");
+    resetCommunity();
+  });
+  setPlan("alan");
+  updateCommunity((state) => ({ ...state, berries: 321 }));
+  await mountEnglish();
+
+  const challenges = within(screen.getByRole("region", { name: "My challenges" }));
+  function expectCommunity(label: string, value: string, locked: boolean) {
+    const balance = challenges.getByText(label).closest("li");
+    expect(balance?.querySelector("strong")?.textContent).toBe(value);
+    expect(balance?.hasAttribute("data-locked")).toBe(locked);
+    expect(challenges.getByText("+150").hasAttribute("data-locked")).toBe(locked);
+    const invite = within(screen.getByRole("region", { name: "Invite someone close" }));
+    expect(invite.getByText("STEVE-7X7")).toBeDefined();
+    expect(invite.getByRole("button", { name: "Share" })).toBeDefined();
+  }
+
+  expectCommunity("Berries", "321", false);
+  fireEvent.click(screen.getByRole("radio", { name: "No subscription" }));
+  expectCommunity("Berries with Alan", "—", true);
+});
+
 it("switches the membership card and Alan app link with the demo plan", async ({ onTestFinished }) => {
   onTestFinished(() => {
     setPlan("alan");

@@ -1,108 +1,77 @@
 "use client";
 
 import { useState } from "react";
-import { demoHistory, demoStreakDays, referral } from "../../community/demo";
+import { demoStreakDays, referral } from "../../community/demo";
 import { isMember, usePlan } from "../../community/plan";
 import { challengeById, recordInvite, updateCommunity, useCommunity } from "../../community/store";
-import { Berry, Eyebrow, ShareIcon, SmallLockIcon } from "../challenges/community-ui";
-// Remove in 284c2 when ProfileChallenges and ProfileInvite move to organisms.
-import "../feature-shell.css";
-import "./profile-community.css";
+import { useT } from "../../i18n";
+import { challengeHistory } from "../../profile/challenge-history";
+import { ProfileChallenges as Challenges, ProfileInvite as Invite } from "../../ui/organisms";
 
 export function ProfileChallenges() {
+  const t = useT();
   const state = useCommunity();
   const member = isMember(usePlan());
-  const done = demoHistory.length;
+  const history = challengeHistory(t);
+  const ongoing = state.joined.flatMap(({ challengeId, teammates }) => {
+    const challenge = challengeById(challengeId, state);
+    if (!challenge) return [];
+    const team = teammates.length
+      ? t("profile.challenges.team").replace("{names}", teammates.join(t("profile.challenges.and")))
+      : t("profile.challenges.solo");
+    return [{ id: challengeId, title: challenge.title, team }];
+  });
+
   return (
-    <section className="steve-card" aria-labelledby="profile-challenges-title">
-      <h2 id="profile-challenges-title" className="steve-card-title">My challenges</h2>
-      <ul className="profile-stats">
-        <li>
-          <strong>{done}</strong>
-          <span>completed</span>
-        </li>
-        <li>
-          <strong>{demoStreakDays} d</strong>
-          <span>streak</span>
-        </li>
-        <li data-locked={member ? undefined : ""}>
-          <strong>
-            {member ? <Berry /> : <SmallLockIcon size={16} />}
-            {member ? state.berries : "—"}
-          </strong>
-          <span>{member ? "Berries" : "Berries with Alan"}</span>
-        </li>
-      </ul>
-      <ul className="profile-challenge-list">
-        {state.joined.map((membership) => {
-          const challenge = challengeById(membership.challengeId, state);
-          if (challenge === undefined) return null;
-          const team = membership.teammates.length > 0 ? `with ${membership.teammates.join(" and ")}` : "solo";
-          return (
-            <li key={membership.challengeId}>
-              <span>
-                {challenge.title} · {team}
-              </span>
-              <Eyebrow tone="orange">Ongoing</Eyebrow>
-            </li>
-          );
-        })}
-        {demoHistory.map((item) => (
-          <li key={item.title}>
-            <span>
-              {item.title} · {item.team}
-            </span>
-            <span className="profile-earned" data-locked={member ? undefined : ""}>
-              +{item.berries}
-            </span>
-          </li>
-        ))}
-      </ul>
-    </section>
+    <Challenges
+      title={t("profile.challenges.title")}
+      completed={history.length}
+      streak={t("profile.challenges.days").replace("{days}", String(demoStreakDays))}
+      berries={member ? state.berries : null}
+      labels={{
+        completed: t("profile.challenges.completed"),
+        streak: t("profile.challenges.streak"),
+        berries: t(member ? "profile.challenges.berries" : "profile.challenges.berriesLocked"),
+        ongoing: t("profile.challenges.ongoing"),
+      }}
+      ongoing={ongoing}
+      history={history}
+    />
   );
 }
 
 export function ProfileInvite() {
+  const t = useT();
   const state = useCommunity();
-  const [status, setStatus] = useState<string | null>(null);
-  const invited = referral.invited + state.invited;
+  const [status, setStatus] = useState<"ready" | "cancelled" | null>(null);
+  const berries = String(referral.berries);
 
   async function share() {
-    const text = `I look after my health with Steve. Join me with code ${referral.code}: we each get ${referral.berries} Berries after your first challenge.`;
+    const text = t("profile.invite.message").replace("{code}", referral.code).replace("{berries}", berries);
     try {
       if (typeof navigator.share === "function") {
-        await navigator.share({ title: "Steve", text });
+        await navigator.share({ title: t("app.name"), text });
       } else {
         await navigator.clipboard.writeText(text);
       }
       updateCommunity(recordInvite);
-      setStatus("Invite ready to send.");
+      setStatus("ready");
     } catch {
-      setStatus("Sharing cancelled.");
+      setStatus("cancelled");
     }
   }
 
   return (
-    <section className="steve-card profile-invite" aria-labelledby="profile-invite-title">
-      <h2 id="profile-invite-title" className="steve-card-title">Invite someone close</h2>
-      <p className="steve-detail-secondary">
-        Even if they’re not with Alan. You each earn {referral.berries} Berries after their first challenge.
-      </p>
-      <div className="profile-code">
-        <span>{referral.code}</span>
-        <button type="button" onClick={() => void share()}>
-          <ShareIcon />
-          Share
-        </button>
-      </div>
-      <p className="steve-detail-secondary">
-        {invited} people invited · {referral.joined} already finished a challenge
-      </p>
-      {status === null ? null : (
-        <p className="steve-detail-secondary" role="status">
-          {status}
-        </p>
-      )}
-    </section>
+    <Invite
+      title={t("profile.invite.title")}
+      description={t("profile.invite.description").replace("{berries}", berries)}
+      code={referral.code}
+      shareLabel={t("profile.invite.share")}
+      summary={t("profile.invite.summary")
+        .replace("{invited}", String(referral.invited + state.invited))
+        .replace("{finished}", String(referral.joined))}
+      status={status === null ? null : t(`profile.invite.${status}`)}
+      onShare={() => void share()}
+    />
   );
 }

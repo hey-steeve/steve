@@ -12,7 +12,6 @@ import type { PatientMemory } from "../../profile/store";
 import { useProfileMemory } from "../../profile/use-profile-memory";
 import { AgentStyle, AlanAppLink, ProfileDetails, ProfileEditor, ProfileMembership, ProfileMemory, ProfilePlanSwitch } from "../../ui/organisms";
 import { ProfileChallenges, ProfileInvite } from "./profile-community";
-import "./profile.css";
 
 const planOptions = plans.map((id) => ({
   id,

@@ -10,7 +10,6 @@ export const legacyHardcodedCopySources = [
   "app/src/app/directory/page.tsx",
   "app/src/app/feature-shell.tsx",
   "app/src/app/layout.tsx",
-  "app/src/app/profile/profile-community.tsx",
   "app/src/app/search-bar.tsx",
   "app/src/app/tab-bar.tsx",
 ];
