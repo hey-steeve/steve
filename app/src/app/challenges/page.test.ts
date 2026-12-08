@@ -72,6 +72,18 @@ it.each([
   expect(Array.from(tablist?.querySelectorAll('[role="tab"]') ?? [], (tab) => tab.textContent)).toEqual(sections);
 });
 
+it("keeps the Challenges screen shell and hero mascot dimensions", async () => {
+  const view = await mount("en");
+  const screen = view.firstElementChild;
+  expect(screen?.matches("main.ui-tab-screen")).toBe(true);
+
+  const template = screen?.querySelector(':scope > .ui-tab-screen__status-bar[aria-hidden="true"] ~ .ui-tab-template');
+  expect(template).toBeTruthy();
+  const mascot = template?.querySelector(".ui-hero-header__mascot img");
+  expect(mascot?.getAttribute("width")).toBe("600");
+  expect(mascot?.getAttribute("height")).toBe("600");
+});
+
 it("lists partner challenges and the team finder", async () => {
   const view = await mount();
   expect(view.querySelector("h1")?.textContent).toBe("Challenges");
