@@ -89,6 +89,15 @@ describe("locale catalogs", () => {
     }
   });
 
+  it.each(locales)("keeps Rewards copy free of diagnostic phrases in %s", (locale) => {
+    const rewardsCopy = Object.entries(expectedCatalogs[locale]).filter(([key]) =>
+      /^challenges\.(?:berries|wallet|rewards|alanApp)\./.test(key));
+    expect(rewardsCopy.length).toBeGreaterThan(0);
+    for (const [key, value] of rewardsCopy) {
+      expect(findDiagnosticPhrase(value), key).toBeUndefined();
+    }
+  });
+
   it.each(locales)("translates every catalog key into %s", (locale) => {
     const keys = Object.keys(fr).filter((key): key is CatalogKey => Object.hasOwn(fr, key));
     const t = createTranslator(locale);
