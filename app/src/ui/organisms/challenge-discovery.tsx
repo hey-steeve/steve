@@ -52,6 +52,7 @@ type PartnerChallenge = {
   readonly logo: ReactNode;
   readonly berries: number;
   readonly teamsLabel: string;
+  readonly joinAriaLabel: string;
   readonly friendLabel?: string | undefined;
 };
 
@@ -91,7 +92,7 @@ export function PartnerChallengeList({
                   {challenge.friendLabel === undefined ? null : ` · ${challenge.friendLabel}`}
                 </Text>
               </div>
-              <Button onClick={() => onJoin(challenge.id)}>{joinLabel}</Button>
+              <Button aria-label={challenge.joinAriaLabel} onClick={() => onJoin(challenge.id)}>{joinLabel}</Button>
             </li>
           ))}
         </ul>

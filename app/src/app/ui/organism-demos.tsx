@@ -12,6 +12,7 @@ import { useProfileMemory } from "../../profile/use-profile-memory";
 import { CardSurface, Heading, Icon, IconChip, Text, TimePill } from "../../ui/atoms";
 import { ListRow, StatCard } from "../../ui/molecules";
 import { ActionPanel, AgentStyle, AlanAppLink, BerriesButton, CardGrid, CardGridItem, ChallengeCard, ChallengeHistory, CreateChallengeCard, FindChallengeTeamCard, HeroHeader, PartnerChallengeList, PillNav, ProfileChallenges, ProfileDetails, ProfileEditor, ProfileInvite, ProfileMembership, ProfileMemory, ProfilePlanSwitch, RewardsList, RewardsWallet, SegmentedControl, Sheet, AppointmentList, WeekStrip } from "../../ui/organisms";
+import { challengeDaysLabel, challengeTeamsLabel } from "../challenges/challenges-view";
 import { Berry, PartnerLogo, TeamIcon } from "../challenges/community-ui";
 import { agendaAppointments } from "./agenda-fixtures";
 
@@ -272,7 +273,7 @@ export function OrganismDemos() {
             label={t("challenges.card.label").replace("{title}", () => challenge.title)}
             title={challenge.title} detail={challenge.goal}
             progressLabel={t("challenges.progress").replace("{day}", "2").replace("{days}", String(challenge.days))}
-            daysLabel={t("challenges.days").replace("{days}", String(challenge.days))}
+            daysLabel={challengeDaysLabel(t, challenge.days)}
             days={Array.from({ length: challenge.days }, (_, index) => t("challenges.day").replace("{day}", String(index + 1)))}
             currentDay={2} avatars={<Text variant="caption">{demoFriend.name}</Text>}
             reward={{ kind: "premium", label: t("challenges.reward.premium") }}
@@ -297,8 +298,9 @@ export function OrganismDemos() {
           emptyLabel={t("challenges.partners.empty")} joinLabel={t("challenges.partners.join")} onJoin={demoAction}
           challenges={demoChallenges.slice(0, 1).map(({ id, title, partner, days, berries, teams }) => ({
             id, title, berries, logo: <PartnerLogo partner={partner} />,
-            detail: `${partner.name} · ${t("challenges.days").replace("{days}", String(days))} · ${t("challenges.start.tomorrow")}`,
-            teamsLabel: t("challenges.partners.teams").replace("{teams}", String(teams)),
+            detail: `${partner.name} · ${challengeDaysLabel(t, days)} · ${t("challenges.start.tomorrow")}`,
+            teamsLabel: challengeTeamsLabel(t, teams),
+            joinAriaLabel: t("challenges.partners.joinNamed").replace("{title}", () => title),
             friendLabel: t("challenges.partners.friend").replace("{friend}", () => demoFriend.name),
           }))} />
       </div>

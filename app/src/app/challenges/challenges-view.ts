@@ -15,3 +15,11 @@ export function challengeStartLabel(locale: Locale, t: (key: CatalogKey) => stri
   if (day === 0) return t("challenges.start.tomorrow");
   return t("challenges.start.date").replace("{date}", challengeDate(locale, startsOn, "start"));
 }
+
+export function challengeDaysLabel(t: (key: CatalogKey) => string, days: number): string {
+  return t(days === 1 ? "challenges.days.one" : "challenges.days.other").replace("{days}", String(days));
+}
+
+export function challengeTeamsLabel(t: (key: CatalogKey) => string, teams: number): string {
+  return t(teams === 1 ? "challenges.partners.teams.one" : "challenges.partners.teams.other").replace("{teams}", String(teams));
+}

@@ -24,7 +24,7 @@ import {
   PartnerChallengeList, RewardsList, RewardsWallet, SegmentedControl,
 } from "../../ui/organisms";
 import { EmptyState } from "../../ui/templates/empty-state";
-import { challengeDate, challengeStartLabel } from "./challenges-view";
+import { challengeDate, challengeDaysLabel, challengeStartLabel, challengeTeamsLabel } from "./challenges-view";
 import { CreateSheet } from "./create-sheet";
 import { FriendsSection } from "./friends-section";
 import { Avatars, Berry, Eyebrow, PartnerLogo, TeamIcon } from "./community-ui";
@@ -175,12 +175,13 @@ export default function ChallengesClient() {
             title={t("challenges.partners.title")}
             challenges={open.map((challenge) => {
               const { id, title, partner, days, startsOn, berries, teams, friend } = challenge;
-              const duration = t("challenges.days").replace("{days}", String(days));
+              const duration = challengeDaysLabel(t, days);
               const start = challengeStartLabel(locale, t, startsOn, challengeDay(challenge));
               return {
                 id, title, berries, logo: <PartnerLogo partner={partner} />,
                 detail: `${partner.name} · ${duration} · ${start}`,
-                teamsLabel: t("challenges.partners.teams").replace("{teams}", String(teams)),
+                teamsLabel: challengeTeamsLabel(t, teams),
+                joinAriaLabel: t("challenges.partners.joinNamed").replace("{title}", () => title),
                 friendLabel: friend === undefined ? undefined : t("challenges.partners.friend").replace("{friend}", () => friend),
               };
             })}
@@ -268,7 +269,7 @@ function JoinedChallenge({ challenge, teammates, member }: {
       progressLabel={today > 0
         ? t("challenges.progress").replace("{day}", String(today)).replace("{days}", String(challenge.days))
         : challengeStartLabel(locale, t, challenge.startsOn, today)}
-      daysLabel={t("challenges.days").replace("{days}", String(challenge.days))}
+      daysLabel={challengeDaysLabel(t, challenge.days)}
       days={Array.from({ length: challenge.days }, (_, index) => t("challenges.day").replace("{day}", String(index + 1)))}
       avatars={<Avatars names={[t("challenges.avatar.self"), ...teammates]} />}
       reward={challenge.custom ? { kind: "private", label: t("challenges.reward.private") }

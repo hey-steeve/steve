@@ -1170,6 +1170,8 @@
   justify-content: space-between;
   gap: var(--space-scale-sm);
 }
+.ui-challenge-create > .ui-card-surface > div { min-inline-size: 0; overflow-wrap: anywhere; }
+.ui-challenge-create .ui-button { flex: none; }
 .ui-challenge-team > .ui-card-surface {
   display: grid;
   gap: var(--space-scale-sm);
@@ -1189,7 +1191,7 @@
 .ui-partner-challenges__copy { display: grid; flex: 1; min-inline-size: 0; overflow-wrap: anywhere; }
 .ui-partner-challenges__berries { display: inline-flex; align-items: center; gap: var(--space-scale-xs); color: var(--color-heading); font-weight: var(--type-scale-weight-button); }
 .ui-partner-challenges__berries[data-locked] { color: var(--color-caption); filter: grayscale(1); }
-.ui-partner-challenges .ui-button { padding-inline: var(--space-scale-sm); font-size: var(--type-scale-size-caption); }
+.ui-partner-challenges .ui-button { flex: none; padding-inline: var(--space-scale-sm); font-size: var(--type-scale-size-caption); }
 .ui-partner-challenges__empty { margin: 0; text-align: center; }
 
 .ui-challenge-card__days,

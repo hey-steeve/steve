@@ -109,9 +109,10 @@ const partners: ComponentProps<typeof PartnerChallengeList> = {
   onJoin: () => {},
   challenges: [
     { id: "walk", title: "Walk together", detail: "Example Club · 3 days · Starts tomorrow",
-      logo: <span data-testid="club-logo" />, berries: 150, teamsLabel: "6 teams", friendLabel: "Léa is in" },
+      logo: <span data-testid="club-logo" />, berries: 150, teamsLabel: "6 teams", friendLabel: "Léa is in",
+      joinAriaLabel: "Join Walk together" },
     { id: "stretch", title: "Stretch together", detail: "Example Gym · 7 days · Already started",
-      logo: <span data-testid="gym-logo" />, berries: 50, teamsLabel: "2 teams" },
+      logo: <span data-testid="gym-logo" />, berries: 50, teamsLabel: "2 teams", joinAriaLabel: "Join Stretch together" },
   ],
 };
 
@@ -132,11 +133,11 @@ it.each([true, false])("renders partner rows with Berries locked set to %s", (be
   expect(walk.getByText(/6 teams · Léa is in/)).toBeDefined();
   expect(stretch.getByText("2 teams", { exact: false }).textContent).toBe("50 · 2 teams");
   expect(stretch.getByTestId("gym-logo")).toBeDefined();
-  for (const [row, amount] of [[walk, "150"], [stretch, "50"]] as const) {
+  for (const [row, amount, name] of [[walk, "150", "Join Walk together"], [stretch, "50", "Join Stretch together"]] as const) {
     const berries = row.getByText(amount);
     expect(berries.hasAttribute("data-locked")).toBe(berriesLocked);
     expect(within(berries).getByTestId("berry-glyph")).toBeDefined();
-    fireEvent.click(row.getByRole("button", { name: partners.joinLabel }));
+    fireEvent.click(row.getByRole("button", { name }));
   }
   expect(join.mock.calls).toEqual([["walk"], ["stretch"]]);
 });

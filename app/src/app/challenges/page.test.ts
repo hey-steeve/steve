@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 
+import { within } from "@testing-library/react";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -13,6 +14,15 @@ const preference = vi.hoisted(() => vi.fn<() => Locale>());
 vi.mock("../../i18n/server", () => ({
   getT: async () => createTranslator(preference()),
 }));
+vi.mock(import("../../community/demo"), async (importOriginal) => {
+  const demo = await importOriginal();
+  return {
+    ...demo,
+    demoChallenges: demo.demoChallenges.map((challenge) =>
+      challenge.id === "five-a-day" ? { ...challenge, days: 1, teams: 1 } : challenge,
+    ),
+  };
+});
 
 Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
 
@@ -95,6 +105,7 @@ it("lists partner challenges and the team finder", async () => {
   expect(view.textContent).toContain("Sleep 7 × 7");
   expect(view.textContent).toContain("No team?");
   expect(view.querySelectorAll(".ui-partner-challenges li button")).toHaveLength(4);
+  expect(view.querySelector(".ui-partner-challenges .ui-partner-challenges__berries[data-locked]")).toBeNull();
 });
 
 it("clears the section tab selection when the Berries button opens Rewards", async () => {
@@ -115,8 +126,7 @@ it("clears the section tab selection when the Berries button opens Rewards", asy
 it("joins a challenge with a friend through Steve and multiplies the reward", async () => {
   const view = await mount();
   await openSection(view, "Discover");
-  const first = view.querySelector(".ui-partner-challenges li button");
-  if (!(first instanceof HTMLButtonElement)) throw new Error("missing join button");
+  const first = within(view).getByRole("button", { name: "Join Sleep 7 × 7" });
   await act(async () => {
     first.click();
   });
@@ -166,9 +176,7 @@ it("splits my challenges into ongoing, upcoming and history", async () => {
   expect(rows[0]).toContain("+150");
 
   await openSection(view, "Discover");
-  const steps = [...view.querySelectorAll(".ui-partner-challenges li")].find((row) => row.textContent?.includes("10,000 steps"));
-  const join = steps?.querySelector("button");
-  if (!(join instanceof HTMLButtonElement)) throw new Error("missing steps join");
+  const join = within(view).getByRole("button", { name: "Join 10,000 steps a day" });
   await act(async () => join.click());
   const sheet = view.querySelector('[role="dialog"]');
   if (!(sheet instanceof HTMLElement)) throw new Error("missing join sheet");
@@ -308,6 +316,7 @@ it.each([
     teamTitle: "No team?", teamHint: "Steve finds people near you doing the same challenge.",
     partners: "From our partners", firstDetail: "Alan · 7 days · Starts Monday 30 Nov",
     secondDetail: "Move Gym · 14 days · Already started", firstMeta: "23 teams · Léa is in",
+    oneDay: " · 1 day · ", oneTeam: "60 · 1 team",
     empty: "You’ve joined every challenge running right now.", reset: "Reset the demo",
   },
   {
@@ -316,6 +325,7 @@ it.each([
     teamTitle: "Pas d’équipe ?", teamHint: "Steve trouve des personnes près de chez toi qui font le même défi.",
     partners: "Les défis de nos partenaires", firstDetail: "Alan · 7 jours · Commence le lundi 30 nov.",
     secondDetail: "Move Gym · 14 jours · Déjà commencé", firstMeta: "23 équipes · Léa participe",
+    oneDay: " · 1 jour · ", oneTeam: "60 · 1 équipe",
     empty: "Tu as rejoint tous les défis proposés pour le moment.", reset: "Réinitialiser la démo",
   },
 ] as const)("localizes Discover and the demo reset in $locale", async (copy) => {
@@ -336,8 +346,14 @@ it.each([
   expect(rows?.[0]?.textContent).toContain(copy.firstDetail);
   expect(rows?.[0]?.textContent).toContain(copy.firstMeta);
   expect(rows?.[0]?.querySelector("[data-locked]")?.textContent).toBe("100");
-  expect(rows?.[0]?.querySelector("button")?.textContent).toBe(copy.join);
+  rows?.forEach((row, index) => {
+    const join = within(view).getByRole("button", { name: `${copy.join} ${demoChallenges[index]?.title}` });
+    expect(row.contains(join)).toBe(true);
+    expect(join.textContent).toBe(copy.join);
+  });
   expect(rows?.[1]?.textContent).toContain(copy.secondDetail);
+  expect(rows?.[2]?.textContent).toContain(copy.oneDay);
+  expect(rows?.[2]?.querySelector(".ui-text--caption:last-child")?.textContent).toBe(copy.oneTeam);
 
   await act(async () => button(view, copy.team).click());
   const sheet = view.querySelector('[role="dialog"]');
