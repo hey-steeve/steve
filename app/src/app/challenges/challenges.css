@@ -3,29 +3,6 @@
 .challenges-between > span:first-child { display: grid; gap: 2px; min-width: 0; }
 .challenges-row { display: flex; align-items: center; gap: 10px; }
 
-.challenges-mult {
-  padding: 6px 10px;
-  border-radius: 999px;
-  background: #fff3e5;
-  color: #9a4a17;
-  font-size: 13px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-.challenges-days { display: flex; gap: 6px; margin: 0; padding: 0; list-style: none; }
-
-.challenges-days li {
-  display: grid;
-  flex: 1;
-  place-items: center;
-  height: 30px;
-  border-radius: 10px;
-  background: var(--color-indigo-50);
-  color: var(--color-grey-500);
-  font-size: 11px;
-}
-
 .challenges-link {
   padding: 4px 0;
   border: 0;
@@ -198,67 +175,8 @@
 .challenges-berries-btn[aria-pressed="true"] .community-berries { border-color: var(--color-primary); box-shadow: 0 0 0 3px var(--color-indigo-50); }
 .challenges-berries-btn[aria-pressed="true"] { background: none; }
 
-.challenges-chips { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; }
-
-.challenges-chip {
-  box-shadow: none;
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 6px;
-  min-height: 36px;
-  padding: 0 14px;
-  border: 1px solid var(--color-border);
-  border-radius: 999px;
-  background: var(--color-canvas);
-  color: var(--color-heading);
-  font: inherit;
-  font-size: 14px;
-  cursor: pointer;
-}
-
-.challenges-chip[aria-selected="true"] { border-color: var(--color-primary); background: var(--color-indigo-50); color: var(--color-indigo-900); }
-
-.challenges-chip-count {
-  min-width: 20px;
-  padding: 1px 6px;
-  border-radius: 999px;
-  background: var(--color-indigo-50);
-  color: var(--color-indigo-700);
-  font-size: 12px;
-  font-weight: 600;
-  text-align: center;
-}
-
-.challenges-chip[aria-selected="true"] .challenges-chip-count { background: var(--color-primary); color: #fff; }
-
-.challenges-chip:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
-
-.challenges-days li[data-state="done"] { background: var(--color-primary); color: #fff; }
-.challenges-days li[data-state="today"] { box-shadow: inset 0 0 0 2px var(--color-primary); color: var(--color-indigo-900); font-weight: 600; }
-
-.challenges-empty { display: grid; justify-items: center; gap: 12px; text-align: center; }
 .challenges-find { padding: 0 20px; background: var(--color-indigo-900); color: #fff; }
 .challenges-all-joined { margin: 0; text-align: center; }
-
-.challenges-history { display: grid; margin: 0; padding: 0; list-style: none; }
-
-.challenges-history li { display: flex; align-items: center; gap: 12px; padding: 12px 0; }
-.challenges-history li + li { border-top: 1px solid var(--color-border); }
-
-.challenges-history-check {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  background: #e6f6f1;
-  color: #157a5c;
-  font-weight: 700;
-}
-
-.challenges-earned { color: #9a4a17; font-size: 14px; font-weight: 600; white-space: nowrap; }
 
 .friends-add-toggle {
   box-shadow: none;
@@ -331,40 +249,9 @@
 .create-options button[aria-pressed="true"] { border-color: var(--color-primary); background: var(--color-indigo-50); color: var(--color-indigo-900); font-weight: 600; }
 .create-note { margin: 0; }
 
-.challenges-leave {
-  flex: none;
-  min-height: 34px;
-  padding: 0 14px;
-  border: 1px solid var(--color-border);
-  border-radius: 999px;
-  background: var(--color-canvas);
-  box-shadow: none;
-  color: var(--color-caption);
-  font: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: color 160ms ease-out, border-color 160ms ease-out, background-color 160ms ease-out;
-}
-
-@media (hover: hover) {
-  .challenges-leave:hover { border-color: #f3c4c4; background: #fff5f5; color: var(--color-danger); }
-}
-
-.challenges-prize {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin: 0;
-  color: var(--color-indigo-900);
-  font-size: 14px;
-  font-weight: 600;
-}
-
 .challenges-meta-berries { display: inline-flex; align-items: center; gap: 4px; color: #9a4a17; font-weight: 600; }
 .challenges-meta-berries .community-berry { width: 11px; height: 11px; }
-.challenges-meta-berries[data-locked],
-.challenges-earned[data-locked] { color: var(--color-grey-500); opacity: 0.6; }
+.challenges-meta-berries[data-locked] { color: var(--color-grey-500); opacity: 0.6; }
 .challenges-meta-berries[data-locked] .community-berry { filter: grayscale(1); }
 
 .challenges-wallet {

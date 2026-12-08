@@ -44,3 +44,26 @@ it("supports an inactive tablist and sends the selected option id", () => {
   fireEvent.click(within(list).getByRole("tab", { name: "Discover", selected: false }));
   expect(select).toHaveBeenCalledExactlyOnceWith("discover");
 });
+
+it("shows optional counts, including zero, only in the chip variant", () => {
+  const choices = [
+    { id: "ongoing", label: "Ongoing", count: 0 },
+    { id: "upcoming", label: "Upcoming", count: 2 },
+    { id: "history", label: "History" },
+  ] as const;
+  const select = vi.fn();
+  const props = { label: "My challenges", options: choices, selected: "ongoing", onSelect: select } as const;
+  const { rerender } = render(<SegmentedControl {...props} />);
+  const list = screen.getByRole("tablist", { name: "My challenges" });
+  expect(list.classList.contains("ui-segmented-control--segments")).toBe(true);
+  expect(list.querySelector(".ui-segmented-control__count")).toBeNull();
+  expect(within(list).getByRole("tab", { name: "Ongoing", selected: true })).toBeDefined();
+
+  rerender(<SegmentedControl {...props} variant="chips" />);
+  expect(list.classList.contains("ui-segmented-control--chips")).toBe(true);
+  expect(list.querySelector(".ui-segmented-control__thumb")).toBeNull();
+  expect(within(list).getByRole("tab", { name: "Ongoing 0", selected: true })).toBeDefined();
+  expect(within(list).getByRole("tab", { name: "History" }).querySelector(".ui-segmented-control__count")).toBeNull();
+  fireEvent.click(within(list).getByRole("tab", { name: "Upcoming 2", selected: false }));
+  expect(select).toHaveBeenCalledExactlyOnceWith("upcoming");
+});

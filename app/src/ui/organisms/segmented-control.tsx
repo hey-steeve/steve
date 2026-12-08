@@ -9,10 +9,10 @@ declare module "react" {
 
 type SegmentedControlProps<Id extends string> = {
   label: string;
-  options: readonly { id: Id; label: string }[];
+  options: readonly { id: Id; label: string; count?: number }[];
   selected: NoInfer<Id> | null;
   onSelect: (id: Id) => void;
-  variant?: "segments";
+  variant?: "segments" | "chips";
 };
 
 export function SegmentedControl<Id extends string>({
@@ -30,8 +30,8 @@ export function SegmentedControl<Id extends string>({
         "--ui-segmented-control-index": Math.max(active, 0),
       }}
     >
-      <span className="ui-segmented-control__thumb" aria-hidden="true" />
-      {options.map(({ id, label: optionLabel }) => (
+      {variant === "segments" && <span className="ui-segmented-control__thumb" aria-hidden="true" />}
+      {options.map(({ id, label: optionLabel, count }) => (
         <button
           key={id}
           type="button"
@@ -41,6 +41,12 @@ export function SegmentedControl<Id extends string>({
           onClick={() => onSelect(id)}
         >
           {optionLabel}
+          {variant === "chips" && count !== undefined && (
+            <>
+              {" "}
+              <span className="ui-segmented-control__count">{count}</span>
+            </>
+          )}
         </button>
       ))}
     </div>

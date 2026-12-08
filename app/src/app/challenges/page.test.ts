@@ -3,7 +3,8 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { resetCommunity } from "../../community/store";
+import { setPlan } from "../../community/plan";
+import { joinChallenge, resetCommunity, updateCommunity } from "../../community/store";
 import { createTranslator, LocaleProvider, type Locale } from "../../i18n";
 import ChallengesPage from "./page.js";
 
@@ -17,6 +18,7 @@ Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
 const roots: Root[] = [];
 
 beforeEach(() => {
+  setPlan("alan");
   resetCommunity();
 });
 
@@ -131,9 +133,9 @@ it("joins a challenge with a friend through Steve and multiplies the reward", as
   });
   expect(view.querySelector('[role="dialog"]')).toBeNull();
   // Sleep 7 × 7 starts on Monday, so it lands under Upcoming.
-  expect(view.querySelector('.challenges-chip[aria-selected="true"]')?.textContent).toBe("Upcoming1");
-  expect(view.querySelector(".challenges-active")?.textContent).toContain("×1.5 as a team");
-  expect(view.querySelector(".challenges-active")?.textContent).toContain("Starts Monday 30 Nov");
+  expect(view.querySelector('.ui-segmented-control--chips [aria-selected="true"]')?.textContent).toBe("Upcoming 1");
+  expect(view.querySelector(".ui-challenge-card")?.textContent).toContain("×1.5 as a team");
+  expect(view.querySelector(".ui-challenge-card")?.textContent).toContain("Starts Monday 30 Nov");
   await openSection(view, "Discover");
   expect(view.querySelectorAll(".challenges-join")).toHaveLength(3);
 });
@@ -157,7 +159,7 @@ it("splits my challenges into ongoing, upcoming and history", async () => {
   expect(view.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe("My challenges");
   expect(view.textContent).toContain("No ongoing challenge for now.");
   await openSection(view, "History");
-  const rows = [...view.querySelectorAll(".challenges-history li")].map((row) => row.textContent);
+  const rows = [...view.querySelectorAll(".ui-challenge-history li")].map((row) => row.textContent);
   expect(rows).toHaveLength(3);
   expect(rows[0]).toContain("Completed 9 November");
   expect(rows[0]).toContain("+150");
@@ -171,9 +173,9 @@ it("splits my challenges into ongoing, upcoming and history", async () => {
   if (!(sheet instanceof HTMLElement)) throw new Error("missing join sheet");
   await act(async () => button(sheet, "Solo for now").click());
   await act(async () => button(sheet, "See my challenges").click());
-  expect(view.querySelector('.challenges-chip[aria-selected="true"]')?.textContent).toBe("Ongoing1");
-  expect(view.querySelector(".challenges-active")?.textContent).toContain("Day 8 of 14");
-  expect(view.querySelectorAll('.challenges-days li[data-state="done"]')).toHaveLength(7);
+  expect(view.querySelector('.ui-segmented-control--chips [aria-selected="true"]')?.textContent).toBe("Ongoing 1");
+  expect(view.querySelector(".ui-challenge-card")?.textContent).toContain("Day 8 of 14");
+  expect(view.querySelectorAll('.ui-challenge-card__days li[data-state="done"]')).toHaveLength(7);
 });
 
 it("shows friends' challenges, joins one with them and adds a new friend", async () => {
@@ -189,7 +191,7 @@ it("shows friends' challenges, joins one with them and adds a new friend", async
   if (!(sheet instanceof HTMLElement)) throw new Error("missing join sheet");
   await act(async () => button(sheet, "Yes, with Léa").click());
   await act(async () => button(sheet, "See my challenges").click());
-  expect(view.querySelector(".challenges-active")?.textContent).toContain("Sleep 7 × 7");
+  expect(view.querySelector(".ui-challenge-card")?.textContent).toContain("Sleep 7 × 7");
 
   await openSection(view, "Friends");
   await act(async () => button(view, "+ Add").click());
@@ -217,8 +219,8 @@ it("creates a private challenge from Discover and lists it under Upcoming", asyn
   await act(async () => button(sheet, "Inès").click());
   await act(async () => button(sheet, "Create challenge").click());
   expect(view.querySelector('[role="dialog"]')).toBeNull();
-  expect(view.querySelector('.challenges-chip[aria-selected="true"]')?.textContent).toBe("Upcoming1");
-  const card = view.querySelector(".challenges-active")?.textContent ?? "";
+  expect(view.querySelector('.ui-segmented-control--chips [aria-selected="true"]')?.textContent).toBe("Upcoming 1");
+  const card = view.querySelector(".ui-challenge-card")?.textContent ?? "";
   expect(card).toContain("Marche du midi");
   expect(card).toContain("created by you");
   expect(card).toContain("Personal challenge · private");
@@ -232,3 +234,79 @@ function setField(input: HTMLInputElement, value: string) {
   setter?.call(input, value);
   input.dispatchEvent(new Event("input", { bubbles: true }));
 }
+
+it.each([
+  {
+    locale: "en", mine: "My challenges", ongoing: "Ongoing", upcoming: "Upcoming", history: "History",
+    empty: "No ongoing challenge for now.", find: "Find a challenge", discover: "Discover",
+    start: "Starts Monday 30 Nov", progress: "D1", days: "7 days", partner: "by Alan", avatars: "Me, Léa",
+    multiplier: "×1.5 as a team", reward: "150 Berries to win", leave: "Leave",
+    completed: [
+      "Completed 9 November · 14 days · team of 4",
+      "Completed 26 October · 5 days · solo",
+      "Completed 12 October · 7 days · with Léa",
+    ],
+  },
+  {
+    locale: "fr", mine: "Mes défis", ongoing: "En cours", upcoming: "À venir", history: "Historique",
+    empty: "Aucun défi en cours pour le moment.", find: "Trouver un défi", discover: "Découvrir",
+    start: "Commence le lundi 30 nov.", progress: "J1", days: "7 jours", partner: "par Alan", avatars: "Moi, Léa",
+    multiplier: "×1,5 en équipe", reward: "150 Berries à gagner", leave: "Quitter",
+    completed: [
+      "Terminé le 9 novembre · 14 jours · équipe de 4",
+      "Terminé le 26 octobre · 5 jours · en solo",
+      "Terminé le 12 octobre · 7 jours · avec Léa",
+    ],
+  },
+] as const)("localizes the My challenges view in $locale", async (copy) => {
+  const view = await mount(copy.locale);
+  const chips = view.querySelector(".ui-segmented-control--chips");
+  expect(chips?.getAttribute("aria-label")).toBe(copy.mine);
+  expect(Array.from(chips?.querySelectorAll('[role="tab"]') ?? [], (tab) => tab.textContent))
+    .toEqual([`${copy.ongoing} 0`, `${copy.upcoming} 0`, `${copy.history} 3`]);
+  expect(view.querySelector(".ui-empty-state h2")?.textContent).toBe(copy.empty);
+  await act(async () => button(view, copy.find).click());
+  expect(view.querySelector('.challenges-bar [aria-selected="true"]')?.textContent).toBe(copy.discover);
+  expect(view.textContent).toContain("From our partners");
+
+  await act(async () => updateCommunity((state) => joinChallenge(state, "sleep-7x7", ["Léa"])));
+  await openSection(view, copy.mine);
+  await openSection(view, copy.upcoming);
+  const card = view.querySelector(".ui-challenge-card");
+  expect(card?.textContent).toContain("Sleep 7 × 7");
+  expect(card?.textContent).toContain("7 nights over 7 h");
+  for (const text of [copy.start, copy.partner, copy.multiplier, copy.reward]) {
+    expect(card?.textContent).toContain(text);
+  }
+  expect(card?.querySelector<HTMLButtonElement>("button")?.textContent).toBe(copy.leave);
+  expect(card?.querySelector("ol")?.getAttribute("aria-label")).toBe(copy.days);
+  expect(card?.querySelector("ol li")?.textContent).toBe(copy.progress);
+  expect(card?.querySelector(".community-avatars")?.getAttribute("aria-label")).toBe(copy.avatars);
+
+  await openSection(view, copy.history);
+  expect(Array.from(view.querySelectorAll(".ui-challenge-history__copy .ui-text--caption"), (detail) => detail.textContent))
+    .toEqual(copy.completed);
+});
+
+it("leaves an upcoming challenge and takes the empty-state action to Discover", async () => {
+  updateCommunity((state) => joinChallenge(state, "sleep-7x7", []));
+  const view = await mount();
+  await openSection(view, "Upcoming");
+  await act(async () => button(view, "Leave").click());
+  expect(view.querySelector(".ui-challenge-card")).toBeNull();
+  expect(view.querySelector(".ui-empty-state h2")?.textContent).toBe("No upcoming challenge.");
+  await act(async () => button(view, "Find a challenge").click());
+  expect(view.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe("Discover");
+  expect(view.querySelectorAll(".challenges-join")).toHaveLength(4);
+});
+
+it("keeps history and wallet Berries locked on the free plan", async () => {
+  setPlan("free");
+  const view = await mount();
+  await openSection(view, "History");
+  expect(view.querySelector(".ui-challenge-history [data-locked]")?.textContent).toBe("+150");
+  const wallet = view.querySelector<HTMLButtonElement>(".challenges-berries-btn");
+  expect(wallet?.querySelector(".community-berries")?.hasAttribute("data-locked")).toBe(true);
+  await act(async () => wallet?.click());
+  expect(view.querySelector(".challenges-wallet[data-locked]")?.textContent).toContain("Berries locked");
+});

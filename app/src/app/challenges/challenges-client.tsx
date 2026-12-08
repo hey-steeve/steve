@@ -8,18 +8,21 @@ import {
   challengeById,
   challengeDay,
   challengeStatus,
-  shortDate,
   startLabel,
   joinChallenge,
   leaveChallenge,
   multiplierLabel,
   resetCommunity,
   rewardFor,
+  teamMultiplier,
   updateCommunity,
   useCommunity,
 } from "../../community/store";
-import { useT } from "../../i18n";
-import { SegmentedControl } from "../../ui/organisms";
+import { useLocale, useT } from "../../i18n";
+import { historyTeam } from "../../profile/challenge-history";
+import { ChallengeCard, ChallengeHistory, SegmentedControl } from "../../ui/organisms";
+import { EmptyState } from "../../ui/templates/empty-state";
+import { challengeDate, challengeStartLabel } from "./challenges-view";
 import { CreateSheet } from "./create-sheet";
 import { FriendsSection } from "./friends-section";
 import {
@@ -48,12 +51,13 @@ export function teammatesFor(choice: Choice, challenge: Challenge): readonly str
 }
 
 type Section = "mine" | "discover" | "friends" | "rewards";
-type MineView = "ongoing" | "upcoming" | "history";
-
 const sections = ["mine", "discover", "friends"] as const;
+const mineViews = ["ongoing", "upcoming", "history"] as const;
+type MineView = (typeof mineViews)[number];
 
 export default function ChallengesClient() {
   const t = useT();
+  const locale = useLocale();
   const state = useCommunity();
   const member = isMember(usePlan());
   const [joining, setJoining] = useState<Challenge | null>(null);
@@ -79,6 +83,7 @@ export default function ChallengesClient() {
   });
   const ongoing = mine.filter((item) => challengeStatus(item.challenge) === "ongoing");
   const upcoming = mine.filter((item) => challengeStatus(item.challenge) === "upcoming");
+  const visibleChallenges = view === "ongoing" ? ongoing : upcoming;
   const open = demoChallenges.filter(
     (challenge) =>
       challengeStatus(challenge) !== "done" && !state.joined.some((item) => item.challengeId === challenge.id),
@@ -123,59 +128,37 @@ export default function ChallengesClient() {
         <RewardsSection berries={state.berries} member={member} />
       ) : section === "mine" ? (
         <>
-          <div className="challenges-chips" role="tablist" aria-label="My challenges">
-            {(["ongoing", "upcoming", "history"] as const).map((item) => (
-              <button
-                key={item}
-                type="button"
-                role="tab"
-                aria-selected={view === item}
-                className="challenges-chip"
-                onClick={() => setView(item)}
-              >
-                {mineLabels[item]}
-                <span className="challenges-chip-count">{counts[item]}</span>
-              </button>
-            ))}
-          </div>
-
+          <SegmentedControl
+            variant="chips"
+            label={t("challenges.section.mine")}
+            selected={view}
+            onSelect={setView}
+            options={mineViews.map((id) => ({ id, label: t(`challenges.view.${id}`), count: counts[id] }))}
+          />
           {view === "history" ? (
-            <section className="steve-card" aria-label="History">
-              <ul className="challenges-history">
-                {demoHistory.map((item) => (
-                  <li key={item.title}>
-                    <span className="challenges-history-check" aria-hidden="true">
-                      ✓
-                    </span>
-                    <span className="challenges-item-copy">
-                      <span className="steve-detail-primary">{item.title}</span>
-                      <span className="steve-detail-secondary">
-                        Completed {shortDate(item.endedOn)} · {item.days} days · {item.team}
-                      </span>
-                    </span>
-                    {member ? (
-                      <span className="challenges-earned">+{item.berries}</span>
-                    ) : (
-                      <span className="challenges-earned" data-locked="">
-                        +{item.berries}
-                      </span>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ) : (view === "ongoing" ? ongoing : upcoming).length === 0 ? (
-            <section className="steve-card challenges-empty">
-              <p className="steve-detail-secondary">
-                {view === "ongoing" ? "No ongoing challenge for now." : "No upcoming challenge."}
-              </p>
-              <button type="button" className="challenges-team-btn challenges-find" onClick={() => setSection("discover")}>
-                Find a challenge
-              </button>
-            </section>
+            <ChallengeHistory
+              label={t("challenges.view.history")}
+              locked={!member}
+              items={demoHistory.map((item) => ({
+                id: `${item.endedOn}:${item.title}`,
+                title: item.title,
+                detail: t("challenges.completed")
+                  .replace("{date}", challengeDate(locale, item.endedOn, "short"))
+                  .replace("{days}", String(item.days))
+                  .replace("{team}", () => historyTeam(item.team, t)),
+                earned: item.berries,
+              }))}
+            />
+          ) : visibleChallenges.length === 0 ? (
+            <EmptyState
+              icon="trophy"
+              title={t(`challenges.empty.${view}`)}
+              actionLabel={t("challenges.empty.find")}
+              onAction={() => setSection("discover")}
+            />
           ) : (
-            (view === "ongoing" ? ongoing : upcoming).map(({ challenge, teammates }) => (
-              <ActiveChallenge key={challenge.id} challenge={challenge} teammates={teammates} member={member} />
+            visibleChallenges.map(({ challenge, teammates }) => (
+              <JoinedChallenge key={challenge.id} challenge={challenge} teammates={teammates} member={member} />
             ))
           )}
         </>
@@ -262,8 +245,6 @@ export default function ChallengesClient() {
   );
 }
 
-const mineLabels: Record<MineView, string> = { ongoing: "Ongoing", upcoming: "Upcoming", history: "History" };
-
 function RewardsSection(props: { readonly berries: number; readonly member: boolean }) {
   const { berries, member } = props;
   const next = [...demoRewards].sort((a, b) => a.cost - b.cost).find((reward) => reward.cost > berries);
@@ -304,60 +285,41 @@ function RewardsSection(props: { readonly berries: number; readonly member: bool
   );
 }
 
-function ActiveChallenge(props: {
+function JoinedChallenge({ challenge, teammates, member }: {
   readonly challenge: Challenge;
   readonly teammates: readonly string[];
   readonly member: boolean;
 }) {
-  const { challenge, teammates, member } = props;
-  const status = challengeStatus(challenge);
+  const t = useT();
+  const locale = useLocale();
   const today = challengeDay(challenge);
+  const author = challenge.custom
+    ? t("challenges.author.self")
+    : t("challenges.author.partner").replace("{name}", () => challenge.partner.name);
+  const teamLabel = member && teammates.length > 0 && !challenge.custom
+    ? t("challenges.multiplier").replace("{multiplier}", new Intl.NumberFormat(locale).format(teamMultiplier))
+    : undefined;
   return (
-    <section className="steve-card challenges-active" aria-label={`Challenge: ${challenge.title}`}>
-      <div className="challenges-between">
-        <Eyebrow tone={status === "ongoing" ? "orange" : "indigo"}>
-          {status === "ongoing" ? `Day ${today} of ${challenge.days}` : startLabel(challenge)}
-        </Eyebrow>
-        {member && teammates.length > 0 && challenge.custom !== true ? (
-          <span className="challenges-mult">{multiplierLabel()} as a team</span>
-        ) : null}
-      </div>
-      <div className="challenges-between">
-        <div>
-          <h2 className="steve-card-title">{challenge.title}</h2>
-          <p className="steve-detail-secondary">
-            {challenge.goal} · {challenge.custom === true ? "created by you" : `by ${challenge.partner.name}`}
-          </p>
-        </div>
-        <Avatars names={["Me", ...teammates]} />
-      </div>
-      <ol className="challenges-days" aria-label={`${challenge.days} days`}>
-        {Array.from({ length: challenge.days }, (_, day) => (
-          <li key={day} data-state={day + 1 < today ? "done" : day + 1 === today ? "today" : undefined}>
-            D{day + 1}
-          </li>
-        ))}
-      </ol>
-      <div className="challenges-between">
-        {challenge.custom === true ? (
-          <p className="steve-detail-secondary">Personal challenge · private</p>
-        ) : member ? (
-          <p className="challenges-prize">
-            <Berry />
-            {rewardFor(challenge, teammates)} Berries to win
-          </p>
-        ) : (
-          <PremiumTag />
-        )}
-        <button
-          type="button"
-          className="challenges-leave"
-          onClick={() => updateCommunity((current) => leaveChallenge(current, challenge.id))}
-        >
-          Leave
-        </button>
-      </div>
-    </section>
+    <ChallengeCard
+      label={t("challenges.card.label").replace("{title}", () => challenge.title)}
+      title={challenge.title}
+      detail={`${challenge.goal} · ${author}`}
+      currentDay={today}
+      teamLabel={teamLabel}
+      progressLabel={today > 0
+        ? t("challenges.progress").replace("{day}", String(today)).replace("{days}", String(challenge.days))
+        : challengeStartLabel(locale, t, challenge.startsOn, today)}
+      daysLabel={t("challenges.days").replace("{days}", String(challenge.days))}
+      days={Array.from({ length: challenge.days }, (_, index) => t("challenges.day").replace("{day}", String(index + 1)))}
+      avatars={<Avatars names={[t("challenges.avatar.self"), ...teammates]} />}
+      reward={challenge.custom ? { kind: "private", label: t("challenges.reward.private") }
+        : member ? {
+          kind: "prize", glyph: <Berry />,
+          label: t("challenges.reward.prize").replace("{berries}", String(rewardFor(challenge, teammates))),
+        } : { kind: "premium", label: t("challenges.reward.premium") }}
+      leaveLabel={t("challenges.leave")}
+      onLeave={() => updateCommunity((current) => leaveChallenge(current, challenge.id))}
+    />
   );
 }
 
