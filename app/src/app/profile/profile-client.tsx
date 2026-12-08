@@ -1,15 +1,16 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
 import { pageMascots } from "../../chat/faces";
 import { isMember, premiumFeatures, usePlan, type PremiumFeature } from "../../community/plan";
 import { useCommunity } from "../../community/store";
 import { isLocale, localeCookie, useLocale, useT } from "../../i18n";
-import { AgentStyleCard } from "../../profile/home-memory";
+import { agentStyleGroups, agentStyleStorageKey, defaultStyle, parseAgentStyle, previewLine } from "../../profile/agent-style";
 import { memoryFacts } from "../../profile/memory-facts";
 import type { PatientMemory } from "../../profile/store";
 import { useProfileMemory } from "../../profile/use-profile-memory";
-import { ProfileDetails, ProfileEditor, ProfileMemory } from "../../ui/organisms";
+import { AgentStyle, ProfileDetails, ProfileEditor, ProfileMemory } from "../../ui/organisms";
 import { AlanAppBar, AlanLogo, PlanSwitch } from "../challenges/community-ui";
 import { LockIcon } from "../feature-shell";
 import { ProfileChallenges, ProfileInvite } from "./profile-community";
@@ -28,6 +29,25 @@ export default function ProfileClient({
   const plan = usePlan();
   const member = isMember(plan);
   const community = useCommunity();
+  const [style, setStyle] = useState(defaultStyle);
+
+  useEffect(() => {
+    try {
+      setStyle(parseAgentStyle(window.localStorage.getItem(agentStyleStorageKey)));
+    } catch {
+      // Storage can be blocked; use the defaults until the person changes them.
+    }
+  }, []);
+
+  const groups = agentStyleGroups(style, t, (key, value) => {
+    const next = { ...style, [key]: value };
+    setStyle(next);
+    try {
+      window.localStorage.setItem(agentStyleStorageKey, JSON.stringify(next));
+    } catch {
+      // The choice still holds in the current screen.
+    }
+  }, member ? undefined : t("profile.plan.withAlan"));
 
   function changeLocale(value: string) {
     if (!isLocale(value) || value === locale) return;
@@ -70,7 +90,13 @@ export default function ProfileClient({
         mascot={<img src={pageMascots.memory} alt="" width={300} height={544} />}
         source={source}
       />
-      <AgentStyleCard />
+      <AgentStyle
+        id="ton-steve"
+        title={t("profile.agentStyle.title")}
+        groups={groups}
+        previewLabel={t("profile.agentStyle.example")}
+        preview={previewLine(style, t)}
+      />
 
       <ProfileChallenges />
       <AlanAppBar plan={plan} berries={community.berries} />

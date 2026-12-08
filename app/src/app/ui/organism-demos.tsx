@@ -2,11 +2,12 @@
 
 import { useState } from "react";
 import { useLocale, useT } from "../../i18n";
+import { agentStyleGroups, defaultStyle, previewLine } from "../../profile/agent-style";
 import { memoryFacts } from "../../profile/memory-facts";
 import { useProfileMemory } from "../../profile/use-profile-memory";
 import { CardSurface, Heading, Icon, IconChip, Text, TimePill } from "../../ui/atoms";
 import { ListRow, StatCard } from "../../ui/molecules";
-import { ActionPanel, CardGrid, CardGridItem, HeroHeader, PillNav, ProfileDetails, ProfileEditor, ProfileMemory, Sheet, AppointmentList, WeekStrip } from "../../ui/organisms";
+import { ActionPanel, AgentStyle, CardGrid, CardGridItem, HeroHeader, PillNav, ProfileDetails, ProfileEditor, ProfileMemory, Sheet, AppointmentList, WeekStrip } from "../../ui/organisms";
 import { agendaAppointments } from "./agenda-fixtures";
 
 const mascotAvatar = "/mascot/pfp-lavender-profile.webp";
@@ -25,6 +26,7 @@ function demoAction() {}
 export function OrganismDemos() {
   const t = useT();
   const profile = useProfileMemory();
+  const [style, setStyle] = useState(defaultStyle);
   const hero = {
     title: t("gallery.hero.title"),
     date: t("gallery.hero.date"),
@@ -177,6 +179,16 @@ export function OrganismDemos() {
         <ProfileMemory {...memoryFacts(profile.memory, false, t)} source="scripted"
           title={t("profile.memory.title")} description={t("profile.memory.description")}
           mascot={<img src="/mascot/thinking.webp" alt="" width={300} height={544} />} />
+      </div>
+      <div data-ui-preview="organisms/AgentStyle">
+        <AgentStyle
+          title={t("profile.agentStyle.title")}
+          groups={agentStyleGroups(style, t, (key, value) => {
+            setStyle((current) => ({ ...current, [key]: value }));
+          }, t("profile.plan.withAlan"))}
+          previewLabel={t("profile.agentStyle.example")}
+          preview={previewLine(style, t)}
+        />
       </div>
     </>
   );
