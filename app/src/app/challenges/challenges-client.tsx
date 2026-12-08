@@ -107,7 +107,7 @@ export default function ChallengesClient() {
           balance={member ? state.berries : null}
           lockedLabel={t("challenges.berries.locked")}
           pressed={section === "rewards"}
-          label={member ? t("challenges.berries.label").replace("{berries}", String(state.berries)) : t("challenges.rewards.title")}
+          label={member ? t("challenges.berries.label").replace("{berries}", String(state.berries)) : t("challenges.berries.lockedLabel")}
           glyph={<Berry />}
           onClick={() => setSection("rewards")}
         />
@@ -238,7 +238,7 @@ function AlanAppBar({ member, berries }: { readonly member: boolean; readonly be
   const t = useT();
   const plan = member ? "member" : "free";
   return (
-    <AlanAppLink href={alanAppStoreUrl} target="_blank" rel="noreferrer"
+    <AlanAppLink href={alanAppStoreUrl} target="_blank" rel="noopener noreferrer"
       logo={<img src="/brand/alan-logo.webp" alt="" width={36} height={36} />}
       title={t(`challenges.alanApp.${plan}.title`).replace("{berries}", String(berries))}
       detail={t(`challenges.alanApp.${plan}.detail`)} cta={t(`challenges.alanApp.${plan}.cta`)} />

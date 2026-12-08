@@ -37,6 +37,7 @@ export const en: Record<CatalogKey, string> = {
   "challenges.completed": "Completed {date} · {days} days · {team}",
   "challenges.berries.label": "Rewards · {berries} Berries",
   "challenges.berries.locked": "Berries",
+  "challenges.berries.lockedLabel": "Berries, for Alan members: open Rewards",
   "challenges.wallet.balance": "Your balance",
   "challenges.wallet.membersOnly": "For Alan members",
   "challenges.wallet.lockedTitle": "Berries locked",

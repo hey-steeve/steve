@@ -45,22 +45,26 @@ export function RewardsList({ title, subtitle, items, balance, readyLabel, glyph
           <Heading level={2}>{title}</Heading>
           {locked ? <Tag><Icon name="lock" />{subtitle}</Tag> : <Text variant="caption">{subtitle}</Text>}
         </header>
-        <ul>
-          {items.map(({ id, title, partner, cost, tone }) => (
-            <li key={id}>
-              <span className="ui-rewards-list__badge" data-tone={tone} aria-hidden="true">
-                {locked ? <Icon name="lock" /> : glyph}
-              </span>
-              <div className="ui-rewards-list__copy">
-                <strong>{title}</strong>
-                <Text variant="caption">{partner}</Text>
-                {locked ? null : <progress aria-label={title} value={Math.min(balance, cost)} max={cost} />}
-              </div>
-              {!locked && balance >= cost ? <Tag tone="mint">{readyLabel}</Tag> : (
-                <span className="ui-rewards-list__cost">{cost}{glyph}</span>
-              )}
-            </li>
-          ))}
+        <ul role="list">
+          {items.map(({ id, title, partner, cost, tone }) => {
+            const max = cost > 0 ? cost : 1;
+            const value = cost <= 0 ? max : Math.max(0, Math.min(balance ?? 0, max));
+            return (
+              <li key={id}>
+                <span className="ui-rewards-list__badge" data-tone={tone} aria-hidden="true">
+                  {locked ? <Icon name="lock" /> : glyph}
+                </span>
+                <div className="ui-rewards-list__copy">
+                  <strong>{title}</strong>
+                  <Text variant="caption">{partner}</Text>
+                  {locked ? null : <progress aria-label={title} value={value} max={max} />}
+                </div>
+                {!locked && balance >= cost ? <Tag tone="mint">{readyLabel}</Tag> : (
+                  <span className="ui-rewards-list__cost">{cost}{glyph}</span>
+                )}
+              </li>
+            );
+          })}
         </ul>
       </CardSurface>
     </section>

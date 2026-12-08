@@ -313,27 +313,31 @@ it("keeps history and wallet Berries locked on the free plan", async () => {
 
 it.each([
   {
-    locale: "en", mine: "My challenges", title: "Rewards", berriesLabel: "Rewards · 110 Berries", balance: "Your balance",
-    next: "Only 40 Berries to go for “1 free session”.", allReady: "You can unlock everything. Well done!",
+    locale: "en", mine: "My challenges", title: "Rewards", berriesLabel: "Rewards · 120 Berries", balance: "Your balance",
+    next: "Only 30 Berries to go for “1 free session”.", allReady: "You can unlock everything. Well done!",
+    nextFrom90: "Only 10 Berries to go for “Donation to a health charity”.",
     alanApp: "in the Alan app", ready: "Ready", premium: "With Alan", pill: "Berries",
     membersOnly: "For Alan members", locked: "Berries locked",
+    lockedLabel: "Berries, for Alan members: open Rewards",
     lockedHint: "With Alan, every challenge earns you Berries to spend with our partners.",
-    memberLink: ["110 Berries to spend", "Your rewards are waiting in the Alan app", "Open"],
+    memberLink: ["120 Berries to spend", "Your rewards are waiting in the Alan app", "Open"],
     freeLink: ["Unlock your Berries", "Join Alan to earn and spend them", "Download"],
   },
   {
-    locale: "fr", mine: "Mes défis", title: "Récompenses", berriesLabel: "Récompenses · 110 Berries", balance: "Ton solde",
-    next: "Il te manque 40 Berries pour « 1 free session ».", allReady: "Tu peux tout débloquer. Bravo !",
+    locale: "fr", mine: "Mes défis", title: "Récompenses", berriesLabel: "Récompenses · 120 Berries", balance: "Ton solde",
+    next: "Il te manque 30 Berries pour « 1 free session ».", allReady: "Tu peux tout débloquer. Bravo !",
+    nextFrom90: "Il te manque 10 Berries pour « Donation to a health charity ».",
     alanApp: "dans l’application Alan", ready: "Disponible", premium: "Avec Alan", pill: "Mes Berries",
     membersOnly: "Pour les membres Alan", locked: "Berries verrouillées",
+    lockedLabel: "Mes Berries, pour les membres Alan : ouvrir les récompenses",
     lockedHint: "Avec Alan, chaque défi te rapporte des Berries à dépenser chez nos partenaires.",
-    memberLink: ["110 Berries à dépenser", "Tes récompenses t’attendent dans l’application Alan", "Ouvrir"],
+    memberLink: ["120 Berries à dépenser", "Tes récompenses t’attendent dans l’application Alan", "Ouvrir"],
     freeLink: ["Débloque tes Berries", "Rejoins Alan pour en gagner et les dépenser", "Télécharger"],
   },
 ] as const)("localizes Rewards and the Alan app bar in $locale", async (copy) => {
-  updateCommunity((state) => ({ ...state, berries: 110 }));
+  updateCommunity((state) => ({ ...state, berries: 120 }));
   const view = await mount(copy.locale);
-  const berries = button(view, "110");
+  const berries = button(view, "120");
   const wallet = () => view.querySelector(".ui-rewards-wallet");
   const rewards = () => view.querySelector(".ui-rewards-list");
   function expectLink(strings: readonly string[]) {
@@ -342,7 +346,7 @@ it.each([
     const [link] = links;
     expect(link?.getAttribute("href")).toBe(alanAppStoreUrl);
     expect(link?.getAttribute("target")).toBe("_blank");
-    expect(link?.getAttribute("rel")).toBe("noreferrer");
+    expect(link?.getAttribute("rel")).toBe("noopener noreferrer");
     expect(Array.from(link?.querySelectorAll("strong, .ui-text, .ui-alan-app-link__cta") ?? [], (part) => part.textContent))
       .toEqual(strings);
   }
@@ -352,7 +356,7 @@ it.each([
   expect(berries.getAttribute("aria-pressed")).toBe("false");
   await act(async () => berries.click());
   expect(berries.getAttribute("aria-pressed")).toBe("true");
-  expect(wallet()?.querySelector("h2")?.textContent).toBe("110");
+  expect(wallet()?.querySelector("h2")?.textContent).toBe("120");
   expect(wallet()?.textContent).toContain(copy.balance);
   expect(wallet()?.textContent).toContain(copy.next);
   expect(rewards()?.querySelector("h2")?.textContent).toBe(copy.title);
@@ -360,8 +364,11 @@ it.each([
   expect(rewards()?.textContent).toContain("Move Gym");
   expect(rewards()?.textContent).toContain(copy.ready);
   expect(rewards()?.querySelectorAll("progress")).toHaveLength(4);
+  expect(rewards()?.querySelector("li:last-child strong")?.textContent).toBe("Donation to a health charity");
   expectLink(copy.memberLink);
 
+  await act(async () => updateCommunity((state) => ({ ...state, berries: 90 })));
+  expect(wallet()?.textContent).toContain(copy.nextFrom90);
   await act(async () => updateCommunity((state) => ({ ...state, berries: 400 })));
   expect(wallet()?.textContent).toContain(copy.allReady);
   await act(async () => setPlan("free"));
@@ -373,7 +380,7 @@ it.each([
   expect(rewards()?.querySelector("progress")).toBeNull();
   expect(rewards()?.textContent).toContain(copy.premium);
   expect(rewards()?.textContent).not.toContain(copy.ready);
-  expect(berries.getAttribute("aria-label")).toBe(copy.title);
+  expect(berries.getAttribute("aria-label")).toBe(copy.lockedLabel);
   expect(berries.textContent).toBe(copy.pill);
   expectLink(copy.freeLink);
 

@@ -285,7 +285,7 @@ export function OrganismDemos() {
       </div>
       <div data-ui-preview="organisms/BerriesButton">
         <BerriesButton balance={rewardsBalance} lockedLabel={t("challenges.berries.locked")} glyph={berryGlyph}
-          label={demoMember ? t("challenges.berries.label").replace("{berries}", String(demoStartingBerries)) : t("challenges.rewards.title")}
+          label={demoMember ? t("challenges.berries.label").replace("{berries}", String(demoStartingBerries)) : t("challenges.berries.lockedLabel")}
           pressed={rewardsPressed} onClick={() => setRewardsPressed(!rewardsPressed)} />
       </div>
       <div data-ui-preview="organisms/RewardsWallet">

@@ -35,6 +35,7 @@ export const fr = {
   "challenges.completed": "Terminé le {date} · {days} jours · {team}",
   "challenges.berries.label": "Récompenses · {berries} Berries",
   "challenges.berries.locked": "Mes Berries",
+  "challenges.berries.lockedLabel": "Mes Berries, pour les membres Alan : ouvrir les récompenses",
   "challenges.wallet.balance": "Ton solde",
   "challenges.wallet.membersOnly": "Pour les membres Alan",
   "challenges.wallet.lockedTitle": "Berries verrouillées",
