@@ -3,7 +3,7 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { setPlan } from "../../community/plan";
+import { alanAppStoreUrl, setPlan } from "../../community/plan";
 import { joinChallenge, resetCommunity, updateCommunity } from "../../community/store";
 import { createTranslator, LocaleProvider, type Locale } from "../../i18n";
 import ChallengesPage from "./page.js";
@@ -99,13 +99,13 @@ it("lists partner challenges and the team finder", async () => {
 it("clears the section tab selection when the Berries button opens Rewards", async () => {
   const view = await mount();
   const tablist = view.querySelector('.challenges-bar [role="tablist"]');
-  const berries = view.querySelector<HTMLButtonElement>(".challenges-berries-btn");
+  const berries = view.querySelector<HTMLButtonElement>(".ui-berries-button");
   if (!tablist || !berries) throw new Error("Missing Challenges section controls");
   expect(tablist.querySelector('[aria-selected="true"]')?.textContent).toBe("My challenges");
 
   await act(async () => berries.click());
 
-  expect(view.querySelector("#challenges-rewards-title")?.textContent).toBe("Rewards");
+  expect(view.querySelector(".ui-rewards-list h2")?.textContent).toBe("Rewards");
   expect(berries.getAttribute("aria-pressed")).toBe("true");
   expect(Array.from(tablist.querySelectorAll('[role="tab"]'), (tab) => tab.getAttribute("aria-selected")))
     .toEqual(["false", "false", "false"]);
@@ -305,8 +305,80 @@ it("keeps history and wallet Berries locked on the free plan", async () => {
   const view = await mount();
   await openSection(view, "History");
   expect(view.querySelector(".ui-challenge-history [data-locked]")?.textContent).toBe("+150");
-  const wallet = view.querySelector<HTMLButtonElement>(".challenges-berries-btn");
-  expect(wallet?.querySelector(".community-berries")?.hasAttribute("data-locked")).toBe(true);
+  const wallet = view.querySelector<HTMLButtonElement>(".ui-berries-button");
+  expect(wallet?.hasAttribute("data-locked")).toBe(true);
   await act(async () => wallet?.click());
-  expect(view.querySelector(".challenges-wallet[data-locked]")?.textContent).toContain("Berries locked");
+  expect(view.querySelector(".ui-rewards-wallet[data-locked]")?.textContent).toContain("Berries locked");
+});
+
+it.each([
+  {
+    locale: "en", mine: "My challenges", title: "Rewards", berriesLabel: "Rewards · 110 Berries", balance: "Your balance",
+    next: "Only 40 Berries to go for “1 free session”.", allReady: "You can unlock everything. Well done!",
+    alanApp: "in the Alan app", ready: "Ready", premium: "With Alan", pill: "Berries",
+    membersOnly: "For Alan members", locked: "Berries locked",
+    lockedHint: "With Alan, every challenge earns you Berries to spend with our partners.",
+    memberLink: ["110 Berries to spend", "Your rewards are waiting in the Alan app", "Open"],
+    freeLink: ["Unlock your Berries", "Join Alan to earn and spend them", "Download"],
+  },
+  {
+    locale: "fr", mine: "Mes défis", title: "Récompenses", berriesLabel: "Récompenses · 110 Berries", balance: "Ton solde",
+    next: "Il te manque 40 Berries pour « 1 free session ».", allReady: "Tu peux tout débloquer. Bravo !",
+    alanApp: "dans l’application Alan", ready: "Disponible", premium: "Avec Alan", pill: "Mes Berries",
+    membersOnly: "Pour les membres Alan", locked: "Berries verrouillées",
+    lockedHint: "Avec Alan, chaque défi te rapporte des Berries à dépenser chez nos partenaires.",
+    memberLink: ["110 Berries à dépenser", "Tes récompenses t’attendent dans l’application Alan", "Ouvrir"],
+    freeLink: ["Débloque tes Berries", "Rejoins Alan pour en gagner et les dépenser", "Télécharger"],
+  },
+] as const)("localizes Rewards and the Alan app bar in $locale", async (copy) => {
+  updateCommunity((state) => ({ ...state, berries: 110 }));
+  const view = await mount(copy.locale);
+  const berries = button(view, "110");
+  const wallet = () => view.querySelector(".ui-rewards-wallet");
+  const rewards = () => view.querySelector(".ui-rewards-list");
+  function expectLink(strings: readonly string[]) {
+    const links = view.querySelectorAll("a.ui-alan-app-link");
+    expect(links).toHaveLength(1);
+    const [link] = links;
+    expect(link?.getAttribute("href")).toBe(alanAppStoreUrl);
+    expect(link?.getAttribute("target")).toBe("_blank");
+    expect(link?.getAttribute("rel")).toBe("noreferrer");
+    expect(Array.from(link?.querySelectorAll("strong, .ui-text, .ui-alan-app-link__cta") ?? [], (part) => part.textContent))
+      .toEqual(strings);
+  }
+
+  expectLink(copy.memberLink);
+  expect(berries.getAttribute("aria-label")).toBe(copy.berriesLabel);
+  expect(berries.getAttribute("aria-pressed")).toBe("false");
+  await act(async () => berries.click());
+  expect(berries.getAttribute("aria-pressed")).toBe("true");
+  expect(wallet()?.querySelector("h2")?.textContent).toBe("110");
+  expect(wallet()?.textContent).toContain(copy.balance);
+  expect(wallet()?.textContent).toContain(copy.next);
+  expect(rewards()?.querySelector("h2")?.textContent).toBe(copy.title);
+  expect(rewards()?.textContent).toContain(copy.alanApp);
+  expect(rewards()?.textContent).toContain("Move Gym");
+  expect(rewards()?.textContent).toContain(copy.ready);
+  expect(rewards()?.querySelectorAll("progress")).toHaveLength(4);
+  expectLink(copy.memberLink);
+
+  await act(async () => updateCommunity((state) => ({ ...state, berries: 400 })));
+  expect(wallet()?.textContent).toContain(copy.allReady);
+  await act(async () => setPlan("free"));
+  expect(wallet()?.hasAttribute("data-locked")).toBe(true);
+  expect(wallet()?.querySelector("h2")?.textContent).toBe(copy.locked);
+  expect(wallet()?.textContent).toContain(copy.membersOnly);
+  expect(wallet()?.textContent).toContain(copy.lockedHint);
+  expect(rewards()?.hasAttribute("data-locked")).toBe(true);
+  expect(rewards()?.querySelector("progress")).toBeNull();
+  expect(rewards()?.textContent).toContain(copy.premium);
+  expect(rewards()?.textContent).not.toContain(copy.ready);
+  expect(berries.getAttribute("aria-label")).toBe(copy.title);
+  expect(berries.textContent).toBe(copy.pill);
+  expectLink(copy.freeLink);
+
+  await openSection(view, copy.mine);
+  expect(rewards()).toBeNull();
+  expect(berries.getAttribute("aria-pressed")).toBe("false");
+  expectLink(copy.freeLink);
 });

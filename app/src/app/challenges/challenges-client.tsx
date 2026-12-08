@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { askAvatarSrc, pageMascots } from "../../chat/faces";
 import { demoChallenges, demoFriend, demoHistory, demoRewards, type Challenge } from "../../community/demo";
-import { isMember, usePlan } from "../../community/plan";
+import { alanAppStoreUrl, isMember, usePlan } from "../../community/plan";
 import {
   challengeById,
   challengeDay,
@@ -20,22 +20,12 @@ import {
 } from "../../community/store";
 import { useLocale, useT } from "../../i18n";
 import { historyTeam } from "../../profile/challenge-history";
-import { ChallengeCard, ChallengeHistory, SegmentedControl } from "../../ui/organisms";
+import { AlanAppLink, BerriesButton, ChallengeCard, ChallengeHistory, RewardsList, RewardsWallet, SegmentedControl } from "../../ui/organisms";
 import { EmptyState } from "../../ui/templates/empty-state";
 import { challengeDate, challengeStartLabel } from "./challenges-view";
 import { CreateSheet } from "./create-sheet";
 import { FriendsSection } from "./friends-section";
-import {
-  AlanAppBar,
-  Avatars,
-  Berry,
-  BerriesPill,
-  Eyebrow,
-  PartnerLogo,
-  PremiumTag,
-  RewardList,
-  TeamIcon,
-} from "./community-ui";
+import { Avatars, Berry, Eyebrow, PartnerLogo, TeamIcon } from "./community-ui";
 // Remove in #286 when the remaining community UI moves off the feature shell styles.
 import "../feature-shell.css";
 import "./challenges.css";
@@ -113,15 +103,14 @@ export default function ChallengesClient() {
           options={sections.map((id) => ({ id, label: t(`challenges.section.${id}`) }))}
           onSelect={setSection}
         />
-        <button
-          type="button"
-          className="challenges-berries-btn"
-          aria-pressed={section === "rewards"}
-          aria-label={`Rewards${member ? ` · ${state.berries} Berries` : ""}`}
+        <BerriesButton
+          balance={member ? state.berries : null}
+          lockedLabel={t("challenges.berries.locked")}
+          pressed={section === "rewards"}
+          label={member ? t("challenges.berries.label").replace("{berries}", String(state.berries)) : t("challenges.rewards.title")}
+          glyph={<Berry />}
           onClick={() => setSection("rewards")}
-        >
-          <BerriesPill count={state.berries} locked={!member} />
-        </button>
+        />
       </div>
 
       {section === "rewards" ? (
@@ -224,7 +213,7 @@ export default function ChallengesClient() {
         </>
       )}
 
-      {section === "rewards" ? null : <AlanAppBar plan={member ? "alan" : "free"} berries={state.berries} />}
+      {section === "rewards" ? null : <AlanAppBar member={member} berries={state.berries} />}
 
       <button type="button" className="challenges-link challenges-reset" onClick={resetCommunity}>
         Reset the demo
@@ -245,42 +234,32 @@ export default function ChallengesClient() {
   );
 }
 
-function RewardsSection(props: { readonly berries: number; readonly member: boolean }) {
-  const { berries, member } = props;
+function AlanAppBar({ member, berries }: { readonly member: boolean; readonly berries: number }) {
+  const t = useT();
+  const plan = member ? "member" : "free";
+  return (
+    <AlanAppLink href={alanAppStoreUrl} target="_blank" rel="noreferrer"
+      logo={<img src="/brand/alan-logo.webp" alt="" width={36} height={36} />}
+      title={t(`challenges.alanApp.${plan}.title`).replace("{berries}", String(berries))}
+      detail={t(`challenges.alanApp.${plan}.detail`)} cta={t(`challenges.alanApp.${plan}.cta`)} />
+  );
+}
+
+function RewardsSection({ berries, member }: { readonly berries: number; readonly member: boolean }) {
+  const t = useT();
   const next = [...demoRewards].sort((a, b) => a.cost - b.cost).find((reward) => reward.cost > berries);
+  const balance = member ? berries : null;
+  const hint = !member ? t("challenges.wallet.lockedHint") : next === undefined ? t("challenges.wallet.allReady") :
+    t("challenges.wallet.next").replace("{berries}", String(next.cost - berries)).replace("{title}", () => next.title);
   return (
     <>
-      <section className="steve-card challenges-wallet" data-locked={member ? undefined : ""} aria-labelledby="challenges-wallet-title">
-        <div className="challenges-wallet-copy">
-          <Eyebrow tone={member ? "orange" : "indigo"}>{member ? "Your balance" : "For Alan members"}</Eyebrow>
-          <h2 id="challenges-wallet-title" className="challenges-wallet-count">
-            {member ? (
-              <>
-                <Berry />
-                {berries}
-              </>
-            ) : (
-              "Berries locked"
-            )}
-          </h2>
-          <p className="challenges-wallet-hint">
-            {member
-              ? next === undefined
-                ? "You can unlock everything. Well done!"
-                : `Only ${next.cost - berries} Berries to go for “${next.title}”.`
-              : "With Alan, every challenge earns you Berries to spend with our partners."}
-          </p>
-        </div>
-        <img className="challenges-wallet-mascot" src={pageMascots.rewards} alt="" width={600} height={600} />
-      </section>
-      <AlanAppBar plan={member ? "alan" : "free"} berries={berries} />
-      <section className="steve-card" aria-labelledby="challenges-rewards-title">
-        <div className="challenges-between">
-          <h2 id="challenges-rewards-title" className="steve-card-title">Rewards</h2>
-          {member ? <span className="steve-detail-secondary">in the Alan app</span> : <PremiumTag />}
-        </div>
-        <RewardList rewards={demoRewards} berries={berries} locked={!member} />
-      </section>
+      <RewardsWallet balance={balance} label={t(member ? "challenges.wallet.balance" : "challenges.wallet.membersOnly")}
+        lockedTitle={t("challenges.wallet.lockedTitle")} hint={hint} glyph={<Berry />}
+        mascot={<img src={pageMascots.rewards} alt="" width={600} height={600} />} />
+      <AlanAppBar member={member} berries={berries} />
+      <RewardsList title={t("challenges.rewards.title")}
+        subtitle={t(member ? "challenges.rewards.alanApp" : "challenges.reward.premium")}
+        items={demoRewards} balance={balance} readyLabel={t("challenges.rewards.ready")} glyph={<Berry />} />
     </>
   );
 }

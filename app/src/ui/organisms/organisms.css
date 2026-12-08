@@ -1202,3 +1202,76 @@
   background-color: var(--chip-teal-tint);
   color: var(--color-teal-deep);
 }
+
+.ui-rewards-wallet > .ui-card-surface {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) min(30%, calc(var(--space-scale-4xl) * 2 + var(--space-scale-2xl)));
+  align-items: center;
+  gap: var(--space-scale-sm);
+  background-color: var(--color-cream-card);
+}
+.ui-rewards-wallet__copy { display: grid; justify-items: start; gap: var(--space-scale-sm); }
+.ui-rewards-wallet__copy .ui-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-scale-sm);
+  font-size: var(--type-scale-size-home-heading);
+}
+.ui-rewards-wallet img { inline-size: 100%; block-size: auto; }
+.ui-rewards-wallet[data-locked] > .ui-card-surface { background-color: var(--color-surface); }
+.ui-rewards-wallet[data-locked] img { filter: grayscale(1); opacity: 0.55; }
+.ui-rewards-wallet[data-locked] .ui-heading { font-size: var(--type-scale-size-section-heading); }
+
+.ui-rewards-list__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-scale-sm);
+}
+.ui-rewards-list__header .ui-heading { font-size: var(--type-scale-size-card-heading); }
+.ui-rewards-list .ui-icon { inline-size: var(--space-scale-lg); block-size: var(--space-scale-lg); }
+.ui-rewards-list ul { margin: 0; padding: 0; list-style: none; }
+.ui-rewards-list li { display: flex; align-items: center; gap: var(--space-scale-md); padding-block: var(--space-scale-md); }
+.ui-rewards-list li + li { border-top: calc(var(--space-scale-xs) / 4) solid var(--color-border); }
+.ui-rewards-list__badge {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: var(--space-scale-4xl);
+  block-size: var(--space-scale-4xl);
+  border-radius: var(--radius-scale-sm);
+  background-color: var(--color-indigo-100);
+}
+.ui-rewards-list__badge[data-tone="teal"] { background-color: var(--chip-teal-tint); }
+.ui-rewards-list__badge[data-tone="orange"] { background-color: var(--color-cream-card); }
+.ui-rewards-list__copy { display: grid; flex: 1; min-inline-size: 0; overflow-wrap: anywhere; }
+.ui-rewards-list__copy progress {
+  inline-size: 100%;
+  block-size: var(--space-scale-sm);
+  margin-block-start: var(--space-scale-xs);
+  accent-color: var(--color-primary);
+}
+.ui-rewards-list__header .ui-tag, .ui-rewards-list__cost { display: inline-flex; align-items: center; gap: var(--space-scale-xs); }
+.ui-rewards-list[data-locked] .ui-rewards-list__badge { background-color: var(--color-surface); }
+.ui-rewards-list[data-locked] :is(.ui-rewards-list__badge, .ui-rewards-list__cost, strong) { color: var(--color-caption); }
+
+.ui-berries-button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-scale-xs);
+  min-block-size: var(--space-scale-4xl);
+  padding-inline: var(--space-scale-md);
+  border: calc(var(--space-scale-xs) / 4) solid var(--color-border);
+  border-radius: var(--radius-scale-pill);
+  background-color: var(--color-canvas);
+  color: var(--color-indigo-900);
+  box-shadow: var(--elevation-faint);
+  font: inherit;
+  font-weight: var(--type-scale-weight-button);
+  cursor: pointer;
+}
+.ui-berries-button .ui-icon { inline-size: var(--space-scale-md); block-size: var(--space-scale-md); }
+.ui-berries-button[data-locked] { background-color: var(--color-surface); color: var(--color-caption); }
+.ui-berries-button[aria-pressed="true"] { border-color: var(--color-primary); background-color: var(--color-indigo-50); }
+.ui-berries-button:focus-visible { outline: calc(var(--space-scale-xs) / 2) solid var(--color-primary); }

@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { demoChallenges, demoFriend, demoStartingBerries, demoStreakDays, referral } from "../../community/demo";
+import { pageMascots } from "../../chat/faces";
+import { demoChallenges, demoFriend, demoRewards, demoStartingBerries, demoStreakDays, referral } from "../../community/demo";
 import { isMember, planLabels, plans, premiumFeatures, type Plan } from "../../community/plan";
 import { useLocale, useT } from "../../i18n";
 import { agentStyleGroups, defaultStyle, previewLine } from "../../profile/agent-style";
@@ -10,7 +11,7 @@ import { memoryFacts } from "../../profile/memory-facts";
 import { useProfileMemory } from "../../profile/use-profile-memory";
 import { CardSurface, Heading, Icon, IconChip, Text, TimePill } from "../../ui/atoms";
 import { ListRow, StatCard } from "../../ui/molecules";
-import { ActionPanel, AgentStyle, AlanAppLink, CardGrid, CardGridItem, ChallengeCard, ChallengeHistory, HeroHeader, PillNav, ProfileChallenges, ProfileDetails, ProfileEditor, ProfileInvite, ProfileMembership, ProfileMemory, ProfilePlanSwitch, SegmentedControl, Sheet, AppointmentList, WeekStrip } from "../../ui/organisms";
+import { ActionPanel, AgentStyle, AlanAppLink, BerriesButton, CardGrid, CardGridItem, ChallengeCard, ChallengeHistory, HeroHeader, PillNav, ProfileChallenges, ProfileDetails, ProfileEditor, ProfileInvite, ProfileMembership, ProfileMemory, ProfilePlanSwitch, RewardsList, RewardsWallet, SegmentedControl, Sheet, AppointmentList, WeekStrip } from "../../ui/organisms";
 import { agendaAppointments } from "./agenda-fixtures";
 
 const mascotAvatar = "/mascot/pfp-lavender-profile.webp";
@@ -25,6 +26,7 @@ const activeStates = ["home", "agenda", "steve", "documents", "challenges", unde
 const weekDays = [7, 8, 9, 10, 11, 12, 13] as const;
 const challengeSections = ["mine", "discover", "friends"] as const;
 const challengeViews = ["ongoing", "upcoming", "history"] as const;
+const berryGlyph = <span aria-hidden="true">🫐</span>;
 
 function demoAction() {}
 
@@ -36,7 +38,9 @@ export function OrganismDemos() {
   const [inviteReady, setInviteReady] = useState(false);
   const [challengeSection, setChallengeSection] = useState<(typeof challengeSections)[number]>("mine");
   const [challengeView, setChallengeView] = useState<(typeof challengeViews)[number]>("ongoing");
+  const [rewardsPressed, setRewardsPressed] = useState(false);
   const demoMember = isMember(demoPlan);
+  const rewardsBalance = demoMember ? demoStartingBerries : null;
   const demoPlanKey = demoMember ? "member" : "free";
   const history = challengeHistory(t);
   const challengeCounts = { ongoing: 1, upcoming: 0, history: history.length };
@@ -278,6 +282,23 @@ export function OrganismDemos() {
       <div data-ui-preview="organisms/ChallengeHistory">
         <ChallengeHistory label={t("challenges.view.history")} locked={!demoMember}
           items={history.map(({ id, title, team, berries }) => ({ id, title, detail: team, earned: berries }))} />
+      </div>
+      <div data-ui-preview="organisms/BerriesButton">
+        <BerriesButton balance={rewardsBalance} lockedLabel={t("challenges.berries.locked")} glyph={berryGlyph}
+          label={demoMember ? t("challenges.berries.label").replace("{berries}", String(demoStartingBerries)) : t("challenges.rewards.title")}
+          pressed={rewardsPressed} onClick={() => setRewardsPressed(!rewardsPressed)} />
+      </div>
+      <div data-ui-preview="organisms/RewardsWallet">
+        <RewardsWallet balance={demoMember ? 400 : null} glyph={berryGlyph}
+          label={t(demoMember ? "challenges.wallet.balance" : "challenges.wallet.membersOnly")}
+          lockedTitle={t("challenges.wallet.lockedTitle")}
+          hint={t(demoMember ? "challenges.wallet.allReady" : "challenges.wallet.lockedHint")}
+          mascot={<img src={pageMascots.rewards} alt="" width={600} height={600} />} />
+      </div>
+      <div data-ui-preview="organisms/RewardsList">
+        <RewardsList title={t("challenges.rewards.title")} balance={rewardsBalance} glyph={berryGlyph}
+          subtitle={t(demoMember ? "challenges.rewards.alanApp" : "challenges.reward.premium")}
+          items={demoRewards} readyLabel={t("challenges.rewards.ready")} />
       </div>
       <div data-ui-preview="organisms/ProfileInvite">
         <ProfileInvite

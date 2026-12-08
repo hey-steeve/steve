@@ -63,7 +63,6 @@ function walk(dir: string): string[] {
 
 const BASELINE = Object.freeze({
   sources: Object.freeze([
-    "app/src/app/challenges/community-ui.tsx",
     "app/src/app/chat/home-community.tsx",
     "app/src/app/chat/home-view.tsx",
     "app/src/app/tab-bar.tsx",
