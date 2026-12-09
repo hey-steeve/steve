@@ -137,46 +137,6 @@ it.each([
   expect(outOfScopeReferences(rules, new Set())).toEqual(violations);
 });
 
-const challengesSheet = ".ui-sheet:has(> .challenges-bar)";
-
-function missingChallengesVariables(
-  shellRules: ReturnType<typeof cssRules>,
-  routeRules: ReturnType<typeof cssRules>,
-  legacyClasses: ReadonlySet<string>,
-) {
-  const declared = new Set(shellRules.flatMap((rule) =>
-    rule.selectors.includes(challengesSheet) ? rule.declared : [],
-  ));
-  const legacyRules = shellRules.filter((rule) => rule.selectors.some((selector) =>
-    (selector.match(/\.[\w-]+/g) ?? []).some((name) => legacyClasses.has(name.slice(1))),
-  ));
-  const referenced = new Set([...routeRules, ...legacyRules].flatMap((rule) => rule.referenced));
-  return [...referenced].filter((name) => name.startsWith("--steve-") && !declared.has(name)).sort();
-}
-
-it.each([
-  ["declared on the Challenges sheet", `${challengesSheet}, .steve-screen`, []],
-  ["declared only on the old screen", ".steve-screen", ["--steve-hit"]],
-] as const)("checks a legacy Challenges variable %s (BC-103)", (_label, scope, missing) => {
-  const shellRules = cssRules(`
-    ${scope} { --steve-hit: 44px; }
-    .steve-input, .steve-select { min-height: var(--steve-hit); }
-    .steve-row-button { border-radius: var(--steve-radius-row); }
-  `);
-  expect(missingChallengesVariables(shellRules, [], new Set(["steve-input"]))).toEqual(missing);
-});
-
-it("declares the legacy Challenges variables on the Challenges sheet (BC-103)", () => {
-  const route = new URL("../../app/challenges/", import.meta.url);
-  const legacyClasses = new Set(globSync("*.tsx", { cwd: route, exclude: ["*.test.tsx", "*.spec.tsx"] })
-    .flatMap((file) => readFileSync(new URL(file, route), "utf8").match(/\bsteve-[\w-]+\b/g) ?? []));
-  const routeRules = ["challenges.css", "community-ui.css"]
-    .flatMap((file) => cssRules(readFileSync(new URL(file, route), "utf8")));
-  const shellRules = cssRules(readFileSync(new URL("../feature-shell.css", route), "utf8"));
-
-  expect(missingChallengesVariables(shellRules, routeRules, legacyClasses)).toEqual([]);
-});
-
 it("resolves CSS variable references across app/src", () => {
   const globals = new Set(tokenCssVariables().map(([name]) => name));
   globals.add("--font-alan-sans");

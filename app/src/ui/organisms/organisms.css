@@ -1460,3 +1460,46 @@ button.ui-challenge-sheet__close { border-radius: var(--radius-scale-pill); padd
 .ui-join-sheet__choices .ui-button--primary { flex: 1; }
 
 .ui-challenge-reset { justify-self: center; }
+
+.ui-challenges-bar { display: flex; align-items: center; gap: var(--space-scale-md); }
+
+.ui-create-sheet,
+.ui-create-sheet label,
+.ui-create-sheet fieldset { display: grid; gap: var(--space-scale-sm); min-inline-size: 0; }
+.ui-create-sheet { gap: var(--space-scale-md); }
+.ui-create-sheet fieldset { margin: 0; padding: 0; border: 0; }
+.ui-create-sheet legend { padding: 0; margin-block-end: var(--space-scale-sm); }
+.ui-create-sheet p { margin: 0; }
+
+.ui-create-sheet input {
+  min-inline-size: 0;
+  min-block-size: calc(var(--space-scale-4xl) + var(--space-scale-xs));
+  padding-inline: var(--space-scale-md);
+  border: calc(var(--space-scale-xs) / 4) solid var(--color-indigo-100);
+  border-radius: var(--radius-scale-sm);
+  background: var(--color-canvas);
+  color: var(--color-heading);
+  font: inherit;
+}
+.ui-create-sheet input::placeholder { color: var(--color-caption); }
+.ui-create-sheet input:focus-visible { outline: calc(var(--space-scale-xs) / 2) solid var(--color-primary); }
+
+.ui-create-sheet__options { display: flex; flex-wrap: wrap; gap: var(--space-scale-sm); }
+.ui-create-sheet__options button.ui-button {
+  border: calc(var(--space-scale-xs) / 4) solid var(--color-border);
+  border-radius: var(--radius-scale-pill);
+  background: var(--color-canvas);
+}
+.ui-create-sheet__options button.ui-button[aria-pressed="true"] {
+  border-color: var(--color-primary);
+  background: var(--color-indigo-50);
+  color: var(--color-indigo-900);
+  font-weight: var(--type-scale-weight-heading);
+}
+.ui-create-sheet__error {
+  padding: var(--space-scale-sm) var(--space-scale-md);
+  border-inline-start: var(--space-scale-xs) solid var(--color-danger);
+  border-radius: var(--radius-scale-xs);
+  background: color-mix(in srgb, var(--color-danger) 10%, var(--color-canvas));
+  color: var(--color-heading);
+}

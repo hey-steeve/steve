@@ -9,7 +9,7 @@ export function Avatars(props: { readonly names: readonly string[] }) {
   return (
     <span className="community-avatars" aria-label={props.names.join(", ")}>
       {props.names.map((name, index) => (
-        <span key={name} className={`community-avatar community-tone-${index % 3}`} aria-hidden="true">
+        <span key={`${name}-${index}`} className={`community-avatar community-tone-${index % 3}`} aria-hidden="true">
           {name.charAt(0).toUpperCase()}
         </span>
       ))}

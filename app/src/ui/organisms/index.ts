@@ -10,6 +10,7 @@ export { ChallengeCard } from "./challenge-card";
 export { ChallengeFriends } from "./challenge-friends";
 export { ChallengeHistory } from "./challenge-history";
 export { ChallengeReset } from "./challenge-reset";
+export { CreateSheet } from "./create-sheet";
 export { JoinSheet } from "./join-sheet";
 export { BerriesButton, RewardsList, RewardsWallet } from "./rewards";
 export { Composer } from "./composer";

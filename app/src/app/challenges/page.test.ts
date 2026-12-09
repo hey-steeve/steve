@@ -83,7 +83,7 @@ it.each([
   const steve = view.querySelector(".app-nav .ui-pill-nav__steve");
   expect(steve?.getAttribute("aria-label")).toBe("Steve");
   expect(steve?.getAttribute("href")).toBe("/chat?from=challenges");
-  const tablist = view.querySelector('.challenges-bar [role="tablist"]');
+  const tablist = view.querySelector('.ui-challenges-bar [role="tablist"]');
   expect(tablist?.getAttribute("aria-label")).toBe(title);
   expect(Array.from(tablist?.querySelectorAll('[role="tab"]') ?? [], (tab) => tab.textContent)).toEqual(sections);
 });
@@ -113,7 +113,7 @@ it("lists partner challenges and the team finder", async () => {
 
 it("clears the section tab selection when the Berries button opens Rewards", async () => {
   const view = await mount();
-  const tablist = view.querySelector('.challenges-bar [role="tablist"]');
+  const tablist = view.querySelector('.ui-challenges-bar [role="tablist"]');
   const berries = view.querySelector<HTMLButtonElement>(".ui-berries-button");
   if (!tablist || !berries) throw new Error("Missing Challenges section controls");
   expect(tablist.querySelector('[aria-selected="true"]')?.textContent).toBe("My challenges");
@@ -316,6 +316,96 @@ it("creates a private challenge from Discover and lists it under Upcoming", asyn
   expect(view.textContent).not.toContain("Marche du midi");
 });
 
+it.each([
+  {
+    locale: "en", discover: "Discover", create: "Create", title: "Create your challenge", close: "Close",
+    name: "Challenge name", goal: "Goal", namePlaceholder: "E.g. Lunchtime walk",
+    goalPlaceholder: "E.g. 20 minutes of walking after lunch",
+    duration: "Duration", days: ["3 days", "7 days", "14 days", "30 days"],
+    start: "Start", today: "Today", monday: "Monday", invite: "Invite friends", submit: "Create challenge",
+    note: "Private challenge: only you and your guests can see it. Personal challenges earn no Berries.",
+    error: "Give it a name and a goal of at least 3 characters.",
+    mine: "My challenges", ongoing: "Ongoing 1", avatars: "Me, Marc",
+  },
+  {
+    locale: "fr", discover: "Découvrir", create: "Créer", title: "Crée ton défi", close: "Fermer",
+    name: "Nom du défi", goal: "Objectif", namePlaceholder: "Ex. : promenade du midi",
+    goalPlaceholder: "Ex. : 20 minutes de marche après le déjeuner",
+    duration: "Durée", days: ["3 jours", "7 jours", "14 jours", "30 jours"],
+    start: "Début", today: "Aujourd’hui", monday: "Lundi", invite: "Inviter des amis", submit: "Créer le défi",
+    note: "Défi privé : seuls tes invités et toi pouvez le voir. Les défis personnels ne rapportent pas de Berries.",
+    error: "Donne à ton défi un nom et un objectif d’au moins 3 caractères.",
+    mine: "Mes défis", ongoing: "En cours 1", avatars: "Moi, Marc",
+  },
+] as const)("localizes Create and saves the selected options in $locale", async (copy) => {
+  const view = await mount(copy.locale);
+  const screen = within(view);
+  await openSection(view, copy.discover);
+  const launch = screen.getByRole("button", { name: copy.create });
+  async function openCreate() {
+    await act(async () => launch.click());
+    return within(screen.getByRole("dialog", { name: copy.title }));
+  }
+
+  const first = await openCreate();
+  await act(async () => first.getByRole("button", { name: copy.close }).click());
+  expect(screen.queryByRole("dialog")).toBeNull();
+  await openCreate();
+  await act(async () => window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })));
+  expect(screen.queryByRole("dialog")).toBeNull();
+
+  await openCreate();
+  const backdrop = view.querySelector<HTMLButtonElement>(".ui-challenge-sheet__backdrop");
+  if (!backdrop) throw new Error("Missing Create backdrop");
+  await act(async () => backdrop.click());
+  expect(screen.queryByRole("dialog")).toBeNull();
+
+  const sheet = await openCreate();
+  const name = sheet.getByRole<HTMLInputElement>("textbox", { name: copy.name });
+  const goal = sheet.getByRole<HTMLInputElement>("textbox", { name: copy.goal });
+  expect(document.activeElement).toBe(name);
+  expect(name.placeholder).toBe(copy.namePlaceholder);
+  expect(goal.placeholder).toBe(copy.goalPlaceholder);
+  expect([name.maxLength, goal.maxLength]).toEqual([40, 60]);
+  expect(sheet.getByText(copy.note)).toBeDefined();
+
+  const submit = sheet.getByRole("button", { name: copy.submit });
+  await act(async () => submit.click());
+  expect(sheet.getByRole("alert").textContent).toBe(copy.error);
+
+  const duration = within(sheet.getByRole("group", { name: copy.duration }));
+  expect(duration.getAllByRole("button").map((item) => item.textContent)).toEqual(copy.days);
+  expect(duration.getByRole("button", { name: copy.days[1], pressed: true })).toBeDefined();
+  await act(async () => duration.getByRole("button", { name: copy.days[2], pressed: false }).click());
+  expect(duration.getByRole("button", { name: copy.days[2], pressed: true })).toBeDefined();
+
+  const start = within(sheet.getByRole("group", { name: copy.start }));
+  expect(start.getByRole("button", { name: copy.monday, pressed: true })).toBeDefined();
+  await act(async () => start.getByRole("button", { name: copy.today, pressed: false }).click());
+  expect(start.getByRole("button", { name: copy.today, pressed: true })).toBeDefined();
+  expect(start.getByRole("button", { name: copy.monday, pressed: false })).toBeDefined();
+  await act(async () => start.getByRole("button", { name: copy.monday, pressed: false }).click());
+  expect(start.getByRole("button", { name: copy.monday, pressed: true })).toBeDefined();
+  await act(async () => start.getByRole("button", { name: copy.today, pressed: false }).click());
+
+  const invite = within(sheet.getByRole("group", { name: copy.invite }));
+  await act(async () => invite.getByRole("button", { name: "Inès", pressed: false }).click());
+  await act(async () => invite.getByRole("button", { name: "Inès", pressed: true }).click());
+  await act(async () => invite.getByRole("button", { name: "Marc", pressed: false }).click());
+  expect(invite.getByRole("button", { name: "Inès", pressed: false })).toBeDefined();
+  expect(invite.getByRole("button", { name: "Marc", pressed: true })).toBeDefined();
+
+  await act(async () => setField(name, "Lunchtime walk"));
+  await act(async () => setField(goal, "Walk around the park"));
+  await act(async () => submit.click());
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(screen.getByRole("tab", { name: copy.mine, selected: true })).toBeDefined();
+  expect(screen.getByRole("tab", { name: copy.ongoing, selected: true })).toBeDefined();
+  expect(screen.getByText("Lunchtime walk")).toBeDefined();
+  expect(screen.getByRole("list", { name: copy.days[2] })).toBeDefined();
+  expect(view.querySelector(".ui-challenge-card .community-avatars")?.getAttribute("aria-label")).toBe(copy.avatars);
+});
+
 function setField(input: HTMLInputElement, value: string) {
   const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
   setter?.call(input, value);
@@ -353,7 +443,7 @@ it.each([
     .toEqual([`${copy.ongoing} 0`, `${copy.upcoming} 0`, `${copy.history} 3`]);
   expect(view.querySelector(".ui-empty-state h2")?.textContent).toBe(copy.empty);
   await act(async () => button(view, copy.find).click());
-  expect(view.querySelector('.challenges-bar [aria-selected="true"]')?.textContent).toBe(copy.discover);
+  expect(view.querySelector('.ui-challenges-bar [aria-selected="true"]')?.textContent).toBe(copy.discover);
   expect(view.querySelector(".ui-partner-challenges h2")?.textContent).toBe(copy.partners);
 
   await act(async () => updateCommunity((state) => joinChallenge(state, "sleep-7x7", ["Léa"])));
