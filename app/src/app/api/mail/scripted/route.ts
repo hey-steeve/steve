@@ -1,3 +1,4 @@
+import { demoModeOn } from "../../../../server/demo/demo-mode.ts";
 import { findScriptedMail } from "../../../../server/demo/demo-mail.ts";
 import { getDemoRuntime } from "../../../../server/demo/demo-runtime.ts";
 import type { DemoRuntime } from "../../../../server/demo/demo-runtime.ts";
@@ -80,8 +81,6 @@ function parseBody(text: string): Readonly<Record<string, unknown>> | undefined 
   return findScriptedMail(mailId);
 }
 
-/** Demo only. Read on every request. Exactly "1" turns it on. */
-const demoModeOn = (): boolean => process.env["STEVE_DEMO_MODE"] === "1";
 const notFound = (): Response => new Response(null, { status: 404, headers: { "cache-control": "no-store" } });
 
 export async function POST(request: Request): Promise<Response> {

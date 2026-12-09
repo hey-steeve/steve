@@ -11,8 +11,10 @@ import {
   type ChatHttpResult,
   type ChatTurn,
 } from "../../../chat/request";
+import { demoModeOn } from "../../../server/demo/demo-mode.ts";
 import { envString } from "../env";
 import { triageWithJev } from "../jev";
+import { demoSearchReply } from "./demo-search-reply";
 import { directoryIntent } from "./directory-intent";
 import { call3114Now, ensureEmergencyCalls } from "./emergency-templates";
 import { openRouterModel } from "./openrouter-model";
@@ -47,6 +49,10 @@ export async function POST(request: Request): Promise<Response> {
   const messages = parseChatMessages(read.body);
   if (messages === null) {
     return Response.json({ error: "Invalid request." }, { status: 400 });
+  }
+  if (demoModeOn()) {
+    const scripted = await demoSearchReply(messages);
+    if (scripted !== undefined) return scripted;
   }
   const live = liveChatEnabled();
   if (!live) {
