@@ -33,8 +33,8 @@ const timeout = 60_000;
 async function prepareState(page: Page, action: ReturnType<typeof fixtureFor>["action"]) {
   switch (action) {
     case "chat-error":
-      await page.getByRole("textbox", { name: "Message for Steve", exact: true }).fill("Hello, Steve.");
-      await page.getByRole("button", { name: "Send", exact: true }).click();
+      await page.getByRole("textbox", { name: fr["chat.composer.label"], exact: true }).fill("Hello, Steve.");
+      await page.getByRole("button", { name: fr["chat.composer.send"], exact: true }).click();
       await page.getByRole("alert").filter({ hasText: mockError }).waitFor();
       await page.locator(".ui-tab-screen").waitFor({ state: "hidden" });
       break;

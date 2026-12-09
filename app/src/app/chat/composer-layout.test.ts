@@ -13,7 +13,7 @@ import { writingField } from "./test-writing.js";
 vi.mock("next/font/local", () => ({
   default: () => ({ variable: "alan-sans" }),
 }));
-vi.mock("../../i18n/server", () => ({ getLocale: async () => "fr" }));
+vi.mock("../../i18n/server", () => ({ getLocale: async () => "en" }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({}) }));
 
 const chatCss = readFileSync(

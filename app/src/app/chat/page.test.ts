@@ -8,7 +8,7 @@ import { act, createElement, StrictMode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { chatRequestLimits } from "../../chat/request.js";
-import { createTranslator, LocaleProvider } from "../../i18n";
+import { catalogs, createTranslator, LocaleProvider, type Locale } from "../../i18n";
 import * as liveCall from "../../voice/live-call.js";
 import { createBrowserCallDeps } from "../../voice/mock-call.js";
 import type { RealtimeSocketOptions } from "../../voice/realtime-socket.js";
@@ -63,7 +63,7 @@ it.each(["fr", "en"] as const)("shows the conversation header actions and messag
   );
   const page = createElement(ChatPage, { mode: "conversation" });
   const view = await mount(createElement(LocaleProvider, { locale, children: page }));
-  await openConversation(view);
+  await openConversation(view, locale);
 
   const t = createTranslator(locale);
   const header = view.container.querySelector<HTMLElement>(".ui-template-header");
@@ -171,7 +171,7 @@ it("paints the Steve link on Home and the field in chat", async () => {
     expect(view.container.querySelectorAll(".chat-chip")).toHaveLength(0);
     expect(view.container.querySelector('.ui-template-header [aria-label="Profil"]')).toBeNull();
     await act(async () => setField(field, "Hello"));
-    const send = view.container.querySelector('button[aria-label="Send"]');
+    const send = view.container.querySelector(`button[aria-label="${catalogs.fr["chat.composer.send"]}"]`);
     if (!(send instanceof HTMLButtonElement)) throw new Error("missing send button");
     await act(async () => send.click());
     const dock = view.container.querySelector(
@@ -229,7 +229,7 @@ it("starts one live call from the thread header with the current text history", 
     Response.json({ reply: "D'accord.", mocked: true, model: "mock" }),
   ));
   const call = await mountCall();
-  await openConversation(call);
+  await openConversation(call, "en");
   await clickCallControl(call.container, ".chat-thread-call");
   expect(call.start).toHaveBeenCalledExactlyOnceWith([
     { role: "user", content: "Hello" },
@@ -244,7 +244,7 @@ it("does not start a live call while leaving the thread", async () => {
     Response.json({ reply: "D'accord.", mocked: true, model: "mock" }),
   ));
   const call = await mountCall();
-  const back = await openConversation(call);
+  const back = await openConversation(call, "en");
   await act(async () => back.click());
   await clickCallControl(call.container, ".chat-thread-call");
   expect(call.start).not.toHaveBeenCalled();
@@ -341,7 +341,7 @@ it("shows offered phone actions without forcing speech", async () => {
   expect(call.container.querySelector(".chat-agent-text")).toBeNull();
   expect(call.forceMessage).not.toHaveBeenCalled();
   await clickCallControl(call.container, ".ui-call-bar__end");
-  await openConversation(call);
+  await openConversation(call, "en");
   const requestBody: unknown = JSON.parse(String(fetch.mock.calls[0]?.[1]?.body));
   expect(requestBody).toEqual({
     messages: [
@@ -365,7 +365,7 @@ it("posts consecutive finalized call turns in order when the thread continues in
   await call.emit({ type: "input.transcription_completed", itemId: "first", text: "Vous m'entendez ?" });
   await call.emit({ type: "input.transcription_completed", itemId: "second", text: "J'ai besoin d'aide." });
   await clickCallControl(call.container, ".ui-call-bar__end");
-  await openConversation(call);
+  await openConversation(call, "en");
   expect(fetch.mock.calls[0]?.[0]).toBe("/api/chat");
   const requestBody: unknown = JSON.parse(String(fetch.mock.calls[0]?.[1]?.body));
   expect(requestBody).toEqual({
@@ -461,7 +461,7 @@ it("fills each message avatar with its photo and drops the white frame", async (
     await act(async () => {
       setField(field, "Hello");
     });
-    const send = view.container.querySelector('button[aria-label="Send"]');
+    const send = view.container.querySelector(`button[aria-label="${catalogs.fr["chat.composer.send"]}"]`);
     if (!(send instanceof HTMLButtonElement)) {
       throw new Error("missing send button");
     }
@@ -500,9 +500,38 @@ it("fills each message avatar with its photo and drops the white frame", async (
   }
 });
 
-it("shows the composer disclaimer as one line with no digits", async () => {
-  const view = await mount();
-  writingField(view.container);
+it.each([
+  {
+    locale: "fr",
+    placeholder: "Posez votre question",
+    label: "Message pour Steve",
+    attach: "Ajouter une pièce jointe",
+    send: "Envoyer",
+    dictate: "Dicter un message",
+    stopDictation: "Arrêter la dictée",
+    typeMessage: "Écrire un message",
+  },
+  {
+    locale: "en",
+    placeholder: "Ask anything",
+    label: "Message for Steve",
+    attach: "Add an attachment",
+    send: "Send",
+    dictate: "Dictate a message",
+    stopDictation: "Stop dictation",
+    typeMessage: "Type a message",
+  },
+] as const)("shows the composer copy and disclaimer in $locale", async (copy) => {
+  const page = createElement(ChatPage, { mode: "conversation" });
+  const localizedPage = createElement(LocaleProvider, { locale: copy.locale, children: page });
+  vi.stubGlobal("isSecureContext", false);
+  const view = await mount(localizedPage);
+  const chat = within(view.container);
+  const field = chat.getByRole<HTMLTextAreaElement>("textbox", { name: copy.label });
+  expect(field.placeholder).toBe(copy.placeholder);
+  expect(chat.getByRole("button", { name: copy.attach })).toBeDefined();
+  expect(chat.getByRole("button", { name: copy.typeMessage })).toBeDefined();
+
   const disclaimer = view.container.querySelector(".chat-disclaimer");
   if (!(disclaimer instanceof HTMLElement)) {
     throw new Error("missing disclaimer");
@@ -511,6 +540,15 @@ it("shows the composer disclaimer as one line with no digits", async () => {
     "Steve is not a doctor and does not diagnose.",
   );
   expect(disclaimer.textContent).not.toMatch(/\d/);
+
+  await act(async () => setField(field, "Hello"));
+  expect(chat.getByRole("button", { name: copy.send })).toBeDefined();
+
+  installDictation();
+  const dictation = within((await mount(localizedPage)).container);
+  const dictate = dictation.getByRole("button", { name: copy.dictate });
+  await act(async () => dictate.click());
+  expect(dictation.getByRole("button", { name: copy.stopDictation })).toBe(dictate);
 });
 
 it("shows the suggestion and the reply after a chip tap", async () => {
@@ -849,14 +887,14 @@ it("stops dictation when closing starts", async () => {
   const view = await mount();
   await openConversation(view);
   expect(dictateButton(view.container).getAttribute("aria-label")).toBe(
-    "Dictate a message",
+    catalogs.fr["chat.composer.dictate"],
   );
 
   await act(async () => {
     activateDictationFromKeyboard(dictateButton(view.container));
   });
   expect(dictateButton(view.container).getAttribute("aria-label")).toBe(
-    "Stop dictation",
+    catalogs.fr["chat.composer.stopDictation"],
   );
 
   await act(async () => {
@@ -864,7 +902,7 @@ it("stops dictation when closing starts", async () => {
   });
 
   expect(dictateButton(view.container).getAttribute("aria-label")).toBe(
-    "Dictate a message",
+    catalogs.fr["chat.composer.dictate"],
   );
   expect(columnOf(view.container).classList.contains("chat-column-leave")).toBe(
     true,
@@ -878,7 +916,7 @@ it("does not start dictation from the keyboard while the column exit plays", asy
   const view = await mount();
   const back = await openConversation(view);
   expect(dictateButton(view.container).getAttribute("aria-label")).toBe(
-    "Dictate a message",
+    catalogs.fr["chat.composer.dictate"],
   );
 
   await act(async () => {
@@ -889,7 +927,7 @@ it("does not start dictation from the keyboard while the column exit plays", asy
   });
 
   expect(dictateButton(view.container).getAttribute("aria-label")).toBe(
-    "Dictate a message",
+    catalogs.fr["chat.composer.dictate"],
   );
   expect(columnOf(view.container).classList.contains("chat-column-leave")).toBe(
     true,
@@ -906,7 +944,7 @@ it("does not start dictation from the keyboard while the column exit plays", asy
     activateDictationFromKeyboard(dictateButton(reopened.container));
   });
   expect(dictateButton(reopened.container).getAttribute("aria-label")).toBe(
-    "Stop dictation",
+    catalogs.fr["chat.composer.stopDictation"],
   );
 });
 
@@ -1011,7 +1049,7 @@ it("pins the chat page to the visual viewport when the keyboard resizes it", asy
     await act(async () => {
       setField(field, "Hello");
     });
-    const send = view.container.querySelector('button[aria-label="Send"]');
+    const send = view.container.querySelector(`button[aria-label="${catalogs.fr["chat.composer.send"]}"]`);
     if (!(send instanceof HTMLButtonElement)) {
       throw new Error("missing send button");
     }
@@ -1808,7 +1846,7 @@ function stubReducedMotion(matches = true): () => void {
 
 async function openConversation(view: {
   container: ParentNode;
-}): Promise<HTMLAnchorElement> {
+}, locale: Locale = "fr"): Promise<HTMLAnchorElement> {
   const field = writingField(view.container);
   if (!(field instanceof HTMLTextAreaElement)) {
     throw new Error("missing composer");
@@ -1816,7 +1854,7 @@ async function openConversation(view: {
   await act(async () => {
     setField(field, "Hello");
   });
-  const send = view.container.querySelector('button[aria-label="Send"]');
+  const send = view.container.querySelector(`button[aria-label="${catalogs[locale]["chat.composer.send"]}"]`);
   if (!(send instanceof HTMLButtonElement)) {
     throw new Error("missing send button");
   }
@@ -1877,8 +1915,9 @@ function installDictation(): void {
 }
 
 function dictateButton(container: ParentNode): HTMLButtonElement {
+  const { "chat.composer.dictate": dictate, "chat.composer.stopDictation": stop } = catalogs.fr;
   const button = container.querySelector(
-    '[aria-label="Dictate a message"], [aria-label="Stop dictation"]',
+    `[aria-label="${dictate}"], [aria-label="${stop}"]`,
   );
   if (!(button instanceof HTMLButtonElement)) {
     throw new Error("missing dictation");
@@ -2055,7 +2094,7 @@ async function scrolledThread(): Promise<{
   await act(async () => {
     setField(field, "Hello");
   });
-  const send = view.container.querySelector('button[aria-label="Send"]');
+  const send = view.container.querySelector(`button[aria-label="${catalogs.fr["chat.composer.send"]}"]`);
   if (!(send instanceof HTMLButtonElement)) {
     throw new Error("missing send button");
   }
@@ -2123,7 +2162,7 @@ async function pendingThread(): Promise<{
     await act(async () => {
       setField(field, "Hello");
     });
-    const send = view.container.querySelector('button[aria-label="Send"]');
+    const send = view.container.querySelector(`button[aria-label="${catalogs.fr["chat.composer.send"]}"]`);
     if (!(send instanceof HTMLButtonElement)) {
       throw new Error("missing send button");
     }
@@ -2182,7 +2221,7 @@ async function sendComposer(container: ParentNode, text: string): Promise<void> 
     setter?.call(field, text);
     field.dispatchEvent(new InputEvent("input", { bubbles: true }));
   });
-  const send = container.querySelector('button[aria-label="Send"]');
+  const send = container.querySelector(`button[aria-label="${catalogs.fr["chat.composer.send"]}"]`);
   if (!(send instanceof HTMLButtonElement)) {
     throw new Error("missing send");
   }

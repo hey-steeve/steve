@@ -11,7 +11,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({}) }));
 
 import ChatPage from "./chat-page.js";
 import { writingField } from "./test-writing.js";
-import { LocaleProvider } from "../../i18n";
+import { catalogs, LocaleProvider } from "../../i18n";
 import { HomeScreen } from "../home-screen.js";
 import { homeTestProps } from "../home-test-fixture.js";
 
@@ -52,7 +52,7 @@ it("keeps the message glyph when no demo avatar is set", async () => {
     setter?.call(field, "Hello");
     field.dispatchEvent(new InputEvent("input", { bubbles: true }));
   });
-  const send = view.container.querySelector('button[aria-label="Send"]');
+  const send = view.container.querySelector(`button[aria-label="${catalogs.fr["chat.composer.send"]}"]`);
   if (!(send instanceof HTMLButtonElement)) throw new Error("missing send button");
   await act(async () => send.click());
   const avatar = view.container.querySelector(".ui-transcript__row--user .chat-avatar-user");

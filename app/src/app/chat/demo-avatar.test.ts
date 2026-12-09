@@ -6,7 +6,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { demoUserAvatarSrc } from "../../chat/demo-user-avatar.js";
 import ChatPage from "./chat-page.js";
 import { writingField } from "./test-writing.js";
-import { LocaleProvider } from "../../i18n";
+import { catalogs, LocaleProvider } from "../../i18n";
 import { HomeScreen } from "../home-screen.js";
 import { homeTestProps } from "../home-test-fixture.js";
 
@@ -49,7 +49,7 @@ it("shows the demo photo on the user message avatar", async () => {
   await act(async () => {
     setField(field, "Hello");
   });
-  const send = view.container.querySelector('button[aria-label="Send"]');
+  const send = view.container.querySelector(`button[aria-label="${catalogs.fr["chat.composer.send"]}"]`);
   if (!(send instanceof HTMLButtonElement)) throw new Error("missing send button");
   await act(async () => send.click());
   const avatar = view.container.querySelector(".ui-transcript__row--user .chat-avatar-user");
