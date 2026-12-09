@@ -61,12 +61,10 @@ function walk(dir: string): string[] {
   return files;
 }
 
-const noSources: readonly string[] = [];
+const noLegacyPaths: readonly string[] = Object.freeze([]);
 const BASELINE = Object.freeze({
-  sources: noSources,
-  css: Object.freeze([
-    "app/src/app/challenges/community-ui.css",
-  ]),
+  sources: noLegacyPaths,
+  css: noLegacyPaths,
 });
 
 function legacyProblems(
@@ -101,6 +99,7 @@ it.each([
   ["unsorted", ["b.css", "a.css"], ["a.css", "b.css"], "Legacy paths must be sorted."],
   ["duplicate", ["a.css", "a.css"], ["a.css", "b.css"], "Legacy paths must be unique."],
   ["oversized", ["a.css", "b.css"], ["a.css"], "The legacy list must only shrink."],
+  ["empty-baseline growth", ["a.css"], [], "a.css: path is outside the legacy baseline"],
 ])("rejects an %s legacy list", (_label, files, baseline, problem) => {
   const current = new Map(files.map((file): [string, unknown[]] => [file, [1]]));
   expect(legacyProblems(files, baseline, current)).toContain(problem);
@@ -180,6 +179,7 @@ it("rejects a replacement legacy CSS entry even when the list stays the same siz
 
 it("checks app CSS and its legacy list", () => {
   const files = walk("app/src").filter((file) => !file.startsWith(apiDir) && file.endsWith(".css"));
+  expect(files.length).toBeGreaterThan(0);
   const scanned = new Map(files.map((file) => [file, scanCss(fs.readFileSync(path.join(root, file), "utf8"))]));
   expect(legacyCssProblems(legacyRawStyleCss, BASELINE.css, scanned)).toEqual([]);
   expect([...scanned].flatMap(([file, hits]) => cssProblems(file, hits, legacyRawStyleCss))).toEqual([]);
@@ -201,6 +201,7 @@ it("checks front source files and their legacy list", async () => {
   const files = walk("app/src").filter((file) =>
     (file.startsWith(routeDir) || file.startsWith(uiDir)) && !file.startsWith(apiDir) && !file.startsWith(tokenDir) &&
     /\.tsx?$/.test(file) && !/\.test\.tsx?$/.test(file));
+  expect(files.length).toBeGreaterThan(0);
   const results = await eslint.lintFiles(files);
   expect(results.flatMap(({ messages }) => messages.filter(({ fatal }) => fatal))).toEqual([]);
   const current = new Map(results.map(({ filePath, messages }) => [

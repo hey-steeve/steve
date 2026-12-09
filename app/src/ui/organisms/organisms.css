@@ -1430,6 +1430,16 @@
   color: var(--color-canvas);
 }
 
+.community-berry {
+  display: inline-block;
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--berry-gradient);
+  box-shadow: var(--shadow-berry);
+}
+
 .community-avatars { display: inline-flex; flex: none; }
 
 .community-avatar {

@@ -16,8 +16,7 @@ Each UI layer can import its own layer and lower layers. The rule blocks feature
 The dev gallery is the only exception. The UI layer legacy list is empty.
 
 Use the CSS variables from `app/src/ui/tokens`. Keep raw colors, gradients, and pixel values for radii, shadows, and font sizes in the token layer.
-ESLint `steve/no-raw-style` checks `app/src/ui/` and screens. It blocks inline `style` in screens. The scan `tooling/eslint/raw-style-scan.test.ts` blocks new route `.css` files and raw values outside tokens. Both checks skip API routes. You can only remove files from the legacy list in `tooling/eslint/raw-style-legacy.js`.
-The sole entry is `app/src/app/challenges/community-ui.css`, which retains the berry gradient.
+ESLint `steve/no-raw-style` checks `app/src/ui/` and screens. It blocks inline `style` in screens. The scan `tooling/eslint/raw-style-scan.test.ts` blocks new route `.css` files and raw values outside tokens. Both checks skip API routes. The legacy lists in `tooling/eslint/raw-style-legacy.js` can only shrink. Both lists are empty.
 The bridge reads `shared/src/design-tokens.ts`. The test `app/src/ui/tokens/css-variables.test.ts` checks the bridge.
 
 Search `ui/` before you add a component (judgement). Extend an existing component first. Move a component to `ui/` when two routes use it.
