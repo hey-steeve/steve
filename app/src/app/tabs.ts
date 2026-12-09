@@ -22,10 +22,11 @@ export function isTabRoute(current: string): boolean {
   return tabIdFor(current) !== undefined;
 }
 
-export function steveHrefFor(from: Tab["id"]): string {
+export function steveHrefFor(from: Tab["id"] | "lab"): string {
   return `/chat?from=${from}`;
 }
 
-export function returnHrefFor(fromParam: unknown): Tab["href"] {
+export function returnHrefFor(fromParam: unknown): Tab["href"] | "/health" {
+  if (fromParam === "lab") return "/health";
   return appTabs.find((tab) => tab.id === fromParam)?.href ?? "/";
 }

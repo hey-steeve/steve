@@ -220,6 +220,8 @@ export const fr = {
   "chat.directory.many": "J’ai trouvé {count} praticiens pour ces critères.",
   "chat.slot.title": "Créneau proposé",
   "chat.slot.with": "avec {name}",
+  "chat.labProposal.confirmed": "Rendez-vous confirmé",
+  "chat.labProposal.where": "Retrouvez-le dans votre agenda et vos rappels.",
   "gallery.title": "Galerie des composants",
   "gallery.typography": "Typographie",
   "gallery.heading.3": "Titre de niveau 3",

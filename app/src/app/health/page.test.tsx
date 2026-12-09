@@ -18,7 +18,10 @@ vi.mock("../../server/demo/demo-runtime.ts", () => ({
 }));
 vi.mock("../../server/health/health-read.ts", () => ({ readHealthView: vi.fn() }));
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllEnvs();
+});
 
 async function mount(locale: Locale) {
   preference.locale = locale;
@@ -44,12 +47,19 @@ const data: HealthView = {
 };
 
 beforeEach(() => {
+  vi.stubEnv("STEVE_DEMO_MODE", "0");
   vi.mocked(getDemoRuntime).mockReset();
   vi.mocked(readHealthView).mockReset().mockResolvedValue(data);
 });
 
 it("renders dynamically on request", () => {
   expect(dynamic).toBe("force-dynamic");
+});
+
+it.each(locales)("links to the lab proposal using nav.steve in demo mode (%s)", async (locale) => {
+  vi.stubEnv("STEVE_DEMO_MODE", "1");
+  const t = await mount(locale);
+  expect(screen.getByRole("link", { name: t("nav.steve") }).getAttribute("href")).toBe("/chat?from=lab");
 });
 
 it.each([

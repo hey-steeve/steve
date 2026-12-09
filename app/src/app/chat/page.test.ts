@@ -16,6 +16,7 @@ import { call15Now, call3114Now } from "../api/chat/emergency-templates.js";
 import RootLayout from "../layout.js";
 import ChatPage from "./chat-page.js";
 import { sleepDiscussPrompt } from "./discuss-prompts.js";
+import { acceptLabAppointment, proposeLabAppointment } from "./lab-proposal";
 import { HomeScreen } from "../home-screen.js";
 import { homeTestProps } from "../home-test-fixture.js";
 import Page from "./page.js";
@@ -25,6 +26,7 @@ vi.mock("next/font/local", () => ({
   default: () => ({ variable: "alan-sans" }),
 }));
 vi.mock("../../i18n/server", () => ({ getLocale: async () => "fr" }));
+vi.mock("./lab-proposal", () => ({ proposeLabAppointment: vi.fn(), acceptLabAppointment: vi.fn() }));
 const router = vi.hoisted(() => ({ replace: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 
@@ -41,6 +43,8 @@ Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
 
 beforeEach(() => {
   router.replace.mockClear();
+  vi.mocked(proposeLabAppointment).mockReset();
+  vi.mocked(acceptLabAppointment).mockReset();
 });
 
 it("limits the composer to the user message cap", async () => {
@@ -137,6 +141,114 @@ it("does not submit the sleep discussion after unmounting", async () => {
 
   await act(async () => {});
   expect(fetchMock).not.toHaveBeenCalled();
+});
+
+const labProposal = {
+  kind: "proposal", proposalId: "proposal-returned-by-server",
+  text: "A result is outside its reference range. Book a check-up?", source: "scripted",
+} as const;
+
+const confirmedLabAppointment = {
+  kind: "confirmed", appointmentId: "booking-demo-test", source: "scripted", practitionerName: "Camille Lunéval",
+  startsAt: "2026-12-03T10:00:00+01:00", endsAt: "2026-12-03T10:30:00+01:00",
+} as const;
+
+it.each([
+  {
+    locale: "fr", action: "Prendre rendez-vous", confirmed: "Rendez-vous confirmé",
+    where: "Retrouvez-le dans votre agenda et vos rappels.",
+    when: "jeudi 3 décembre · 10:00 – 10:30", who: "avec Camille Lunéval",
+  },
+  {
+    locale: "en", action: "Book an appointment", confirmed: "Appointment confirmed",
+    where: "Find it in your agenda and your reminders.",
+    when: "Thursday 3 December · 10:00 – 10:30", who: "with Camille Lunéval",
+  },
+] as const)("books the lab proposal in $locale without an emergency number (BC-42)", async (copy) => {
+  vi.stubEnv("STEVE_DEMO_MODE", "1");
+  stubReducedMotion();
+  vi.mocked(proposeLabAppointment).mockResolvedValue(labProposal);
+  vi.mocked(acceptLabAppointment).mockResolvedValue(confirmedLabAppointment);
+  const page = await Page({ searchParams: Promise.resolve({ from: "lab" }) });
+  const { container } = await mount(createElement(StrictMode, null, createElement(LocaleProvider, { locale: copy.locale, children: page })));
+  const t = createTranslator(copy.locale);
+  const thread = within(container).getByRole("list");
+  expect(thread.querySelector("li")?.classList.contains("ui-transcript__row--agent")).toBe(true);
+  expect(within(thread).getByRole("heading", { name: labProposal.text }).textContent).toBe(labProposal.text);
+  expect(thread.querySelector("[data-demo-tag]")?.textContent).toBe(t("demo.tag"));
+  expect(thread.textContent).not.toMatch(/\b(?:15|3114|112)\b/);
+  expect(proposeLabAppointment).toHaveBeenCalledTimes(1);
+  expect(closeLink(container).getAttribute("href")).toBe("/health");
+  expect(copy.action).toBe(t("booking.title"));
+  await act(async () => within(thread).getByRole("button", { name: copy.action }).click());
+
+  expect(acceptLabAppointment).toHaveBeenCalledExactlyOnceWith(labProposal.proposalId);
+  const slot = within(thread).getByRole("region", { name: copy.confirmed });
+  expect(within(slot).getByText(copy.confirmed)).toBeDefined();
+  expect(within(slot).getByText(copy.where)).toBeDefined();
+  expect(within(slot).getByText(copy.when)).toBeDefined();
+  expect(within(slot).getByText(copy.who)).toBeDefined();
+  expect(slot.querySelector("[data-demo-tag]")?.textContent).toBe(t("demo.tag"));
+  expect(within(slot).getByRole("link", { name: t("nav.agenda") }).getAttribute("href")).toBe("/agenda");
+  expect(within(slot).getByRole("link", { name: t("reminders.title") }).getAttribute("href")).toBe("/reminders");
+  expect(within(thread).queryByRole("button", { name: copy.action })).toBeNull();
+  expect(thread.textContent).not.toMatch(/\b(?:15|3114|112)\b/);
+  await act(async () => closeLink(container).click());
+  expect(router.replace).toHaveBeenCalledExactlyOnceWith("/health");
+});
+
+it("keeps the confirmed lab slot after two clicks before pending is rendered", async () => {
+  vi.stubEnv("STEVE_DEMO_MODE", "1");
+  vi.mocked(proposeLabAppointment).mockResolvedValue(labProposal);
+  const booking = deferred<typeof confirmedLabAppointment>();
+  vi.mocked(acceptLabAppointment).mockReturnValueOnce(booking.promise).mockResolvedValueOnce({ kind: "error" });
+  const { container } = await mount(await Page({ searchParams: Promise.resolve({ from: "lab" }) }));
+  const chat = within(container);
+  const button = chat.getByRole("button", { name: catalogs.fr["booking.title"] });
+
+  await act(async () => {
+    button.click();
+    button.click();
+  });
+  expect(acceptLabAppointment).toHaveBeenCalledExactlyOnceWith(labProposal.proposalId);
+
+  await act(async () => booking.resolve(confirmedLabAppointment));
+  const slot = chat.getByRole("region", { name: catalogs.fr["chat.labProposal.confirmed"] });
+  expect(within(slot).getByText("jeudi 3 décembre · 10:00 – 10:30")).toBeDefined();
+  expect(chat.queryByRole("alert")).toBeNull();
+});
+
+it("opens normal Chat without requesting the lab proposal when demo is off", async () => {
+  vi.stubEnv("STEVE_DEMO_MODE", "0");
+  const fetchMock = vi.fn();
+  vi.stubGlobal("fetch", fetchMock);
+  const { container } = await mount(await Page({ searchParams: Promise.resolve({ from: "lab" }) }));
+  expect(container.querySelector(".ui-transcript")).toBeNull();
+  expect(document.activeElement).toBe(composerField(container));
+  expect(proposeLabAppointment).not.toHaveBeenCalled();
+  expect(acceptLabAppointment).not.toHaveBeenCalled();
+  expect(fetchMock).not.toHaveBeenCalled();
+});
+
+it("does not request the lab proposal after unmounting", async () => {
+  vi.stubEnv("STEVE_DEMO_MODE", "1");
+  const page = await Page({ searchParams: Promise.resolve({ from: "lab" }) });
+  const { root } = createMount();
+  act(() => root.render(createElement(StrictMode, null, page)));
+  act(() => root.unmount());
+  await act(async () => {});
+  expect(proposeLabAppointment).not.toHaveBeenCalled();
+});
+
+it("shows the common error when the lab proposal cannot be accepted again", async () => {
+  vi.stubEnv("STEVE_DEMO_MODE", "1");
+  vi.mocked(proposeLabAppointment).mockResolvedValue(labProposal);
+  vi.mocked(acceptLabAppointment).mockResolvedValue({ kind: "error" });
+  const { container } = await mount(await Page({ searchParams: Promise.resolve({ from: "lab" }) }));
+  const chat = within(container);
+  await act(async () => chat.getByRole("button", { name: catalogs.fr["booking.title"] }).click());
+  expect(chat.getByRole("alert").textContent).toBe(catalogs.fr["common.error"]);
+  expect(chat.queryByRole("region", { name: catalogs.fr["chat.labProposal.confirmed"] })).toBeNull();
 });
 
 it.each([
@@ -2398,6 +2510,7 @@ function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
 const roots: Root[] = [];
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
