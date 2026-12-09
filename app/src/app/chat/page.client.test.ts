@@ -1,23 +1,26 @@
 // @vitest-environment happy-dom
 
+import { within } from "@testing-library/dom";
 import { createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { demoPractitioners } from "../../chat/demo-practitioners";
+import { demoStepDwellMs } from "../../chat/demo-search";
 import { catalogs, LocaleProvider, locales, type Locale } from "../../i18n";
 import { call15Now, call3114Now } from "../api/chat/emergency-templates.js";
 import { writingField } from "./test-writing.js";
 import ChatPage from "./chat-page.js";
 import { runPractitionerSearch, type DirectoryResult } from "./search-practitioners";
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({}) }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: replaceRoute }) }));
 vi.mock("./search-practitioners", { spy: true });
 
 Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
 
 const fallbackReply = "I couldn’t answer. Please try again.";
 const roots: Root[] = [];
+const replaceRoute = vi.fn();
 
 afterEach(() => {
   for (const root of roots.splice(0)) {
@@ -26,7 +29,9 @@ afterEach(() => {
     });
   }
   document.body.replaceChildren();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
+  replaceRoute.mockClear();
   vi.mocked(runPractitionerSearch).mockReset();
   vi.restoreAllMocks();
 });
@@ -83,6 +88,18 @@ async function sendForReply(body: unknown, status: number, locale?: "fr" | "en")
 async function sendForDirectory(result: DirectoryResult, locale: Locale): Promise<HTMLDivElement> {
   vi.mocked(runPractitionerSearch).mockResolvedValueOnce(result);
   return sendForReply({ directory: { specialty: "médecin généraliste", postalCode: "75011" } }, 200, locale);
+}
+
+const directory = { specialty: "médecin généraliste", postalCode: "75011" };
+const demoSearch = {
+  slot: { startsAt: "2026-12-03T10:00:00+01:00", endsAt: "2026-12-03T10:30:00+01:00" },
+  window: { startsAt: "2026-12-03T09:00:00+01:00", endsAt: "2026-12-03T12:00:00+01:00" },
+};
+const demoResult = { kind: "found", practitioners: demoPractitioners.slice(0, 2), demo: true } as const;
+const emergencyNumber = /\b(?:15|3114|112)\b/;
+
+async function advanceDemo(ms = demoStepDwellMs) {
+  await act(async () => vi.advanceTimersByTimeAsync(ms));
 }
 
 function expectCallActions(container: ParentNode, row: string, numbers: readonly string[]) {
@@ -291,6 +308,124 @@ describe.each(locales)("practitioner search in %s", (locale) => {
 
     expect(fieldIn(container).placeholder).toBe(placeholder);
   });
+});
+
+it.each([
+  {
+    locale: "fr", read: "Lecture de votre demande", search: "Recherche : médecin généraliste près de 75011 (en cours)",
+    summary: "J’ai trouvé 2 praticiens pour ces critères.", results: "Résultats de la recherche", title: "Créneau proposé",
+    when: "jeudi 3 décembre · 10:00 – 10:30", who: "avec Camille Lunéval", action: "Prendre rendez-vous",
+    badge: "Mode démo : réponses simulées",
+  },
+  {
+    locale: "en", read: "Reading your request", search: "Searching: médecin généraliste near 75011 (in progress)",
+    summary: "I found 2 practitioners for these criteria.", results: "Search results", title: "Proposed slot",
+    when: "Thursday 3 December · 10:00 – 10:30", who: "with Camille Lunéval", action: "Book an appointment",
+    badge: "Demo mode: simulated replies",
+  },
+] as const)("shows the scripted trace, summary, results and first practitioner's slot in $locale", async (copy) => {
+  vi.useFakeTimers();
+  vi.mocked(runPractitionerSearch).mockResolvedValueOnce(demoResult);
+  const container = await sendForReply({ directory, demoSearch }, 200, copy.locale);
+  const page = within(container);
+  const trace = page.getByRole("status", { name: catalogs[copy.locale]["chat.trace.status"] });
+  const stepTitles = () => [...trace.querySelectorAll(".ui-thinking-trace__step-title")].map((step) => step.textContent);
+
+  expect(container.querySelector(".ui-chat-badge")?.textContent).toBe(copy.badge);
+  expect(stepTitles()).toEqual([copy.read]);
+  expect(trace.textContent).not.toMatch(emergencyNumber);
+  await advanceDemo(demoStepDwellMs - 1);
+  expect(stepTitles()).toEqual([copy.read]);
+  expect(runPractitionerSearch).not.toHaveBeenCalled();
+
+  await advanceDemo(1);
+  expect(stepTitles()).toEqual([copy.read, copy.search]);
+  expect(trace.textContent).not.toMatch(emergencyNumber);
+  expect(runPractitionerSearch).toHaveBeenCalledExactlyOnceWith(directory);
+  await advanceDemo(demoStepDwellMs - 1);
+  expect(stepTitles()).toEqual([copy.read, copy.search]);
+  expect(page.queryByText(copy.summary)).toBeNull();
+  expect(page.queryByRole("region", { name: copy.results })).toBeNull();
+  expect(page.queryByRole("region", { name: copy.title })).toBeNull();
+
+  await advanceDemo(1);
+  expect(container.contains(trace)).toBe(false);
+  const summary = page.getByText(copy.summary);
+  const results = page.getByRole("region", { name: copy.results });
+  const slot = page.getByRole("region", { name: copy.title });
+  expect(summary.nextElementSibling).toBe(results);
+  expect(results.nextElementSibling).toBe(slot);
+  expect(within(slot).getByText(copy.when)).toBeDefined();
+  expect(within(slot).getByText(copy.who)).toBeDefined();
+  expect(within(results).getByText("Noé Brumelac")).toBeDefined();
+  const action = within(slot).getByRole("link", { name: copy.action });
+  const firstResult = within(results).getByText("Camille Lunéval").closest("details");
+  expect(action.getAttribute("href")).toBe("/booking?practitioner=10000000001");
+  expect(action.getAttribute("href")).toBe(firstResult?.querySelector("a")?.getAttribute("href"));
+  expect(container.textContent).not.toMatch(emergencyNumber);
+});
+
+it.each([
+  ["a plain response", { directory }],
+  ["a malformed slot", { directory, demoSearch: { ...demoSearch, slot: { ...demoSearch.slot, endsAt: 10 } } }],
+])("shows results immediately and leaves the badge clear for %s", async (_scenario, payload) => {
+  vi.useFakeTimers();
+  vi.mocked(runPractitionerSearch).mockResolvedValueOnce(demoResult);
+  const container = await sendForReply(payload, 200);
+  const page = within(container);
+
+  expect(page.getByText("J’ai trouvé 2 praticiens pour ces critères.")).toBeDefined();
+  expect(page.getByRole("region", { name: "Résultats de la recherche" })).toBeDefined();
+  expect(page.queryByRole("region", { name: "Créneau proposé" })).toBeNull();
+  expect(container.querySelector(".ui-chat-badge")).toBeNull();
+});
+
+it("keeps the scripted summary and widget without a slot when there are no practitioners", async () => {
+  vi.useFakeTimers();
+  vi.mocked(runPractitionerSearch).mockResolvedValueOnce({ kind: "found", practitioners: [], demo: true });
+  const container = await sendForReply({ directory, demoSearch }, 200);
+  await advanceDemo();
+  await advanceDemo();
+
+  const page = within(container);
+  expect(page.getByText("Je n’ai trouvé aucun praticien pour ces critères.")).toBeDefined();
+  expect(page.getByRole("region", { name: "Résultats de la recherche" })).toBeDefined();
+  expect(page.queryByRole("region", { name: "Créneau proposé" })).toBeNull();
+});
+
+it.each(["read", "search"] as const)("drops the late result when leaving during the %s dwell", async (step) => {
+  vi.useFakeTimers();
+  vi.stubGlobal("matchMedia", () => ({ matches: true }));
+  vi.mocked(runPractitionerSearch).mockResolvedValueOnce(demoResult);
+  const container = await sendForReply({ directory, demoSearch }, 200);
+  if (step === "search") await advanceDemo();
+
+  const page = within(container);
+  const close = page.getByRole("link", { name: catalogs.fr["common.close"] });
+  await act(async () => close.click());
+  expect(replaceRoute).toHaveBeenCalledExactlyOnceWith("/");
+  await advanceDemo(demoStepDwellMs * 2);
+
+  expect(runPractitionerSearch).toHaveBeenCalledTimes(step === "search" ? 1 : 0);
+  expect(page.queryByText("J’ai trouvé 2 praticiens pour ces critères.")).toBeNull();
+  expect(page.queryByRole("region", { name: "Résultats de la recherche" })).toBeNull();
+  expect(page.queryByRole("region", { name: "Créneau proposé" })).toBeNull();
+});
+
+it("does not start the scripted search after unmounting during the read dwell", async () => {
+  vi.useFakeTimers();
+  vi.mocked(runPractitionerSearch).mockResolvedValueOnce(demoResult);
+  const container = await sendForReply({ directory, demoSearch }, 200, "en");
+  const trace = within(container).getByRole("status", { name: catalogs.en["chat.trace.status"] });
+  expect(trace.textContent).toContain("Reading your request");
+  expect(runPractitionerSearch).not.toHaveBeenCalled();
+
+  const root = roots.pop();
+  if (root === undefined) throw new Error("missing page root");
+  await act(async () => root.unmount());
+  await advanceDemo(demoStepDwellMs * 2);
+
+  expect(runPractitionerSearch).not.toHaveBeenCalled();
 });
 
 it("disables send while the chat request is in flight", async () => {

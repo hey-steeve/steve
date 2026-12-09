@@ -220,6 +220,8 @@ export const en: Record<CatalogKey, string> = {
   "chat.directory.none": "I found no practitioner for these criteria.",
   "chat.directory.one": "I found {count} practitioner for these criteria.",
   "chat.directory.many": "I found {count} practitioners for these criteria.",
+  "chat.slot.title": "Proposed slot",
+  "chat.slot.with": "with {name}",
   "gallery.title": "Component gallery",
   "gallery.typography": "Typography",
   "gallery.heading.3": "Level 3 heading",
