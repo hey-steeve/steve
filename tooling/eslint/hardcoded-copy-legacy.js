@@ -1,7 +1,6 @@
 // Only shrink this list. Remove an entry when its file is clean.
 export const legacyHardcodedCopySources = [
   "app/src/app/chat/chat-page.tsx",
-  "app/src/app/chat/directory-widget.tsx",
   "app/src/app/feature-shell.tsx",
   "app/src/app/layout.tsx",
   "app/src/app/search-bar.tsx",

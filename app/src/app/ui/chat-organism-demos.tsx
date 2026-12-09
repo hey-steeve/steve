@@ -5,7 +5,7 @@ import { steveFace } from "../../chat/faces";
 import { elapsedLabel, traceSummary } from "../../chat/thinking-trace";
 import { useT } from "../../i18n";
 import { Avatar, CardSurface, Heading, Text } from "../../ui/atoms";
-import { CallBar, CallPanel, Composer, ThinkingTrace, Transcript } from "../../ui/organisms";
+import { CallBar, CallPanel, Composer, DirectoryResults, ThinkingTrace, Transcript } from "../../ui/organisms";
 
 function demoAction() {}
 
@@ -71,6 +71,13 @@ export function ChatOrganismDemos() {
             steps={[read, answer]} inProgressLabel={progress} />
           <ThinkingTrace kind="summary" steps={[read]}
             label={traceSummary({ steps: [read], ms: 1000 }, t)} inProgressLabel={progress} />
+        </section>
+        <section className="ui-gallery-stack" data-ui-preview="organisms/DirectoryResults">
+          <DirectoryResults label={t("chat.directory.results")} specialty={t("gallery.shell.specialty")}
+            place={`75011 · ${t("booking.sector.secteur-1")}`} refineLabel={t("chat.directory.refine")} onRefine={demoAction}
+            source={t("chat.directory.source")}
+            items={[{ id: "demo", name: "Camille Lunéval", description: t("booking.sector.secteur-1"), address: "75011 Paris", phone: "00 00 00 00 01",
+              bookingLink: <a className="ui-button ui-button--secondary" href="/booking?practitioner=demo">{t("booking.title")}</a> }]} />
         </section>
       </CardSurface>
       <section id="chat" className="ui-gallery-shell ui-gallery-chat" aria-label={t("gallery.chat.composition")}>

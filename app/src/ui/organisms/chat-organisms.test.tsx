@@ -6,7 +6,7 @@ import { designTokens } from "@steve/shared";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { type ComponentProps, createRef } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CallBar, CallPanel, Composer, ThinkingTrace, Transcript } from "./index";
+import { CallBar, CallPanel, Composer, DirectoryResults, ThinkingTrace, Transcript } from "./index";
 
 afterEach(cleanup);
 
@@ -378,5 +378,36 @@ describe("ThinkingTrace", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("DirectoryResults", () => {
+  it("keeps practitioner disclosures and the supplied link, source and refine action", () => {
+    const onRefine = vi.fn();
+    render(<DirectoryResults label="Results" specialty="General practice" place="75011 · Sector 1"
+      items={[{ id: "demo", name: "Camille Martin", description: "Paris", address: "75011 Paris",
+        phone: "0100000000", bookingLink: <a href="/booking?practitioner=demo">Book</a> }]}
+      source="Directory source" refineLabel="Refine" onRefine={onRefine} />);
+    const region = screen.getByRole("region", { name: "Results" });
+    expect(within(region).getByRole("heading", { name: "General practice" })).toBeTruthy();
+    expect(within(region).getByText("75011 · Sector 1")).toBeTruthy();
+    const details = within(region).getByRole("listitem").querySelector("details");
+    const summary = details?.querySelector("summary");
+    expect(details?.open).toBe(false);
+    expect(summary?.textContent).toBe("Camille MartinParis");
+    expect(details?.querySelector("a")?.getAttribute("href")).toBe("/booking?practitioner=demo");
+    expect(details?.textContent).toContain("75011 Paris");
+    expect(details?.textContent).toContain("0100000000");
+    expect(screen.getByText("Directory source")).toBeTruthy();
+    fireEvent.click(within(region).getByRole("button", { name: "Refine" }));
+    expect(onRefine).toHaveBeenCalledTimes(1);
+  });
+
+  it("omits the list and absent optional controls for empty results", () => {
+    render(<DirectoryResults label="Results" specialty="General practice" place="75011"
+      items={[]} refineLabel="Refine" />);
+    expect(screen.queryByRole("list")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Refine" })).toBeNull();
+    expect(document.querySelector(".ui-directory-results__source")).toBeNull();
   });
 });

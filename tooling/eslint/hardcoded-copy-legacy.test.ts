@@ -34,7 +34,6 @@ const BASELINE = Object.freeze([
   "app/src/app/agenda/demo-reminder-schedule.ts",
   "app/src/app/chat/agent-call-bar.tsx",
   "app/src/app/chat/chat-page.tsx",
-  "app/src/app/chat/directory-widget.tsx",
   "app/src/app/chat/home-community.tsx",
   "app/src/app/chat/home-customize.tsx",
   "app/src/app/chat/home-view.tsx",

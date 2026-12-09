@@ -17,6 +17,7 @@ export { BerriesButton, RewardsList, RewardsWallet } from "./rewards";
 export { Composer } from "./composer";
 export { ConfirmationCard } from "./confirmation-card";
 export { DeviceTrends } from "./device-trends";
+export { DirectoryResults } from "./directory-results";
 export { DocumentList } from "./document-list";
 export { DocumentSend, type DocumentSendLabels, type DocumentSendResult } from "./document-send";
 export { DocumentSections } from "./document-sections";

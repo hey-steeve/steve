@@ -3,13 +3,16 @@
 import { createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { act } from "react";
-import { afterEach, expect, it, vi } from "vitest";
-import { LocaleProvider } from "../../i18n";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { demoPractitioners } from "../../chat/demo-practitioners";
+import { catalogs, LocaleProvider, locales, type Locale } from "../../i18n";
 import { call15Now, call3114Now } from "../api/chat/emergency-templates.js";
 import { writingField } from "./test-writing.js";
 import ChatPage from "./chat-page.js";
+import { runPractitionerSearch, type DirectoryResult } from "./search-practitioners";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({}) }));
+vi.mock("./search-practitioners", { spy: true });
 
 Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
 
@@ -24,6 +27,7 @@ afterEach(() => {
   }
   document.body.replaceChildren();
   vi.unstubAllGlobals();
+  vi.mocked(runPractitionerSearch).mockReset();
   vi.restoreAllMocks();
 });
 
@@ -74,6 +78,11 @@ async function sendForReply(body: unknown, status: number, locale?: "fr" | "en")
     sendButton(container).click();
   });
   return container;
+}
+
+async function sendForDirectory(result: DirectoryResult, locale: Locale): Promise<HTMLDivElement> {
+  vi.mocked(runPractitionerSearch).mockResolvedValueOnce(result);
+  return sendForReply({ directory: { specialty: "médecin généraliste", postalCode: "75011" } }, 200, locale);
 }
 
 function expectCallActions(container: ParentNode, row: string, numbers: readonly string[]) {
@@ -226,6 +235,40 @@ it("traces a practitioner search live, then folds it above the result", async ()
     "Preparing my answer",
   ]);
   expect(container.textContent).toContain("No emergency sign spotted");
+});
+
+describe.each(locales)("practitioner search in %s", (locale) => {
+  const catalog = catalogs[locale];
+
+  it.each([
+    { name: "no practitioners", count: 0, key: "chat.directory.none" },
+    { name: "one practitioner", count: 1, key: "chat.directory.one" },
+    { name: "two practitioners", count: 2, key: "chat.directory.many" },
+    { name: "a failed search", count: null, key: "chat.directory.unavailable" },
+  ] as const)("shows the directory reply for $name", async ({ count, key }) => {
+    const container = await sendForDirectory(
+      count === null
+        ? { kind: "failed" }
+        : { kind: "found", practitioners: demoPractitioners.slice(0, count), demo: true },
+      locale,
+    );
+
+    const expected = count === null ? catalog[key] : catalog[key].replace("{count}", String(count));
+    expect(container.querySelector(".ui-message-bubble--agent")?.textContent).toBe(expected);
+  });
+
+  it("shows the refine placeholder after clicking the refine button", async () => {
+    const container = await sendForDirectory(
+      { kind: "found", practitioners: demoPractitioners.slice(0, 1), demo: true },
+      locale,
+    );
+    const placeholder = catalog["chat.directory.refinePlaceholder"];
+    expect(fieldIn(container).placeholder).not.toBe(placeholder);
+
+    await act(async () => buttonWithText(container, catalog["chat.directory.refine"]).click());
+
+    expect(fieldIn(container).placeholder).toBe(placeholder);
+  });
 });
 
 it("disables send while the chat request is in flight", async () => {
