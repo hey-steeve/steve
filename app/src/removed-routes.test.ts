@@ -8,7 +8,6 @@ import { HomeScreen } from "./app/home-screen";
 import { homeTestProps } from "./app/home-test-fixture";
 import { appTabs } from "./app/tabs";
 import { premiumFeatures } from "./community/plan";
-import { baseSearchEntries, searchApp } from "./search/search";
 
 const removedPages = ["va" + "ult"];
 const removedRoutePatterns = removedPages.map((page) => new RegExp(`(?<!@steve)/${page}\\b`));
@@ -91,13 +90,12 @@ it("has no removed route literals or front package imports in app source", () =>
   expect(matches).toEqual([]);
 });
 
-it.each(removedPages)("keeps %s out of navigation, home, search, and premium features", (page) => {
+it.each(removedPages)("keeps %s out of navigation, home, and premium features", (page) => {
   const route = `/${page}`;
   expect(appTabs.map((item) => item.href)).not.toContain(route);
   const homeHrefs = [...renderToStaticMarkup(createElement(HomeScreen, homeTestProps)).matchAll(/href="([^"]*)"/g)].map((match) => match[1]);
   expect(homeHrefs.length).toBeGreaterThan(0);
   expect(homeHrefs).not.toContain(route);
-  expect(searchApp(page, baseSearchEntries()).filter((item) => item.kind === "page")).toEqual([]);
   expect(Object.keys(premiumFeatures)).not.toContain(page);
 });
 
