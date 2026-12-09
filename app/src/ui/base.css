@@ -16,20 +16,8 @@ main {
   padding: 2rem 1.25rem 3rem;
 }
 
-.app-nav {
-  position: fixed;
-  z-index: 20;
-  inset-inline: max(var(--space-scale-sm), env(safe-area-inset-left)) max(var(--space-scale-sm), env(safe-area-inset-right));
-  inset-block-end: calc(var(--space-scale-lg) + env(safe-area-inset-bottom));
-  max-inline-size: calc(9 * var(--space-scale-4xl));
-  margin-inline: auto;
-}
-
 h1 {
-  margin: 0;
   color: var(--color-heading);
-  font-size: 1.5rem;
-  font-weight: var(--font-weight-heading);
 }
 
 p {
@@ -64,6 +52,6 @@ button[aria-pressed="true"]:active {
 }
 
 button:focus-visible {
-  outline: 2px solid var(--color-primary);
-  outline-offset: 2px;
+  outline: calc(var(--space-scale-xs) / 2) solid var(--color-primary);
+  outline-offset: calc(var(--space-scale-xs) / 2);
 }

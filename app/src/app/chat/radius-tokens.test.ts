@@ -6,10 +6,13 @@ import { expect, it } from "vitest";
 
 const appDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const organismsCss = readFileSync(path.join(appDir, "src/ui/organisms/organisms.css"), "utf8");
-const homeCss = readFileSync(path.join(appDir, "src/app/globals.css"), "utf8");
+const baseCss = readFileSync(path.join(appDir, "src/ui/base.css"), "utf8");
 const uiCss = ["atoms", "molecules", "organisms"]
   .map((layer) => readFileSync(path.join(appDir, `src/ui/${layer}/${layer}.css`), "utf8"))
   .join("\n");
+const radiusToken = String.raw`var\(--radius-[a-z0-9-]+\)`;
+const singleRadiusToken = new RegExp(`^${radiusToken}$`);
+const radiusTokenAverage = new RegExp(String.raw`^calc\(\(${radiusToken} \+ ${radiusToken}\) / 2\)$`);
 
 it("keeps a shared radius scale for controls", () => {
   expect(designTokens.radius).toEqual({
@@ -46,8 +49,13 @@ it("rounds message avatars and their images with the same radius token", () => {
 });
 
 it("rejects a raw border-radius length in chat and home styles", () => {
-  const offenders = [...rawBorderRadius(organismsCss), ...rawBorderRadius(homeCss)];
+  const offenders = [...rawBorderRadius(organismsCss), ...rawBorderRadius(baseCss)];
   expect(offenders).toEqual([]);
+});
+
+it("rejects a raw radius used in a calculated average", () => {
+  const radius = "calc((var(--radius-md) + 16px) / 2)";
+  expect(rawBorderRadius(`.example { border-radius: ${radius}; }`)).toEqual([radius]);
 });
 
 it("rounds the Home cards, booking row, hero action and avatar with radius tokens", () => {
@@ -67,13 +75,14 @@ it("rounds the Home cards, booking row, hero action and avatar with radius token
 function rawBorderRadius(css: string): string[] {
   const offenders: string[] = [];
   for (const match of css.matchAll(/border-radius:\s*([^;]+);/g)) {
-    const value = match[1] ?? "";
-    for (const part of value.trim().split(/\s+/)) {
+    const value = (match[1] ?? "").trim();
+    if (radiusTokenAverage.test(value)) continue;
+    for (const part of value.split(/\s+/)) {
       // 0 is the sheet's flat bottom corners. Every other length must be a radius token.
-      if (/^var\(--radius-[a-z0-9-]+\)$/.test(part) || part === "0" || part === "50%" || part === "inherit") {
+      if (singleRadiusToken.test(part) || part === "0" || part === "50%" || part === "inherit") {
         continue;
       }
-      offenders.push(value.trim());
+      offenders.push(value);
       break;
     }
   }

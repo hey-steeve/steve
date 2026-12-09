@@ -9,7 +9,7 @@ const expectedCatalogs = { fr, en };
 const entries = Object.entries(expectedCatalogs).flatMap(([locale, catalog]) =>
   Object.entries(catalog).map(([key, value]) => ({ locale, key, value })),
 );
-const sharedCopyKeys = new Set(["app.name", "nav.steve", "nav.documents", "locale.fr", "locale.en"]);
+const sharedCopyKeys = new Set(["app.name", "app.title", "nav.steve", "nav.documents", "locale.fr", "locale.en"]);
 const pinnedPhrases = ["Call 15", "Call 3114", "[Simulated reply]", "You always speak English"];
 // Use the same wording list as the booking and health gallery test.
 const judgementWords = new Set([

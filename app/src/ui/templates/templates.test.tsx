@@ -2,12 +2,18 @@
 
 import { readFileSync } from "node:fs";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LocaleProvider } from "../../i18n";
 import { PillNav } from "../organisms";
-import { DetailTemplate, FlowTemplate, TabTemplate } from "./index";
+import { themeCss } from "../tokens";
+import { DetailTemplate, FlowTemplate, TabTemplate, ThemeStyle } from "./index";
 
 afterEach(cleanup);
+
+it("renders the root theme stylesheet with the original markup", () => {
+  expect(renderToStaticMarkup(<ThemeStyle />)).toBe(`<style>:root{${themeCss()}}</style>`);
+});
 
 const blank = " \t\n ";
 const items = [

@@ -2,6 +2,7 @@ import type { CatalogKey } from "./fr";
 
 export const en: Record<CatalogKey, string> = {
   "app.name": "Steve",
+  "app.title": "Steve",
   "nav.home": "Home",
   "nav.agenda": "Calendar",
   "nav.steve": "Steve",

@@ -3,7 +3,6 @@ import { pathToFileURL } from "node:url";
 import { ESLint, Linter } from "eslint";
 import tseslint from "typescript-eslint";
 import { describe, expect, it } from "vitest";
-import { legacyHardcodedCopySources } from "./hardcoded-copy-legacy.js";
 import { allowedCopy, isAllowedCopy, isCopyText, noHardcodedUiCopy } from "./no-hardcoded-ui-copy.js";
 
 const root = path.resolve(import.meta.dirname, "../..");
@@ -228,13 +227,13 @@ const scoped: [string, string, boolean][] = [
   ["a new UI .ts file", "app/src/ui/atoms/copy-rule-example.ts", true],
   ["a new screen .tsx file", screen, true],
   ["a new screen .ts file", "app/src/app/copy-rule-example/copy.ts", true],
+  ["the root layout", "app/src/app/layout.tsx", true],
   ["the English catalog", "app/src/i18n/catalogs/en.ts", false],
   ["the French catalog", "app/src/i18n/catalogs/fr.ts", false],
   ["a screen test", "app/src/app/copy-rule-example/page.test.tsx", false],
   ["a UI test", "app/src/ui/atoms/copy-rule-example.test.ts", false],
   ["an API route outside safety copy", "app/src/app/api/healthz/route.ts", false],
   ...safetyFiles.map((file): [string, string, boolean] => [path.basename(file), file, false]),
-  ...legacyHardcodedCopySources.slice(0, 1).map((file): [string, string, boolean] => ["a legacy file", file, false]),
 ];
 
 it.each(scoped)("uses the repo config for %s", async (_label, filePath, enforced) => {
@@ -244,14 +243,12 @@ it.each(scoped)("uses the repo config for %s", async (_label, filePath, enforced
     : []);
 }, 30000);
 
-it("explicitly excludes catalogs and each safety file in the repo config", async () => {
+it("pins the copy rule ignores in the repo config", async () => {
   const configUrl = pathToFileURL(path.join(root, "eslint.config.js")).href;
   const { default: repoConfig }: { default: Linter.Config[] } = await import(configUrl);
   const copyBlocks = repoConfig.filter(({ rules }) => rules?.[ruleId] === "error");
   expect(copyBlocks).toHaveLength(1);
-  expect(copyBlocks[0]?.ignores).toEqual(expect.arrayContaining([
-    "app/src/i18n/**", "app/src/app/api/**", "**/*.test.{ts,tsx}", ...safetyFiles,
-  ]));
-  expect(legacyHardcodedCopySources.filter((file) =>
-    safetyFiles.includes(file) || file.startsWith("app/src/i18n/"))).toEqual([]);
+  expect(copyBlocks[0]?.ignores).toEqual([
+    "app/src/app/api/**", ...safetyFiles, "app/src/i18n/**", "**/*.test.{ts,tsx}",
+  ]);
 });

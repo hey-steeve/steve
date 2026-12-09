@@ -59,13 +59,15 @@ function missingGalleryExports(
     }));
 }
 
-it("shows every export of the four UI layers", async () => {
+it("shows every previewable export of the four UI layers", async () => {
   vi.stubEnv("NODE_ENV", "development");
   const gallery = await GalleryPage();
   const { container } = render(gallery);
   const demos = [MoleculeDemos, OrganismDemos, ConfirmationDocumentsDemos, ChatOrganismDemos, TemplateDemos, BookingHealthDemos].flatMap((preview) =>
     vi.mocked(preview).mock.results.flatMap((result) => result.type === "return" ? [result.value] : []));
-  expect(missingGalleryExports({ atoms, molecules, organisms, templates }, [gallery, ...demos])).toEqual([]);
+  // The root layout already renders ThemeStyle on the gallery route.
+  const previewTemplates = Object.fromEntries(Object.entries(templates).filter(([name]) => name !== "ThemeStyle"));
+  expect(missingGalleryExports({ atoms, molecules, organisms, templates: previewTemplates }, [gallery, ...demos])).toEqual([]);
   expect(container.querySelectorAll('[data-ui-preview="organisms/ProfileEditor"]')).toHaveLength(1);
   expect(screen.queryByRole("img", { name: "Utilisateur" })).toBeNull();
   expect(screen.getByRole("img", { name: "Trophée" })).toBeDefined();

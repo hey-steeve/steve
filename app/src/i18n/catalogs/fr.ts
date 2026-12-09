@@ -1,5 +1,6 @@
 export const fr = {
   "app.name": "Steve",
+  "app.title": "Steve",
   "nav.home": "Accueil",
   "nav.agenda": "Agenda",
   "nav.steve": "Steve",

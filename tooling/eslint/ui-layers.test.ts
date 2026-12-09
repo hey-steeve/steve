@@ -9,7 +9,7 @@ const repoRoot = fileURLToPath(new URL("../../", import.meta.url));
 const ruleId = "steve/ui-layers";
 const screen = "app/src/app/x/page.tsx";
 const layout = "app/src/app/layout.tsx";
-const legacyBaselineCount = 1;
+const legacyBaselineCount = 0;
 const { uiLayersLegacy }: { uiLayersLegacy: { file: string; layer: string }[] } =
   await import(new URL("./ui-layers-legacy.js", import.meta.url).href);
 
@@ -186,34 +186,15 @@ it("restricts the gallery exception to its directory", async () => {
   ]);
 });
 
-it("applies the legacy exception only to its file and layer", async () => {
+it("blocks a direct token import in the root layout", async () => {
   const tokens = importStatement("../ui/tokens");
-  const layoutErrors = uiLayersLegacy.length ? [] : [routeError("tokens")];
-  expect(await report(layout, tokens)).toEqual(layoutErrors);
+  expect(await report(layout, tokens)).toEqual([routeError("tokens")]);
   expect(await report("app/src/app/other.tsx", tokens)).toEqual([routeError("tokens")]);
   expect(await report(layout, importStatement("../ui/atoms"))).toEqual([routeError("atoms")]);
 });
 
-it("keeps only unique legacy entries that still need the exception", async () => {
-  expect(uiLayersLegacy.length).toBeLessThanOrEqual(legacyBaselineCount);
-  const keys = uiLayersLegacy.map(({ file, layer }) => `${file} -> ${layer}`);
-  expect(new Set(keys).size).toBe(keys.length);
-
-  for (const { file, layer } of uiLayersLegacy) {
-    expect(file).not.toMatch(/[\\*?[\]{}]/);
-    expect({ file, layer }).toEqual({ file: layout, layer: "tokens" });
-    const absolute = path.join(repoRoot, file);
-    expect(fs.lstatSync(absolute, { throwIfNoEntry: false })?.isFile(),
-      `The legacy file ${file} is missing. Please remove this entry.`,
-    ).toBe(true);
-
-    // Keep the relative import paths and use a filename outside the allow-list.
-    const { dir, ext } = path.posix.parse(file);
-    const errors = await report(path.posix.join(dir, `legacy-check${ext}`), fs.readFileSync(absolute, "utf8"));
-    expect(errors, `The ${file} import of ui/${layer} is gone. Please remove this entry.`).toContainEqual(
-      routeError(layer),
-    );
-  }
+it("keeps the UI layer legacy list empty", () => {
+  expect(uiLayersLegacy).toHaveLength(legacyBaselineCount);
 });
 
 it("enables the rule as an error in the repo ESLint config", async () => {

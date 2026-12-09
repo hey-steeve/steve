@@ -77,6 +77,15 @@
 
 .ui-hero-header + .ui-sheet { margin-block-start: calc(-1 * var(--radius-scale-sheet)); }
 
+.app-nav {
+  position: fixed;
+  z-index: 20;
+  inset-inline: max(var(--space-scale-sm), env(safe-area-inset-left)) max(var(--space-scale-sm), env(safe-area-inset-right));
+  inset-block-end: calc(var(--space-scale-lg) + env(safe-area-inset-bottom));
+  max-inline-size: calc(9 * var(--space-scale-4xl));
+  margin-inline: auto;
+}
+
 .ui-pill-nav {
   --ui-pill-nav-target: calc(var(--space-scale-4xl) + var(--space-scale-xs));
   position: relative;
@@ -1420,6 +1429,42 @@
   background-color: var(--color-primary);
   color: var(--color-canvas);
 }
+
+.community-avatars { display: inline-flex; flex: none; }
+
+.community-avatar {
+  display: grid;
+  place-items: center;
+  width: calc(var(--space-scale-3xl) - var(--space-scale-xs) / 2);
+  height: calc(var(--space-scale-3xl) - var(--space-scale-xs) / 2);
+  margin-left: calc(-1 * var(--space-scale-sm));
+  border: calc(var(--space-scale-xs) / 2) solid var(--color-canvas);
+  border-radius: var(--radius-scale-pill);
+  color: var(--color-canvas);
+  font-size: var(--type-scale-size-caption);
+  font-weight: var(--type-scale-weight-heading);
+}
+
+.community-avatar:first-child { margin-left: 0; }
+.community-tone-0 { background: var(--color-primary); }
+.community-tone-1 { background: var(--color-teal); }
+.community-tone-2 { background: var(--color-orange); }
+
+.community-partner {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: calc(var(--space-scale-4xl) + var(--space-scale-xs));
+  height: calc(var(--space-scale-4xl) + var(--space-scale-xs));
+  border-radius: calc((var(--radius-md) + var(--radius-lg)) / 2);
+  color: var(--color-canvas);
+  font-size: var(--type-scale-size-detail);
+  font-weight: calc(2 * var(--type-scale-weight-heading) - var(--type-scale-weight-button));
+}
+
+.community-partner-indigo { background: var(--color-primary); }
+.community-partner-teal { background: var(--color-teal); }
+.community-partner-orange { background: var(--color-orange); }
 
 .ui-challenge-card > .ui-card-surface { display: grid; gap: var(--space-scale-md); }
 .ui-challenge-card__row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-scale-sm); overflow-wrap: anywhere; }
