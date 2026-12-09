@@ -1,5 +1,4 @@
 import type { Partner } from "../../community/demo";
-import "./community-ui.css";
 
 export function Berry() {
   return <span className="community-berry" aria-hidden="true" />;

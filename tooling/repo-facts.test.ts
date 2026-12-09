@@ -136,6 +136,7 @@ describe("@steve/shared entry", () => {
 describe("design tokens", () => {
   it("keeps the exact top-level groups and the primary color", () => {
     expect(Object.keys(designTokens).sort()).toEqual([
+      "berry",
       "chip",
       "color",
       "contrastPairs",

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { designTokens } from "./design-tokens.ts";
 
-const { color, hero, frost, chip, demoTag, typeScale } = designTokens;
+const { color, hero, berry, frost, chip, demoTag, typeScale } = designTokens;
 
 describe("Soft Companion tokens", () => {
   it("preserves every existing group and value", () => {
@@ -37,6 +37,7 @@ describe("Soft Companion tokens", () => {
       space: { 3: "12px" },
       shadow: {
         faint: "0 1px 2px rgba(12,10,102,0.06), 0 4px 16px rgba(12,10,102,0.06)",
+        berry: "inset 0 -2px 0 rgba(0, 0, 0, 0.12)",
       },
       font: {
         family: "Alan Sans",
@@ -108,6 +109,10 @@ describe("Brume lavande mockup", () => {
     expect(hero.grain.opacity).toBeGreaterThan(0);
     expect(hero.grain.opacity).toBeLessThan(1);
   });
+
+  it("preserves the community berry gradient", () => {
+    expect(berry.gradient).toBe("radial-gradient(circle at 35% 35%, #ff8fb0, #d6336c)");
+  });
 });
 
 type Rgb = readonly [number, number, number];
@@ -118,6 +123,7 @@ const tokenColors: Readonly<Record<string, string>> = {
   ...prefixedColors("color", color),
   ...prefixedColors("hero.stops", hero.stops),
   "hero.caption": hero.caption,
+  ...prefixedColors("berry.stops", berry.stops),
   ...prefixedColors("frost.fill", frost.fill),
   ...prefixedColors("frost.border", frost.border),
   ...prefixedColors("chip", chip),

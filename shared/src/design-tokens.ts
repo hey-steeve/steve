@@ -44,6 +44,7 @@ const softCompanion = {
   shadow: {
     faint:
       "0 1px 2px rgba(12,10,102,0.06), 0 4px 16px rgba(12,10,102,0.06)",
+    berry: "inset 0 -2px 0 rgba(0, 0, 0, 0.12)",
   },
   font: {
     family: "Alan Sans",
@@ -62,6 +63,11 @@ const heroStops = {
   radial: color.indigo100,
   linearStart: color.lavender100,
   linearEnd: color.page,
+} as const;
+
+const berryStops = {
+  start: "#ff8fb0",
+  end: "#d6336c",
 } as const;
 
 const frost = {
@@ -121,6 +127,10 @@ export const designTokens = {
       opacity: 0.025,
       mixBlendMode: "multiply",
     },
+  },
+  berry: {
+    stops: berryStops,
+    gradient: `radial-gradient(circle at 35% 35%, ${berryStops.start}, ${berryStops.end})`,
   },
   radiusScale: {
     xs: radius.sm,
