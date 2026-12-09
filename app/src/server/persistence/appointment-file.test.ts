@@ -1,4 +1,4 @@
-import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -265,5 +265,43 @@ describe("file appointment storage", () => {
     expect(createFileAppointmentStorage({ path }).create(make("last"))).toEqual({
       status: "created",
     });
+  });
+});
+
+describe("file appointment specialty", () => {
+  const withSpecialty = (id: string): ConfirmedAppointment => ({
+    ...make(id),
+    practitioner: { name: "Dr Synthetic", specialty: "Ophtalmologie" },
+  });
+  const rawFile = (practitioner: unknown) =>
+    JSON.stringify([{ ...make("a"), practitioner }]);
+  const writeRaw = (text: string) => {
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, text);
+  };
+
+  it("parses and round trips a stored file without specialty unchanged", () => {
+    writeRaw(rawFile({ name: "Dr Synthetic" }));
+    const storage = createFileAppointmentStorage({ path });
+    expect(storage.list()).toEqual([make("a")]);
+    expect(Object.keys(storage.list()[0]?.practitioner ?? {})).toEqual(["name"]);
+    storage.create(make("b"));
+    expect(JSON.parse(readFileSync(path, "utf8"))).toEqual([make("a"), make("b")]);
+  });
+
+  it("stores and returns the specialty", () => {
+    const storage = createFileAppointmentStorage({ path });
+    storage.create(withSpecialty("a"));
+    expect(JSON.parse(readFileSync(path, "utf8"))).toEqual([withSpecialty("a")]);
+    expect(storage.get("a")).toEqual(withSpecialty("a"));
+  });
+
+  it.each([
+    ["wrong type", { name: "Dr Synthetic", specialty: 3 }],
+    ["null", { name: "Dr Synthetic", specialty: null }],
+    ["unknown key", { name: "Dr Synthetic", specialty: "x", extra: "y" }],
+  ])("rejects a stored practitioner with %s", (_label, practitioner) => {
+    writeRaw(rawFile(practitioner));
+    expect(() => createFileAppointmentStorage({ path }).list()).toThrow("appointment file: invalid entry");
   });
 });

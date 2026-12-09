@@ -41,6 +41,7 @@ export async function readAgendaView(demo: DemoRuntime): Promise<AgendaView> {
         startsAt: item.startsAt,
         endsAt: item.endsAt,
         practitionerName: item.practitioner.name,
+        ...(item.practitioner.specialty === undefined ? {} : { specialty: item.practitioner.specialty }),
         location: item.location.kind === "physical"
           ? ({ kind: "physical", address: item.location.address } as const)
           : item.location.label === undefined

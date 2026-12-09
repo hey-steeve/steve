@@ -51,12 +51,15 @@ export function agendaWeek(data: AgendaData, locale: Locale, today: string, week
   function toCard(appointment: AgendaAppointment) {
     const scheduled = data.reminders.find((item) => item.appointmentId === appointment.id && item.status === "scheduled");
     const location = appointment.location;
+    const specialty = appointment.specialty?.trim();
+    const locationText = location.kind === "physical" ? location.address : location.label ?? t("agenda.remote");
     const card = {
       id: appointment.id,
       source: appointment.source,
       title: appointment.practitionerName,
       time: time.format(new Date(appointment.startsAt)),
-      ...(location.kind === "physical" ? { detail: location.address } : { subtitle: location.label ?? t("agenda.remote") }),
+      ...(specialty ? { subtitle: specialty, detail: locationText }
+        : location.kind === "physical" ? { detail: locationText } : { subtitle: locationText }),
     };
     if (!scheduled) return card;
 

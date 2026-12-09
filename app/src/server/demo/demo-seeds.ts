@@ -17,6 +17,7 @@ function appointment(
   id: string,
   reference: string,
   practitioner: string,
+  specialty: string,
   address: string,
   offsetMs: number,
   durationMs: number,
@@ -25,7 +26,7 @@ function appointment(
   return Object.freeze({
     id,
     confirmation: Object.freeze({ status: "confirmed", reference }),
-    practitioner: Object.freeze({ name: practitioner }),
+    practitioner: Object.freeze({ name: practitioner, specialty }),
     startsAt: new Date(start).toISOString(),
     endsAt: new Date(start + durationMs).toISOString(),
     location: Object.freeze({ kind: "physical", address }),
@@ -34,9 +35,9 @@ function appointment(
 
 /** Later the same week, then the next week. */
 export const demoAppointments: readonly AppointmentInput[] = Object.freeze([
-  appointment("demo-apt-1", "DEMO-0001", "Dr Synthetic Alpha", "1 Synthetic Street, 75011 Paris", 2 * DAY_MS + 2 * HOUR_MS, HOUR_MS / 2),
-  appointment("demo-apt-2", "DEMO-0002", "Dr Synthetic Beta", "2 Synthetic Avenue, 75012 Paris", 6 * DAY_MS + 6 * HOUR_MS, HOUR_MS / 2),
-  appointment("demo-apt-3", "DEMO-0003", "Dr Synthetic Gamma", "3 Synthetic Square, 75013 Paris", 7 * DAY_MS + 3 * HOUR_MS, HOUR_MS),
+  appointment("demo-apt-1", "DEMO-0001", "Dr Synthetic Alpha", "Médecine générale", "1 Synthetic Street, 75011 Paris", 2 * DAY_MS + 2 * HOUR_MS, HOUR_MS / 2),
+  appointment("demo-apt-2", "DEMO-0002", "Dr Synthetic Beta", "Dermatologie et vénéréologie", "2 Synthetic Avenue, 75012 Paris", 6 * DAY_MS + 6 * HOUR_MS, HOUR_MS / 2),
+  appointment("demo-apt-3", "DEMO-0003", "Dr Synthetic Gamma", "Ophtalmologie", "3 Synthetic Square, 75013 Paris", 7 * DAY_MS + 3 * HOUR_MS, HOUR_MS),
 ]);
 
 const markerName = "demo-seed.json";

@@ -50,6 +50,66 @@ it("formats both years in a week spanning the year boundary", () => {
   expect(days.at(-1)?.id).toBe("2027-01-03");
 });
 
+it.each<{
+  description: string;
+  location: AgendaData["appointments"][number]["location"];
+  specialty?: string;
+  captions: { subtitle?: string; detail?: string };
+}>([
+  {
+    description: "physical with a padded specialty",
+    location: { kind: "physical", address: "12 rue Synthétique" },
+    specialty: "  Médecine générale \t",
+    captions: { subtitle: "Médecine générale", detail: "12 rue Synthétique" },
+  },
+  {
+    description: "remote with a specialty and a label",
+    location: { kind: "remote", label: "Lien de consultation" },
+    specialty: "Médecine générale",
+    captions: { subtitle: "Médecine générale", detail: "Lien de consultation" },
+  },
+  {
+    description: "remote with a specialty and no label",
+    location: { kind: "remote" },
+    specialty: "Médecine générale",
+    captions: { subtitle: "Médecine générale", detail: "Video consultation" },
+  },
+  {
+    description: "physical without a specialty",
+    location: { kind: "physical", address: "12 rue Synthétique" },
+    captions: { detail: "12 rue Synthétique" },
+  },
+  {
+    description: "remote without a specialty",
+    location: { kind: "remote" },
+    captions: { subtitle: "Video consultation" },
+  },
+  {
+    description: "remote with a whitespace-only specialty",
+    location: { kind: "remote", label: "Lien de consultation" },
+    specialty: " \t\n ",
+    captions: { subtitle: "Lien de consultation" },
+  },
+])("maps captions for an appointment that is $description", ({ location, specialty, captions }) => {
+  const appointment = {
+    id: "synthetic-visit",
+    practitionerName: "Dr Synthetic",
+    startsAt: "2026-12-13T08:30:00Z",
+    endsAt: "2026-12-13T09:00:00Z",
+    source: "live",
+    location,
+    ...(specialty !== undefined && { specialty }),
+  } satisfies AgendaData["appointments"][number];
+  const { groups } = agendaWeek({ ...empty, appointments: [appointment] }, "en", empty.initialDay);
+  expect(groups[0]?.appointments).toStrictEqual([{
+    id: appointment.id,
+    title: appointment.practitionerName,
+    source: appointment.source,
+    time: "09:30",
+    ...captions,
+  }]);
+});
+
 it("formats the Paris reminder and appointment times across spring daylight saving", () => {
   const appointment = {
     id: "dst-visit",

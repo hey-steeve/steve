@@ -15,7 +15,13 @@ export const copyAppointment = (
     status: "confirmed",
     reference: appointment.confirmation.reference,
   },
-  practitioner: { name: appointment.practitioner.name },
+  practitioner:
+    appointment.practitioner.specialty === undefined
+      ? { name: appointment.practitioner.name }
+      : {
+          name: appointment.practitioner.name,
+          specialty: appointment.practitioner.specialty,
+        },
   startsAt: appointment.startsAt,
   endsAt: appointment.endsAt,
   location: copyLocation(appointment.location),

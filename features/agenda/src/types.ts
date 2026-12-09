@@ -2,6 +2,7 @@ export const agendaLimits = {
   appointmentIdLength: 128,
   confirmationReferenceLength: 256,
   practitionerNameLength: 200,
+  specialtyLength: 200,
   locationLength: 500,
   dateTimeLength: 40,
   calendarExternalEventIdLength: 256,
@@ -31,6 +32,7 @@ export interface AppointmentInput {
   };
   practitioner: {
     name: string;
+    specialty?: string;
   };
   startsAt: string;
   endsAt: string;
@@ -45,6 +47,7 @@ export interface ConfirmedAppointment {
   };
   practitioner: {
     name: string;
+    specialty?: string;
   };
   startsAt: string;
   endsAt: string;
@@ -55,6 +58,7 @@ export type ValidationField =
   | "id"
   | "confirmation.reference"
   | "practitioner.name"
+  | "practitioner.specialty"
   | "startsAt"
   | "endsAt"
   | "location.address"

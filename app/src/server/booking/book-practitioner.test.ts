@@ -58,6 +58,36 @@ describe("bookSelectedPractitioner", () => {
     expect(log).toContainEqual(expect.objectContaining({ action: "call", actor: { kind: "partner", partnerId: rpps, simulated: true } }));
   });
 
+  it.each([
+    ["empty", ""],
+    ["whitespace", "   "],
+    ["201 chars", "x".repeat(201)],
+  ])("a %s specialty label never fails the booking: no specialty stored", async (_name, label) => {
+    const original = first.specialtyLabel;
+    Object.defineProperty(first, "specialtyLabel", { value: label, configurable: true, writable: true });
+    try {
+      const result = await book({ practitioner: rpps });
+      if (result.kind !== "confirmed") throw new Error(`not confirmed: ${result.kind}`);
+      const view = await readAgendaView(demo);
+      const entry = view.appointments.find((a) => a.id === result.appointmentId);
+      expect(entry).toBeDefined();
+      expect(entry?.specialty).toBeUndefined();
+    } finally {
+      Object.defineProperty(first, "specialtyLabel", { value: original, configurable: true, writable: true });
+    }
+  });
+
+  it("confirmed: the booked appointment carries the directory specialty label", async () => {
+    const selection = await resolvePractitionerSelection(rpps, directory);
+    if (selection.kind !== "selected") throw new Error("not selected");
+    const result = await book({ practitioner: rpps });
+    if (result.kind !== "confirmed") throw new Error("not confirmed");
+    const view = await readAgendaView(demo);
+    const entry = view.appointments.find((a) => a.id === result.appointmentId);
+    expect(entry?.specialty).toBe(selection.practitioner.specialtyLabel);
+    expect(entry?.specialty).toBeTruthy();
+  });
+
   for (const scenario of ["refused", "unavailable", "failure"] as const) {
     it(`${scenario}: stored kind matches, no agenda entry, no reminder`, async () => {
       const result = await book({ practitioner: rpps, scenario });
