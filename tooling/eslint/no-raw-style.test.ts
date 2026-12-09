@@ -1,9 +1,9 @@
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { ESLint, Linter } from "eslint";
 import tseslint from "typescript-eslint";
 import { expect, it } from "vitest";
 import { noRawStyle } from "./no-raw-style.js";
-import { legacyRawStyleSources } from "./raw-style-legacy.js";
 
 const root = path.resolve(import.meta.dirname, "../..");
 const screen = "app/src/app/example.tsx";
@@ -92,7 +92,6 @@ const scoped: [string, string, boolean][] = [
   ["token source", "app/src/ui/tokens/css-variables.ts", false],
   ["screen test", "app/src/app/page.test.ts", false],
   ["other app source", "app/src/dev-origins.ts", false],
-  ...legacyRawStyleSources.slice(0, 1).map((file): [string, string, boolean] => ["legacy source", file, false]),
 ];
 
 it.each(scoped)("uses the repo config for %s", async (_label, filePath, enforced) => {
@@ -101,3 +100,13 @@ it.each(scoped)("uses the repo config for %s", async (_label, filePath, enforced
     ? [expect.objectContaining({ ruleId, messageId: "rawColor", severity: 2 })]
     : []);
 }, 30000);
+
+it("excludes only the base globs and the legacy sources in the repo config", async () => {
+  const configUrl = pathToFileURL(path.join(root, "eslint.config.js")).href;
+  const { default: repoConfig }: { default: Linter.Config[] } = await import(configUrl);
+  const blocks = repoConfig.filter(({ rules }) => rules?.[ruleId] === "error");
+  expect(blocks).toHaveLength(1);
+  expect(blocks[0]?.ignores).toEqual([
+    "app/src/app/api/**", "app/src/ui/tokens/**", "**/*.test.{ts,tsx}",
+  ]);
+});

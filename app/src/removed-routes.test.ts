@@ -4,7 +4,6 @@ import { fileURLToPath } from "node:url";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
-import { featureNavItems } from "./app/feature-shell";
 import { HomeScreen } from "./app/home-screen";
 import { homeTestProps } from "./app/home-test-fixture";
 import { appTabs } from "./app/tabs";
@@ -95,7 +94,6 @@ it("has no removed route literals or front package imports in app source", () =>
 it.each(removedPages)("keeps %s out of navigation, home, search, and premium features", (page) => {
   const route = `/${page}`;
   expect(appTabs.map((item) => item.href)).not.toContain(route);
-  expect(featureNavItems.map((item) => item.href)).not.toContain(route);
   const homeHrefs = [...renderToStaticMarkup(createElement(HomeScreen, homeTestProps)).matchAll(/href="([^"]*)"/g)].map((match) => match[1]);
   expect(homeHrefs.length).toBeGreaterThan(0);
   expect(homeHrefs).not.toContain(route);
@@ -103,7 +101,6 @@ it.each(removedPages)("keeps %s out of navigation, home, search, and premium fea
   expect(Object.keys(premiumFeatures)).not.toContain(page);
 });
 
-it("keeps inbox out of app tabs and feature navigation", () => {
+it("keeps inbox out of app tabs", () => {
   expect(appTabs.map((item) => item.href)).not.toContain("/inbox");
-  expect(featureNavItems.map((item) => item.href)).not.toContain("/inbox");
 });

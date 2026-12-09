@@ -61,22 +61,12 @@ function walk(dir: string): string[] {
   return files;
 }
 
+const noSources: readonly string[] = [];
 const BASELINE = Object.freeze({
-  sources: Object.freeze([
-    "app/src/app/chat/home-community.tsx",
-    "app/src/app/chat/home-view.tsx",
-    "app/src/app/tab-bar.tsx",
-  ]),
+  sources: noSources,
   css: Object.freeze([
     "app/src/app/challenges/community-ui.css",
-    "app/src/app/chat/home-community.css",
-    "app/src/app/chat/home-customize.css",
-    "app/src/app/chat/home-view.css",
-    "app/src/app/feature-shell.css",
     "app/src/app/globals.css",
-    "app/src/app/reminders/reminders.css",
-    "app/src/app/search-bar.css",
-    "app/src/app/tab-bar.css",
   ]),
 });
 
@@ -107,6 +97,15 @@ function legacyCssProblems(
   const current = new Map([...scanned].map(([file, hits]) => [file, cssProblems(file, hits, [])]));
   return legacyProblems(files, baseline, current);
 }
+
+it.each([
+  ["unsorted", ["b.css", "a.css"], ["a.css", "b.css"], "Legacy paths must be sorted."],
+  ["duplicate", ["a.css", "a.css"], ["a.css", "b.css"], "Legacy paths must be unique."],
+  ["oversized", ["a.css", "b.css"], ["a.css"], "The legacy list must only shrink."],
+])("rejects an %s legacy list", (_label, files, baseline, problem) => {
+  const current = new Map(files.map((file): [string, unknown[]] => [file, [1]]));
+  expect(legacyProblems(files, baseline, current)).toContain(problem);
+});
 
 const failing: [string, string, RawStyleValue][] = [
   ["hex", ".x { color: #fff; }", "rawColor"],

@@ -104,7 +104,7 @@ describe("route boundary check", () => {
     ["community module", "../../community/plan"],
     ["@steve package", "@steve/triage"],
     ["api route", "../api/chat/route"],
-    ["root shell", "../feature-shell"],
+    ["root shell", "../home-screen"],
     ["alias outside routes", "@/ui/button"],
     ["node builtin", "node:path"],
   ])("allows a %s import", (_name, spec) => {
@@ -112,7 +112,7 @@ describe("route boundary check", () => {
   });
 
   it("ignores files outside route folders", () => {
-    expect(crossRouteImports("app/src/app/tab-bar.tsx", 'import { A } from "./challenges/community-ui";')).toEqual([]);
+    expect(crossRouteImports("app/src/app/app-nav.tsx", 'import { A } from "./challenges/community-ui";')).toEqual([]);
   });
 
   it("ignores import-like text in comments", () => {

@@ -13,11 +13,6 @@ export function tabIdFor(path: string): Tab["id"] | undefined {
   return appTabs.find((tab) => tab.href === path)?.id;
 }
 
-export function tabIndexFor(current: string): number | null {
-  const index = appTabs.findIndex((tab) => tab.href === current);
-  return index < 0 ? null : index;
-}
-
 export function isTabRoute(current: string): boolean {
   return tabIdFor(current) !== undefined;
 }
