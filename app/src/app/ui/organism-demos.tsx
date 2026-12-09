@@ -11,7 +11,7 @@ import { memoryFacts } from "../../profile/memory-facts";
 import { useProfileMemory } from "../../profile/use-profile-memory";
 import { Button, CardSurface, Heading, Icon, IconChip, Text, TimePill } from "../../ui/atoms";
 import { ListRow, StatCard } from "../../ui/molecules";
-import { ActionPanel, AgentStyle, AlanAppLink, BerriesButton, CardGrid, CardGridItem, ChallengeCard, ChallengeFriends, ChallengeHistory, ChallengeReset, CreateChallengeCard, CreateSheet, FindChallengeTeamCard, HeroHeader, JoinSheet, PartnerChallengeList, PillNav, ProfileChallenges, ProfileDetails, ProfileEditor, ProfileInvite, ProfileMembership, ProfileMemory, ProfilePlanSwitch, RewardsList, RewardsWallet, SegmentedControl, Sheet, AppointmentList, WeekStrip } from "../../ui/organisms";
+import { ActionPanel, AgentStyle, AlanAppLink, BerriesButton, CalendarActions, CardGrid, CardGridItem, ChallengeCard, ChallengeFriends, ChallengeHistory, ChallengeReset, CreateChallengeCard, CreateSheet, FindChallengeTeamCard, HeroHeader, JoinSheet, PartnerChallengeList, PillNav, ProfileChallenges, ProfileDetails, ProfileEditor, ProfileInvite, ProfileMembership, ProfileMemory, ProfilePlanSwitch, RewardsList, RewardsWallet, SegmentedControl, Sheet, AppointmentList, WeekStrip } from "../../ui/organisms";
 import { challengeDaysLabel, challengeFriendsSummary, challengeTeamsLabel, openingLines } from "../challenges/challenges-view";
 import { agendaAppointments } from "./agenda-fixtures";
 
@@ -167,6 +167,15 @@ export function OrganismDemos() {
           <AppointmentList groups={[]} title={t("gallery.agenda.card")} headingLevel={3} empty={{
             icon: "calendar", title: t("gallery.agenda.empty.title"), description: t("gallery.agenda.empty.description"),
           }} />
+        </div>
+      </CardSurface>
+      <CardSurface>
+        <div className="ui-gallery-stack" data-ui-preview="organisms/CalendarActions">
+          <CalendarActions
+            book={{ href: "/booking", title: t("agenda.book.title"), subtitle: t("agenda.book.subtitle") }}
+            reminders={{ href: "/reminders", title: t("reminders.link.title"), subtitle: t("reminders.link.subtitle") }}
+            sync={{ id: "gallery-calendar-sync", label: t("agenda.calendarSync.not-connected"), source: "scripted" }}
+          />
         </div>
       </CardSurface>
       <section className="ui-gallery-stack">

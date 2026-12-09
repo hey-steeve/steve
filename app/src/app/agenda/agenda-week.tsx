@@ -1,6 +1,7 @@
 "use client";
 
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import Link from "next/link";
+import { createContext, useContext, useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { useT } from "../../i18n";
 import { WeekStrip } from "../../ui/organisms";
 import type { AgendaWeekDay } from "./agenda-view";
@@ -83,6 +84,12 @@ export function AgendaWeekStrip({ days, previousWeek, nextWeek }: {
   const t = useT();
   const { selectedDay, selectDay, clearExport } = useAgendaWeek();
 
+  function onWeekClick(event: MouseEvent<HTMLAnchorElement>) {
+    if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey && event.button === 0) {
+      clearExport();
+    }
+  }
+
   function onSelect(id: string) {
     selectDay(id);
     const appointmentId = days.find((day) => day.id === id)?.firstAppointmentId;
@@ -95,8 +102,8 @@ export function AgendaWeekStrip({ days, previousWeek, nextWeek }: {
     <div className="ui-week-picker">
       <WeekStrip days={days} selectedId={selectedDay} onSelect={onSelect} label={t("agenda.week.label")} />
       <div className="ui-week-picker__navigation">
-        <a className="ui-text ui-text--caption" href={`/agenda?week=${previousWeek}`} onClick={clearExport}>{t("agenda.week.previous")}</a>
-        <a className="ui-text ui-text--caption" href={`/agenda?week=${nextWeek}`} onClick={clearExport}>{t("agenda.week.next")}</a>
+        <Link className="ui-text ui-text--caption" href={`/agenda?week=${previousWeek}`} prefetch={false} onClick={onWeekClick}>{t("agenda.week.previous")}</Link>
+        <Link className="ui-text ui-text--caption" href={`/agenda?week=${nextWeek}`} prefetch={false} onClick={onWeekClick}>{t("agenda.week.next")}</Link>
       </div>
     </div>
   );
