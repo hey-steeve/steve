@@ -6,6 +6,8 @@ import type { AgendaAppointment, AgendaData } from "./agenda-data";
 // UTC noon represents each Paris calendar date for arithmetic across DST changes.
 const calendarDate = (key: string) => new Date(`${key}T12:00:00Z`);
 const dayKey = (date: Date) => date.toISOString().slice(0, 10);
+const firstSelectableDay = calendarDate("1900-01-01");
+const lastSelectableDay = calendarDate("2100-12-31");
 
 function addDays(date: Date, count: number): Date {
   const shifted = new Date(date);
@@ -16,7 +18,14 @@ function addDays(date: Date, count: number): Date {
 function parseDay(value: string | string[] | undefined): Date | undefined {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return undefined;
   const date = calendarDate(value);
-  return Number.isFinite(date.getTime()) && dayKey(date) === value ? date : undefined;
+  if (!Number.isFinite(date.getTime()) || date < firstSelectableDay || date > lastSelectableDay) return undefined;
+  return dayKey(date) === value ? date : undefined;
+}
+
+function weekLinkDay(date: Date): string {
+  if (date < firstSelectableDay) return dayKey(firstSelectableDay);
+  if (date > lastSelectableDay) return dayKey(lastSelectableDay);
+  return dayKey(date);
 }
 
 export function agendaWeek(data: AgendaData, locale: Locale, today: string, week?: string | string[]) {
@@ -87,8 +96,8 @@ export function agendaWeek(data: AgendaData, locale: Locale, today: string, week
 
   return {
     selectedDay: dayKey(selected),
-    previousWeek: dayKey(addDays(monday, -7)),
-    nextWeek: dayKey(addDays(monday, 7)),
+    previousWeek: weekLinkDay(addDays(monday, -7)),
+    nextWeek: weekLinkDay(addDays(monday, 7)),
     range: format({ day: "numeric", month: "long", year: "numeric" }).formatRange(monday, addDays(monday, 6)),
     total: { value: number.format(count), caption: countCaption(count) },
     days: weekDays.map(({ day }) => day),

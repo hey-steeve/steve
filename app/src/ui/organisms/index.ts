@@ -3,6 +3,7 @@ import "./organisms.css";
 export { ActionLogTimeline, type ActionLogTimelineItem } from "./action-log-timeline";
 export { ActionPanel } from "./action-panel";
 export { BookingCallResult } from "./booking-call-result";
+export { CalendarActions } from "./calendar-actions";
 export { CallBar } from "./call-bar";
 export { CallPanel } from "./call-panel";
 export { CardGrid, CardGridItem } from "./card-grid";

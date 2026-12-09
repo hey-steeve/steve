@@ -1,8 +1,7 @@
 import { getLocale, getT } from "../../i18n/server";
 import { parisDay, readAgendaView } from "../../server/agenda/agenda-read.ts";
 import { getDemoRuntime } from "../../server/demo/demo-runtime.ts";
-import { AppointmentList } from "../../ui/organisms";
-import { CalendarActions } from "../../ui/organisms/calendar-actions";
+import { AppointmentList, CalendarActions } from "../../ui/organisms";
 import { TabTemplate } from "../../ui/templates";
 import { AppNav } from "../app-nav";
 import type { AgendaData } from "./agenda-data";

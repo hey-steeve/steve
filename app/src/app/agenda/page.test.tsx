@@ -267,6 +267,20 @@ it.each(["day selection", "week navigation", "unmount"])("ignores an export resp
   expect(screen.queryByRole("alert")).toBeNull();
 });
 
+it.each(["Semaine précédente", "Semaine suivante"])("keeps a pending export on modified clicks of %s", async (name) => {
+  const reply = deferExports();
+  await mount();
+  openExports();
+  fireEvent.click(exportButton());
+  const link = screen.getByRole("link", { name });
+  link.addEventListener("click", (event) => event.preventDefault());
+  for (const click of [{ metaKey: true }, { ctrlKey: true }, { shiftKey: true }, { altKey: true }, { button: 1 }]) {
+    fireEvent.click(link, click);
+  }
+  await reply(0, new Response(icsBody));
+  expect(downloads).toHaveLength(1);
+});
+
 it("only downloads the latest export when two responses resolve out of order", async () => {
   const reply = deferExports();
   await mount();

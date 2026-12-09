@@ -6,11 +6,15 @@
 
 .ui-tab-template { display: grid; }
 
-.ui-tab-screen {
+main:has(> .ui-tab-template) {
   display: grid;
-  grid-template-rows: auto 1fr;
+  min-block-size: 100vh;
   min-block-size: 100dvh;
   padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left);
+}
+
+.ui-tab-screen {
+  grid-template-rows: auto 1fr;
   background-color: var(--color-page);
 }
 
@@ -22,8 +26,15 @@
   background-color: var(--color-page);
 }
 
-.ui-tab-screen > .ui-tab-template { grid-template-rows: auto 1fr auto; }
-.ui-tab-screen .ui-sheet { padding-block-end: calc(var(--space-scale-4xl) * 3 + env(safe-area-inset-bottom)); }
+main > .ui-tab-template { grid-template-rows: auto 1fr auto; }
+main > .ui-tab-template > .ui-sheet { grid-row: 2; }
+main > .ui-tab-template > .ui-tab-template__nav { grid-row: 3; }
+main:not(.ui-tab-screen) > .ui-tab-template > .ui-sheet { align-content: start; }
+
+.ui-tab-screen .ui-sheet,
+main > .ui-tab-template > .ui-sheet:not(:last-child) {
+  padding-block-end: calc(var(--space-scale-4xl) * 3 + env(safe-area-inset-bottom));
+}
 
 .ui-tab-template__nav {
   position: sticky;

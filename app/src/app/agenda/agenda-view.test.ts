@@ -17,8 +17,30 @@ it("starts on Monday when initialDay is a Sunday", () => {
   ]);
 });
 
-it.each([["2026-02-31"], ["2026-12-3"], [["2026-12-07", "2026-12-14"]]])("ignores an invalid week query %j", (query) => {
-  expect(agendaWeek(empty, "fr", empty.initialDay, query).selectedDay).toBe(empty.initialDay);
+it.each([
+  ["0000-01-01"],
+  ["1899-12-31"],
+  ["2101-01-01"],
+  ["9999-12-31"],
+  ["2026-02-31"],
+  ["2026-12-3"],
+  ["not-a-date"],
+  [["2026-12-07"]],
+  [["2026-12-07", "2026-12-14"]],
+])("ignores an invalid week query %j and keeps four-digit link years", (query) => {
+  const { selectedDay, previousWeek, nextWeek } = agendaWeek(empty, "fr", empty.initialDay, query);
+  expect(selectedDay).toBe(empty.initialDay);
+  expect(previousWeek).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  expect(nextWeek).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+});
+
+it.each([
+  ["1900-01-01", "1900-01-01", "1900-01-08"],
+  ["2100-12-31", "2100-12-20", "2100-12-31"],
+])("accepts boundary day %s and keeps both week links in range", (query, previousWeek, nextWeek) => {
+  expect(agendaWeek(empty, "fr", empty.initialDay, query)).toMatchObject({
+    selectedDay: query, previousWeek, nextWeek,
+  });
 });
 
 it("formats both years in a week spanning the year boundary", () => {

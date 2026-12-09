@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 
+import { readFileSync } from "node:fs";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LocaleProvider } from "../../i18n";
@@ -18,6 +19,35 @@ const items = [
 const step = { current: 2, total: 4, label: "Step 2 of 4" };
 
 describe("TabTemplate", () => {
+  it("fills the page viewport with a flexible sheet row beneath the hero", () => {
+    const moduleUrl = import.meta.url;
+    const css = readFileSync(new URL("./templates.css", moduleUrl), "utf8");
+    const rules = new Map<string, Set<string>>();
+    for (const [, selectors = "", body = ""] of css.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+      const declarations = new Set(body.split(";").map((declaration) => declaration.trim().replace(/:\s*/, ": ")));
+      for (const selector of selectors.split(",")) rules.set(selector.trim(), declarations);
+    }
+
+    const expected = {
+      "main:has(> .ui-tab-template)": [
+        "display: grid", "min-block-size: 100vh", "min-block-size: 100dvh",
+        "padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left)",
+      ],
+      ".ui-tab-screen": ["grid-template-rows: auto 1fr"],
+      "main > .ui-tab-template": ["grid-template-rows: auto 1fr auto"],
+      "main > .ui-tab-template > .ui-sheet": ["grid-row: 2"],
+      "main > .ui-tab-template > .ui-tab-template__nav": ["grid-row: 3"],
+      "main:not(.ui-tab-screen) > .ui-tab-template > .ui-sheet": ["align-content: start"],
+      "main > .ui-tab-template > .ui-sheet:not(:last-child)": [
+        "padding-block-end: calc(var(--space-scale-4xl) * 3 + env(safe-area-inset-bottom))",
+      ],
+    };
+    for (const [selector, declarations] of Object.entries(expected)) {
+      const actual = rules.get(selector) ?? new Set<string>();
+      for (const declaration of declarations) expect(actual, selector).toContain(declaration);
+    }
+  });
+
   it("renders the hero and ordered sheet content before the nav slot", () => {
     render(
       <LocaleProvider locale="en">
