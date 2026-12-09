@@ -589,10 +589,10 @@ function ChatScreen(props: ChatPageProps & {
         send(draft);
       }}
       maxLength={chatRequestLimits.maxMessageChars}
-      placeholder={refining ? t("chat.directory.refinePlaceholder") : "Ask anything"}
-      label="Message for Steve"
-      attach={{ label: "Add an attachment" }}
-      action={composerAction(control)}
+      placeholder={refining ? t("chat.directory.refinePlaceholder") : t("chat.composer.placeholder")}
+      label={t("chat.composer.label")}
+      attach={{ label: t("chat.composer.attach") }}
+      action={composerAction(control, t)}
       onAction={dictate}
       actionDisabled={control.kind === "send" && exchange === "awaiting"}
     />
@@ -803,15 +803,15 @@ function isPartialTranscript(message: UiMessage): boolean {
   return message.role === "user" && message.transcript === "partial";
 }
 
-function composerAction(control: ComposerControl): ComposerProps["action"] {
+function composerAction(control: ComposerControl, t: ReturnType<typeof useT>): ComposerProps["action"] {
   if (control.kind === "send") {
-    return { kind: "send", label: "Send" };
+    return { kind: "send", label: t("chat.composer.send") };
   }
   return {
     kind: "dictate",
     listening: control.listening,
     supported: control.supported,
-    label: control.listening ? "Stop dictation" : control.supported ? "Dictate a message" : "Type a message",
+    label: t(control.listening ? "chat.composer.stopDictation" : control.supported ? "chat.composer.dictate" : "chat.composer.typeMessage"),
   };
 }
 

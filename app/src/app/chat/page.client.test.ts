@@ -60,8 +60,8 @@ function fieldIn(container: ParentNode): HTMLTextAreaElement {
   return field;
 }
 
-function sendButton(container: ParentNode): HTMLButtonElement {
-  const button = container.querySelector('button[aria-label="Send"]');
+function sendButton(container: ParentNode, locale: Locale = "fr"): HTMLButtonElement {
+  const button = container.querySelector(`button[aria-label="${catalogs[locale]["chat.composer.send"]}"]`);
   if (!(button instanceof HTMLButtonElement)) {
     throw new Error("missing send button");
   }
@@ -75,7 +75,7 @@ async function sendForReply(body: unknown, status: number, locale?: "fr" | "en")
     setField(fieldIn(container), "Hello");
   });
   await act(async () => {
-    sendButton(container).click();
+    sendButton(container, locale).click();
   });
   return container;
 }
@@ -211,7 +211,7 @@ it("traces a practitioner search live, then folds it above the result", async ()
     setField(fieldIn(container), "Je cherche un généraliste près de 75011");
   });
   await act(async () => {
-    sendButton(container).click();
+    sendButton(container, "en").click();
   });
   for (let tries = 0; tries < 20 && container.querySelector(".ui-thinking-trace__summary") === null; tries += 1) {
     await act(async () => {

@@ -9,7 +9,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { viewport } from "./chat/layout.js";
 import ChatPage from "./chat/chat-page.js";
 import { writingField } from "./chat/test-writing.js";
-import { createTranslator, LocaleProvider } from "../i18n";
+import { catalogs, createTranslator, LocaleProvider } from "../i18n";
 import { HomeScreen } from "./home-screen.js";
 import { homeFixture, homeStyles } from "./home-test-fixture.js";
 
@@ -66,7 +66,7 @@ it("paints the home screen and the chat screen with that flat page background", 
   await act(async () => {
     setField(field, "Hello");
   });
-  const send = view.container.querySelector('button[aria-label="Send"]');
+  const send = view.container.querySelector(`button[aria-label="${catalogs.fr["chat.composer.send"]}"]`);
   if (!(send instanceof HTMLButtonElement)) throw new Error("missing send button");
   await act(async () => send.click());
 
