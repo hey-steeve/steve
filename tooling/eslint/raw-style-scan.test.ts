@@ -69,7 +69,6 @@ const BASELINE = Object.freeze({
   ]),
   css: Object.freeze([
     "app/src/app/challenges/community-ui.css",
-    "app/src/app/chat/chat.css",
     "app/src/app/chat/home-community.css",
     "app/src/app/chat/home-customize.css",
     "app/src/app/chat/home-view.css",

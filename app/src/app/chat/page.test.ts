@@ -28,10 +28,6 @@ vi.mock("../../i18n/server", () => ({ getLocale: async () => "fr" }));
 const router = vi.hoisted(() => ({ replace: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 
-const chatCss = readFileSync(
-  path.join(process.cwd(), "app/src/app/chat/chat.css"),
-  "utf8",
-);
 const organismsCss = readFileSync(
   path.join(process.cwd(), "app/src/ui/organisms/organisms.css"),
   "utf8",
@@ -142,7 +138,7 @@ it("paints the Steve link on Home and the field in chat", async () => {
   const canvas = designTokens.color.canvas;
   const style = document.createElement("style");
   // happy-dom cannot resolve calc() on custom properties: the composer hairline is xs / 4 = 1px.
-  style.textContent = organismsCss.replaceAll("calc(var(--space-scale-xs) / 4)", "1px") + templatesCss + chatCss;
+  style.textContent = organismsCss.replaceAll("calc(var(--space-scale-xs) / 4)", "1px") + templatesCss;
   document.head.append(style);
   vi.stubGlobal(
     "fetch",
@@ -443,7 +439,7 @@ async function clickCallControl(container: ParentNode, selector: string) {
 
 it("fills each message avatar with its photo and drops the white frame", async () => {
   const style = document.createElement("style");
-  style.textContent = organismsCss + chatCss;
+  style.textContent = organismsCss;
   document.head.append(style);
   vi.stubGlobal(
     "fetch",
@@ -620,10 +616,10 @@ it("renders an assistant bubble without a model label, a speak button, or a foot
 });
 
 it("slides the column down on exit", () => {
-  expect(chatCss).toContain(
-    "animation: chat-column-out var(--motion-scene) var(--motion-ease) both;",
+  expect(organismsCss).toContain(
+    "animation: chat-column-out calc(var(--motion-duration-fast) * 2) var(--motion-easing-standard) both;",
   );
-  expect(chatCss).toContain("transform: translateY(var(--motion-shift));");
+  expect(organismsCss).toContain("transform: translateY(var(--space-scale-md));");
 });
 
 it("sends the draft when Enter is pressed", async () => {
@@ -1033,7 +1029,7 @@ it("pins the chat page to the visual viewport when the keyboard resizes it", asy
     value: 844,
   });
   const style = document.createElement("style");
-  style.textContent = chatCss;
+  style.textContent = organismsCss;
   document.head.append(style);
   try {
     const view = await mount();

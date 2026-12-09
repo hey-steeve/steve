@@ -213,8 +213,8 @@ describe("Composer", () => {
   });
 
   it("moves the border from the home field to its frame", () => {
-    expect(css).toMatch(/^\.ui-composer__field\s*\{[^}]*\bborder:\s*var\(--card-line\);/m);
-    expect(css).toMatch(/^\.ui-composer--home\s*\{[^}]*\bborder:\s*var\(--card-line\);/m);
+    expect(css).toMatch(/^\.ui-composer__field\s*\{[^}]*\bborder:\s*calc\(var\(--space-scale-xs\) \/ 4\) solid var\(--color-border\);/m);
+    expect(css).toMatch(/^\.ui-composer--home\s*\{[^}]*\bborder:\s*calc\(var\(--space-scale-xs\) \/ 4\) solid var\(--color-border\);/m);
     expect(css).toMatch(/^\.ui-composer--home \.ui-composer__field\s*\{[^}]*\bborder:\s*0;/m);
   });
 });

@@ -33,7 +33,6 @@ import { DirectoryWidget } from "./directory-widget";
 import { LiveTrace, TraceSummary } from "./thinking-trace";
 import { sleepDiscussPrompt } from "./discuss-prompts";
 import { runPractitionerSearch, type DirectoryResult } from "./search-practitioners";
-import "./chat.css";
 
 const disclaimer = "Steve is not a doctor and does not diagnose.";
 
