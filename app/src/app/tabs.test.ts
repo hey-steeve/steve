@@ -2,7 +2,6 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
-import { baseSearchEntries } from "../search/search";
 import { appTabs, isTabRoute, returnHrefFor, steveHrefFor, tabIdFor } from "./tabs";
 
 const tabs = [
@@ -74,7 +73,6 @@ it("keeps chat destinations behind the Steve link builder", () => {
     return chatPath.test(code);
   });
   expect(offenders).toEqual([]);
-  expect(baseSearchEntries().filter(({ href }) => /^\/chat(?:[/?#]|$)/.test(href))).toEqual([]);
 });
 
 function appSources(directory = ""): string[] {

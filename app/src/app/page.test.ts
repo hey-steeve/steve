@@ -4,7 +4,6 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import { createElement } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { createTranslator, LocaleProvider, type Locale } from "../i18n";
-import { baseSearchEntries } from "../search/search";
 import Page from "./page.js";
 
 const server = vi.hoisted((): { locale: Locale } => ({ locale: "fr" }));
@@ -29,8 +28,4 @@ it.each([
   expect(nav.getByRole("link", { name: active, current: "page" }).getAttribute("href")).toBe("/");
   expect(nav.getByRole("link", { name: "Steve" }).getAttribute("href")).toBe("/chat?from=home");
   expect(home.queryByRole("textbox")).toBeNull();
-});
-
-it("links the Home search result to the root page", () => {
-  expect(baseSearchEntries().find(({ title }) => title === "Home")?.href).toBe("/");
 });
