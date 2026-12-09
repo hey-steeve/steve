@@ -52,8 +52,9 @@ function parseAppointment(value: unknown): ConfirmedAppointment | undefined {
     confirmation["status"] !== "confirmed" ||
     typeof confirmation["reference"] !== "string" ||
     !isRecord(practitioner) ||
-    !hasKeys(practitioner, ["name"]) ||
-    typeof practitioner["name"] !== "string"
+    !hasKeys(practitioner, ["name"], ["specialty"]) ||
+    typeof practitioner["name"] !== "string" ||
+    (practitioner["specialty"] !== undefined && typeof practitioner["specialty"] !== "string")
   ) {
     return undefined;
   }
@@ -62,7 +63,10 @@ function parseAppointment(value: unknown): ConfirmedAppointment | undefined {
   return {
     id,
     confirmation: { status: "confirmed", reference: confirmation["reference"] },
-    practitioner: { name: practitioner["name"] },
+    practitioner:
+      typeof practitioner["specialty"] === "string"
+        ? { name: practitioner["name"], specialty: practitioner["specialty"] }
+        : { name: practitioner["name"] },
     startsAt,
     endsAt,
     location,

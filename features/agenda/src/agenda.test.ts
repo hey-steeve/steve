@@ -10,6 +10,7 @@ import {
   type AppointmentStorage,
   type ConfirmedAppointment,
 } from "./index.ts";
+import { copyAppointment } from "./copy.ts";
 
 const fixedClock: AgendaClock = {
   now: () => new Date("2026-11-26T10:15:30.000Z"),
@@ -410,5 +411,65 @@ describe("in-memory storage", () => {
     expect(storage.get("appointment-1")?.practitioner.name).toBe(
       "Dr Synthetic",
     );
+  });
+});
+
+describe("practitioner specialty", () => {
+  const withSpecialty = (specialty: string): AppointmentInput => ({
+    ...appointment(),
+    practitioner: { name: "Dr Synthetic", specialty },
+  });
+
+  it("accepts and returns the specialty", () => {
+    const { agenda } = makeAgenda();
+    const result = agenda.register(withSpecialty("Médecine générale"));
+    expect(result.status === "success" && result.value.practitioner).toEqual({
+      name: "Dr Synthetic",
+      specialty: "Médecine générale",
+    });
+  });
+
+  it("accepts a specialty of exactly the maximum length", () => {
+    const { agenda } = makeAgenda();
+    const result = agenda.register(withSpecialty("x".repeat(agendaLimits.specialtyLength)));
+    expect(result.status).toBe("success");
+  });
+
+  it.each([
+    ["empty", "", "required"],
+    ["blank", "   ", "required"],
+    ["null", null, "required"],
+    ["over-long", "x".repeat(agendaLimits.specialtyLength + 1), "too-long"],
+  ])("rejects a %s specialty with reason %s", (_name, value, reason) => {
+    const { agenda } = makeAgenda();
+    const input: AppointmentInput = JSON.parse(
+      JSON.stringify({ ...appointment(), practitioner: { name: "Dr Synthetic", specialty: value } }),
+    );
+    const result = agenda.register(input);
+    expect(result.status).toBe("error");
+    expect(result.status === "error" && result.error).toMatchObject({
+      kind: "validation",
+      field: "practitioner.specialty",
+      reason,
+    });
+  });
+
+  it("has no specialty key when the input has none", () => {
+    const { agenda, storage } = makeAgenda();
+    const result = agenda.register(appointment());
+    expect(result.status === "success" && result.value.practitioner).toEqual({ name: "Dr Synthetic" });
+    expect(Object.keys(storage.get("appointment-1")?.practitioner ?? {})).toEqual(["name"]);
+  });
+
+  it("keeps the specialty through a stored copy without aliasing", () => {
+    const { agenda, storage } = makeAgenda();
+    agenda.register(withSpecialty("Ophtalmologie"));
+    const stored = storage.get("appointment-1");
+    expect(stored?.practitioner.specialty).toBe("Ophtalmologie");
+    if (stored !== undefined) {
+      const copy = copyAppointment(stored);
+      expect(copy).toEqual(stored);
+      expect(copy.practitioner).not.toBe(stored.practitioner);
+    }
   });
 });

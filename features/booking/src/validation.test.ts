@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { copyValidRequest, isValidWindow } from "./validation.ts";
+import { copyValidCandidate, copyValidRequest, isValidWindow } from "./validation.ts";
 
 function window(startsAt: string) {
   return { startsAt, endsAt: "2100-12-31T23:00:00Z" };
@@ -61,5 +61,37 @@ describe("isValidWindow calendar dates (BC-89)", () => {
     };
     expect(copyValidRequest(changing).requestId).toBe("r");
     expect(reads).toBe(1);
+  });
+});
+
+describe("copyValidCandidate specialty", () => {
+  const base = { practitionerId: "p1", displayName: "Dr Synthetic" };
+
+  it("keeps a specialty and omits the key otherwise", () => {
+    expect(copyValidCandidate({ ...base, specialty: "Ophtalmologie" })).toEqual({ ...base, specialty: "Ophtalmologie" });
+    expect(Object.keys(copyValidCandidate(base))).toEqual(["practitionerId", "displayName"]);
+  });
+
+  it.each([
+    ["Ophtalmologie", "Ophtalmologie"],
+    [undefined, undefined],
+  ])("reads specialty once and keeps the validated value (%s)", (first, kept) => {
+    let reads = 0;
+    const changing = { ...base };
+    Object.defineProperty(changing, "specialty", {
+      enumerable: true,
+      get() {
+        reads += 1;
+        return reads === 1 ? first : "";
+      },
+    });
+    const copy = copyValidCandidate(changing);
+    expect(reads).toBe(1);
+    expect(copy.specialty).toBe(kept);
+    expect("specialty" in copy).toBe(kept !== undefined);
+  });
+
+  it("rejects an empty specialty", () => {
+    expect(() => copyValidCandidate({ ...base, specialty: " " })).toThrow(TypeError);
   });
 });

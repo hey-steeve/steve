@@ -37,7 +37,7 @@ const validateBoundedText = (
   field: ValidationField,
   maximumLength: number,
 ): AgendaResult<string> => {
-  if (value === undefined || value.trim().length === 0) {
+  if (typeof value !== "string" || value.trim().length === 0) {
     return validationError(field, "required");
   }
 
@@ -143,6 +143,20 @@ export const validateAppointment = (
     return practitionerName;
   }
 
+  let practitioner: ConfirmedAppointment["practitioner"] = { name: practitionerName.value };
+  const rawSpecialty = input.practitioner.specialty;
+  if (rawSpecialty !== undefined) {
+    const specialty = validateBoundedText(
+      rawSpecialty,
+      "practitioner.specialty",
+      agendaLimits.specialtyLength,
+    );
+    if (specialty.status === "error") {
+      return specialty;
+    }
+    practitioner = { name: practitionerName.value, specialty: specialty.value };
+  }
+
   const startsAt = validateDateTime(input.startsAt, "startsAt");
   if (startsAt.status === "error") {
     return startsAt;
@@ -170,7 +184,7 @@ export const validateAppointment = (
     return success({
       id: id.value,
       confirmation: { status: "confirmed", reference: reference.value },
-      practitioner: { name: practitionerName.value },
+      practitioner,
       startsAt: input.startsAt,
       endsAt: input.endsAt,
       location: { kind: "physical", address: address.value },
@@ -190,7 +204,7 @@ export const validateAppointment = (
     return success({
       id: id.value,
       confirmation: { status: "confirmed", reference: reference.value },
-      practitioner: { name: practitionerName.value },
+      practitioner,
       startsAt: input.startsAt,
       endsAt: input.endsAt,
       location: { kind: "remote", label: label.value },
@@ -200,7 +214,7 @@ export const validateAppointment = (
   return success({
     id: id.value,
     confirmation: { status: "confirmed", reference: reference.value },
-    practitioner: { name: practitionerName.value },
+    practitioner,
     startsAt: input.startsAt,
     endsAt: input.endsAt,
     location: { kind: "remote" },

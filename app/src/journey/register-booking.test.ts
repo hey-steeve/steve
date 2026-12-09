@@ -56,6 +56,19 @@ function listOf(agenda: Agenda) {
 }
 
 describe("registerConfirmedBooking", () => {
+  it("carries the candidate specialty to the appointment, and none otherwise", async () => {
+    const withSpecialty = candidates.map((item, i) => (i === 0 ? { ...item, specialty: "Ophtalmologie" } : item));
+    for (const [list, practitioner] of [
+      [withSpecialty, { name: "Dr Synthetic One", specialty: "Ophtalmologie" }],
+      [candidates, { name: "Dr Synthetic One" }],
+    ] as const) {
+      const agenda = createAgenda({ storage: new InMemoryAppointmentStorage(), clock });
+      const booking = await book([confirmedSteps], [...list]);
+      await registerConfirmedBooking({ booking, location }, { agenda, actionLog: recordingLog().writer, clock });
+      expect(listOf(agenda).map((item) => item.practitioner)).toEqual([practitioner]);
+    }
+  });
+
   it("creates one calendar entry and one log entry for a confirmed booking", async () => {
     const agenda = createAgenda({ storage: new InMemoryAppointmentStorage(), clock });
     const log = recordingLog();

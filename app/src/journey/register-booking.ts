@@ -24,7 +24,7 @@ export async function registerConfirmedBooking(
 
   const requestId = booking.requestId;
   const confirmationId = booking.confirmationId;
-  const practitionerName = booking.practitioner.displayName;
+  const { displayName: practitionerName, specialty } = booking.practitioner;
   const startsAt = booking.slot.startsAt;
   const endsAt = booking.slot.endsAt;
 
@@ -38,7 +38,7 @@ export async function registerConfirmedBooking(
   const registered = agenda.register({
     id,
     confirmation: { status: "confirmed", reference: confirmationId },
-    practitioner: { name: practitionerName },
+    practitioner: specialty === undefined ? { name: practitionerName } : { name: practitionerName, specialty },
     startsAt,
     endsAt,
     location,

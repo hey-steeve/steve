@@ -1,4 +1,5 @@
 /** Server only. Books the practitioner picked by RPPS: gate, resolve, scripted call, persist. */
+import { agendaLimits } from "@steve/agenda";
 import { ScriptedPracticeCaller } from "@steve/booking";
 import type { ScriptedPracticeStep } from "@steve/booking";
 import type { Plan } from "../../community/plan-cookie.ts";
@@ -65,7 +66,13 @@ export async function bookSelectedPractitioner(input: unknown, deps: BookSelecte
     const now = await deps.demo.now();
     const { day, window, slot } = tomorrowSlot(now);
     const requestId = `${practitioner.rpps}-${day.replaceAll("-", "")}T1000`;
-    const candidate = { practitionerId: practitioner.rpps, displayName: `${practitioner.firstName} ${practitioner.lastName}` };
+    const label = practitioner.specialtyLabel;
+    const specialtyFits = label.trim().length > 0 && label.trim().length <= agendaLimits.specialtyLength;
+    const candidate = {
+      practitionerId: practitioner.rpps,
+      displayName: `${practitioner.firstName} ${practitioner.lastName}`,
+      ...(specialtyFits ? { specialty: label.trim() } : {}),
+    };
     const caller = new ScriptedPracticeCaller([{ practitionerId: practitioner.rpps, steps: steps(parsed.scenario, `DEMO-${requestId}`, slot) }]);
     const { line, postalCode, city } = practitioner.address;
     const address = `${line === undefined ? "" : `${line}, `}${postalCode} ${city}`;

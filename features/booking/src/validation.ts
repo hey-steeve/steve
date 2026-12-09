@@ -27,15 +27,27 @@ export function copyValidRequest(request: AppointmentRequest): AppointmentReques
 export function copyValidCandidate(
   candidate: PractitionerCandidate,
 ): PractitionerCandidate {
+  if (!isRecord(candidate)) {
+    throw new TypeError("Invalid practitioner candidate");
+  }
+
+  const practitionerId = candidate.practitionerId;
+  const displayName = candidate.displayName;
+  const specialty = candidate.specialty;
+
   if (
-    !isRecord(candidate) ||
-    !isNonEmptyString(candidate.practitionerId) ||
-    !isNonEmptyString(candidate.displayName)
+    !isNonEmptyString(practitionerId) ||
+    !isNonEmptyString(displayName) ||
+    (specialty !== undefined && !isNonEmptyString(specialty))
   ) {
     throw new TypeError("Invalid practitioner candidate");
   }
 
-  return copyPractitioner(candidate);
+  return {
+    practitionerId,
+    displayName,
+    ...(specialty === undefined ? {} : { specialty }),
+  };
 }
 
 export function isValidWindow(value: unknown): value is AppointmentWindow {
@@ -80,9 +92,13 @@ export function copyRequest(request: AppointmentRequest): AppointmentRequest {
 export function copyPractitioner(
   practitioner: PractitionerCandidate,
 ): PractitionerCandidate {
+  const practitionerId = practitioner.practitionerId;
+  const displayName = practitioner.displayName;
+  const specialty = practitioner.specialty;
   return {
-    practitionerId: practitioner.practitionerId,
-    displayName: practitioner.displayName,
+    practitionerId,
+    displayName,
+    ...(specialty === undefined ? {} : { specialty }),
   };
 }
 

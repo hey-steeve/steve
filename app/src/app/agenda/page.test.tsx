@@ -23,6 +23,7 @@ vi.mock("../../server/agenda/agenda-read.ts", async (original) => ({
 const alpha: AgendaAppointment = {
   id: "demo:alpha",
   practitionerName: "Dr Synthetic Alpha",
+  specialty: "Médecine générale",
   startsAt: "2026-12-08T08:30:00Z",
   endsAt: "2026-12-08T09:00:00Z",
   location: { kind: "physical", address: "12 rue Synthétique\n75011 Paris" },
@@ -182,6 +183,20 @@ it("uses the English catalog and locale for dates, times, and provenance", async
   expect(card(beta.practitionerName).getByText("Reminder").parentElement?.textContent).toBe("Reminder · Tomorrow at 09:00");
   expect(card(beta.practitionerName).getByText("Video consultation")).toBeDefined();
   expect(screen.getAllByText("Demo")).toHaveLength(2);
+});
+
+it.each([
+  ["fr", "Consultation en vidéo"],
+  ["en", "Video consultation"],
+] as const)("shows the directory specialty under the practitioner in %s and omits the line when missing", async (locale, remoteLabel) => {
+  await mount(locale);
+  const alphaHeading = card(alpha.practitionerName).getByRole("heading", { name: alpha.practitionerName });
+  expect(alphaHeading.nextElementSibling?.textContent).toBe("Médecine générale");
+  expect(alphaHeading.nextElementSibling?.nextElementSibling?.textContent).toBe("12 rue Synthétique\n75011 Paris");
+
+  const betaHeading = card(beta.practitionerName).getByRole("heading", { name: beta.practitionerName });
+  expect(betaHeading.nextElementSibling?.textContent).toBe(remoteLabel);
+  expect(betaHeading.nextElementSibling?.nextElementSibling).toBeNull();
 });
 
 it("links to adjacent weeks and renders the requested week with its own count and appointments", async () => {

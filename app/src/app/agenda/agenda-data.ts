@@ -11,6 +11,7 @@ export type AgendaAppointment = {
   readonly startsAt: string;
   readonly endsAt: string;
   readonly practitionerName: string;
+  readonly specialty?: string;
   readonly location: AgendaLocation;
   readonly source: AgendaSource;
 };

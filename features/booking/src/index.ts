@@ -48,6 +48,7 @@ export interface AppointmentRequest {
 export interface PractitionerCandidate {
   readonly practitionerId: string;
   readonly displayName: string;
+  readonly specialty?: string;
 }
 
 export interface ConfirmedSlot {

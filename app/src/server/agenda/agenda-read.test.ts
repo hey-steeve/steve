@@ -33,6 +33,21 @@ describe("readAgendaView", () => {
     }
   });
 
+  it("exposes the seeded specialty labels", async () => {
+    const view = await readAgendaView(make());
+    expect(view.appointments.map((item) => item.specialty)).toEqual(["Médecine générale", "Dermatologie et vénéréologie", "Ophtalmologie"]);
+  });
+
+  it("has no specialty key for an appointment stored without one", async () => {
+    const runtime = make();
+    await runtime.ready;
+    await runtime.mutate((r) => r.agenda.register({ ...first, id: "demo-apt-none", practitioner: { name: "Dr Synthetic Delta" } }));
+    const view = await readAgendaView(runtime);
+    const entry = view.appointments.find((item) => item.id === "demo-apt-none");
+    expect(entry).toBeDefined();
+    expect(entry !== undefined && "specialty" in entry).toBe(false);
+  });
+
   it("carries a scripted calendar sync status", async () => {
     const { calendarSync } = await readAgendaView(make());
     expect(calendarSync).toMatchObject({ source: "scripted", state: "not-connected" });
