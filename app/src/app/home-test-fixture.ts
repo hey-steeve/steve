@@ -22,6 +22,7 @@ export const homeFixture: HomeData = {
 export const homeTestProps = { data: homeFixture, firstName: "Peter", locale: "fr", t: createTranslator("fr") } as const;
 
 export const homeStyles = [
+  "../ui/tokens/colors.css",
   "./globals.css",
   "../ui/atoms/atoms.css",
   "../ui/molecules/molecules.css",

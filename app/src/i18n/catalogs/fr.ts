@@ -173,6 +173,8 @@ export const fr = {
   "chat.callSteve": "Lancer un chat vocal",
   "chat.endConversation": "Terminer la conversation",
   "chat.demoReplies": "Mode démo : réponses simulées",
+  "chat.typing": "Steve écrit…",
+  "chat.newMessage": "Nouveau message",
   "chat.composer.placeholder": "Posez votre question",
   "chat.composer.label": "Message pour Steve",
   "chat.composer.attach": "Ajouter une pièce jointe",

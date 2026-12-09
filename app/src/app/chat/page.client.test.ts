@@ -109,7 +109,7 @@ it.each([
   const calls = numbers.length ? numbers.map((number) => ({ type: "call", number })) : undefined;
   const container = await sendForReply({ reply, mocked: true, model: "mock", calls }, 200);
 
-  expect(container.querySelector(".chat-agent-text")?.textContent).toBe(reply);
+  expect(container.querySelector(".ui-chat-agent-text")?.textContent).toBe(reply);
   expectCallActions(container, ".ui-transcript__row--agent", numbers);
 });
 
@@ -139,18 +139,36 @@ it.each([
   );
 });
 
-it("keeps the emergency text and Call labels in English with French chrome", async () => {
+it.each(locales)("preserves the exact emergency copy, links and order in %s", async (locale) => {
   const error = `${call3114Now} ${call15Now}`;
   const calls = [{ type: "call", number: "3114" }, { type: "call", number: "15" }];
-  const container = await sendForReply({ error, calls }, 502, "fr");
+  const container = await sendForReply({ error, calls }, 502, locale);
 
-  expect(container.querySelector('[role="alert"]')?.textContent).toBe(error);
+  expect(container.querySelector('[role="alert"]')?.textContent).toBe(
+    "Thank you for telling me, it matters. You don't have to go through this alone. You can call 3114, it's free, 24/7, and someone will listen. I'm here too. " +
+    "What you're describing could be serious, and I'd rather we take no risks. Call 15 now, they're there for this, day and night. I'm staying with you.",
+  );
   expectCallActions(container, ".ui-transcript__row--error", ["3114", "15"]);
+  const actions = container.querySelector(".chat-emergency-calls");
+  expect(actions?.textContent).toBe("Call 3114Call 15");
+  expect([...(actions?.children ?? [])].map((link) => [
+    link.tagName, link.textContent, link.getAttribute("href"),
+  ])).toEqual([
+    ["A", "Call 3114", "tel:3114"],
+    ["A", "Call 15", "tel:15"],
+  ]);
   const body = container.querySelector(".ui-transcript__row--error .ui-transcript__body");
   expect([...(body?.children ?? [])].map((child) => child.getAttribute("role") ?? child.className)).toEqual([
     "alert",
     "chat-emergency-calls",
   ]);
+});
+
+it.each(locales)("preserves the exact disclaimer in %s", async (locale) => {
+  const container = await renderPage(locale);
+  expect(container.querySelector(".chat-disclaimer")?.textContent).toBe(
+    "Steve is not a doctor and does not diagnose.",
+  );
 });
 
 it("preserves the 500 error text and hides valid call actions", async () => {
@@ -162,7 +180,10 @@ it("preserves the 500 error text and hides valid call actions", async () => {
   expectCallActions(container, ".ui-transcript__row--error", []);
 });
 
-it("shows a typing indicator for a plain reply and attaches no trace", async () => {
+it.each([
+  { locale: "fr", label: "Steve écrit…" },
+  { locale: "en", label: "Steve is typing" },
+] as const)("shows the typing indicator in $locale for a plain reply and attaches no trace", async ({ locale, label }) => {
   const pending: Array<(value: Response | PromiseLike<Response>) => void> = [];
   vi.stubGlobal(
     "fetch",
@@ -173,18 +194,19 @@ it("shows a typing indicator for a plain reply and attaches no trace", async () 
         }),
     ),
   );
-  const container = await renderPage();
+  const container = await renderPage(locale);
 
   await act(async () => {
     setField(fieldIn(container), "Hello");
   });
   act(() => {
-    sendButton(container).click();
+    sendButton(container, locale).click();
   });
 
-  const typing = container.querySelector('[aria-label="Steve is typing"]');
+  const typing = container.querySelector(".ui-chat-typing[role='status']");
+  expect(typing?.getAttribute("aria-label")).toBe(label);
   expect(typing?.getAttribute("aria-live")).toBe("polite");
-  expect(typing?.querySelectorAll(".chat-dot")).toHaveLength(3);
+  expect(typing?.querySelectorAll(".ui-chat-dot")).toHaveLength(3);
   expect(container.querySelector(".ui-thinking-trace")).toBeNull();
 
   const finish = pending[0];
@@ -197,7 +219,7 @@ it("shows a typing indicator for a plain reply and attaches no trace", async () 
     finish(reply);
   });
 
-  expect(container.querySelector('[aria-label="Steve is typing"]')).toBeNull();
+  expect(container.querySelector(".ui-chat-typing")).toBeNull();
   expect(container.textContent).toContain("D'accord.");
   expect(container.querySelector(".ui-thinking-trace__summary")).toBeNull();
 });
@@ -374,11 +396,11 @@ it("keeps the transcript after finishing and clears it for the next conversation
     "en",
   );
 
-  const finish = container.querySelector("header .chat-finish");
+  const finish = container.querySelector("header .ui-chat-finish");
   if (!(finish instanceof HTMLButtonElement)) {
     throw new Error("Missing finish action in the chat header");
   }
-  expect(container.querySelector(".chat-dock .chat-finish")).toBeNull();
+  expect(container.querySelector(".chat-dock .ui-chat-finish")).toBeNull();
 
   await act(async () => finish.click());
 

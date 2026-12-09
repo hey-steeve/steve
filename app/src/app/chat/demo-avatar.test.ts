@@ -52,7 +52,7 @@ it("shows the demo photo on the user message avatar", async () => {
   const send = view.container.querySelector(`button[aria-label="${catalogs.fr["chat.composer.send"]}"]`);
   if (!(send instanceof HTMLButtonElement)) throw new Error("missing send button");
   await act(async () => send.click());
-  const avatar = view.container.querySelector(".ui-transcript__row--user .chat-avatar-user");
+  const avatar = view.container.querySelector(".ui-transcript__row--user .ui-chat-avatar-user");
   const photo = avatar?.querySelector("img");
   if (!(avatar instanceof HTMLElement) || !(photo instanceof HTMLImageElement)) {
     throw new Error("missing user avatar photo");

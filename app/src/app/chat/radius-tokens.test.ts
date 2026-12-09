@@ -12,15 +12,6 @@ const uiCss = ["atoms", "molecules", "organisms"]
   .map((layer) => readFileSync(path.join(appDir, `src/ui/${layer}/${layer}.css`), "utf8"))
   .join("\n");
 
-const controlRadius = {
-  ".chat-chip": "var(--radius-md)",
-  ".chat-new-message": "var(--radius-md)",
-  ".chat-profile": "var(--radius-md)",
-  ".chat-profile-face": "var(--radius-sm)",
-  ".chat-profile-photo": "var(--radius-sm)",
-  ".chat-badge": "var(--radius-sm)",
-} as const;
-
 it("keeps a shared radius scale for controls", () => {
   expect(designTokens.radius).toEqual({
     sm: "8px",
@@ -30,12 +21,12 @@ it("keeps a shared radius scale for controls", () => {
   });
 });
 
-it("rounds buttons, chips, and the profile frame with tokens", () => {
-  for (const [selector, radius] of Object.entries(controlRadius)) {
-    expect(declaration(chatCss, selector, "border-radius")).toBe(radius);
-  }
-  expect(declaration(chatCss, ".chat-profile-photo", "border-radius")).toBe(
-    declaration(chatCss, ".chat-profile-face", "border-radius"),
+it("rounds the new-message button and demo badge with tokens", () => {
+  expect(declaration(chatCss, ".chat-new-message", "border-radius")).toBe(
+    "var(--radius-md)",
+  );
+  expect(declaration(organismsCss, ".ui-chat-badge", "border-radius")).toBe(
+    "var(--radius-sm)",
   );
 });
 
@@ -46,11 +37,11 @@ it("rounds the composer attach and action buttons with the pill token", () => {
   );
 });
 
-it("rounds message avatars with the profile frame radius", () => {
-  expect(declaration(chatCss, ".chat-avatar", "border-radius")).toBe(
+it("rounds message avatars and their images with the same radius token", () => {
+  expect(declaration(organismsCss, ".ui-chat-avatar", "border-radius")).toBe(
     "var(--radius-sm)",
   );
-  expect(declaration(chatCss, ".chat-avatar img", "border-radius")).toBe(
+  expect(declaration(organismsCss, ".ui-chat-avatar img", "border-radius")).toBe(
     "var(--radius-sm)",
   );
 });

@@ -5,19 +5,13 @@ import path from "node:path";
 import { designTokens } from "@steve/shared";
 import { afterEach, expect, it } from "vitest";
 
-const chatCss = readFileSync(
-  path.join(process.cwd(), "app/src/app/chat/chat.css"),
-  "utf8",
-);
 const organismsCss = readFileSync(
   path.join(process.cwd(), "app/src/ui/organisms/organisms.css"),
   "utf8",
 );
 
-// The Transcript organism owns the user, agent and error bubbles. Typing stays a chat rule.
-const bubbleClasses = ["ui-message-bubble", "chat-typing"] as const;
-const bubbleCss = { "ui-message-bubble": organismsCss, "chat-typing": chatCss } as const;
-const bubblePad = { "ui-message-bubble": "var(--space-scale-md)", "chat-typing": "var(--space-3)" } as const;
+const bubbleClasses = ["ui-message-bubble", "ui-chat-typing"] as const;
+const bubblePad = { "ui-message-bubble": "var(--space-scale-md)", "ui-chat-typing": "var(--space-3)" } as const;
 
 
 afterEach(() => {
@@ -29,13 +23,13 @@ afterEach(() => {
 it("declares the 12px space token on every side of each chat bubble", () => {
   expect(designTokens.space[3]).toBe("12px");
   for (const className of bubbleClasses) {
-    expect(paddings(bubbleCss[className], `.${className}`)).toEqual([bubblePad[className]]);
+    expect(paddings(organismsCss, `.${className}`)).toEqual([bubblePad[className]]);
   }
 });
 
 it("applies --space-3 on every side of a chat bubble", () => {
   const style = document.createElement("style");
-  style.textContent = organismsCss + chatCss;
+  style.textContent = organismsCss;
   document.head.append(style);
   document.documentElement.style.setProperty("--space-3", designTokens.space[3]);
   document.documentElement.style.setProperty("--space-scale-md", designTokens.spaceScale.md);
