@@ -30,20 +30,7 @@ const forcedEslint = new ESLint({
   },
 });
 
-const BASELINE = Object.freeze([
-  "app/src/app/agenda/demo-reminder-schedule.ts",
-  "app/src/app/chat/agent-call-bar.tsx",
-  "app/src/app/chat/chat-page.tsx",
-  "app/src/app/chat/home-community.tsx",
-  "app/src/app/chat/home-customize.tsx",
-  "app/src/app/chat/home-view.tsx",
-  "app/src/app/feature-shell.tsx",
-  "app/src/app/layout.tsx",
-  "app/src/app/reminders/reminders-client.tsx",
-  "app/src/app/search-bar.tsx",
-  "app/src/app/tab-bar.tsx",
-  "app/src/app/tabs.ts",
-]);
+const BASELINE = Object.freeze(["app/src/app/layout.tsx"]);
 
 function legacyProblems(files: readonly string[], baseline: readonly string[], current: ReadonlyMap<string, number>) {
   const problems: string[] = [];
@@ -85,6 +72,15 @@ function expectFrontSourceResults(files: string[], results: ESLint.LintResult[],
     ? [] : hits.map(({ line, column, message }) => `${file}:${line}:${column} ${message}`));
   expect(errors, errors.join("\n")).toEqual([]);
 }
+
+it.each([
+  ["unsorted", ["b.ts", "a.ts"], ["a.ts", "b.ts"], "Legacy paths must be sorted."],
+  ["duplicate", ["a.ts", "a.ts"], ["a.ts", "b.ts"], "Legacy paths must be unique."],
+  ["oversized", ["a.ts", "b.ts"], ["a.ts"], "The legacy list must only shrink."],
+])("rejects an %s legacy list", (_label, files, baseline, problem) => {
+  const current = new Map(files.map((file): [string, number] => [file, 1]));
+  expect(legacyProblems(files, baseline, current)).toContain(problem);
+});
 
 it("requires removing a clean legacy entry", () => {
   const file = "app/src/ui/atoms/clean.ts";
