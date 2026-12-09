@@ -5,7 +5,6 @@ import { designTokens } from "@steve/shared";
 import { expect, it } from "vitest";
 
 const appDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
-const chatCss = readFileSync(path.join(appDir, "src/app/chat/chat.css"), "utf8");
 const organismsCss = readFileSync(path.join(appDir, "src/ui/organisms/organisms.css"), "utf8");
 const homeCss = readFileSync(path.join(appDir, "src/app/globals.css"), "utf8");
 const uiCss = ["atoms", "molecules", "organisms"]
@@ -22,7 +21,7 @@ it("keeps a shared radius scale for controls", () => {
 });
 
 it("rounds the new-message button and demo badge with tokens", () => {
-  expect(declaration(chatCss, ".chat-new-message", "border-radius")).toBe(
+  expect(declaration(organismsCss, ".chat-new-message", "border-radius")).toBe(
     "var(--radius-md)",
   );
   expect(declaration(organismsCss, ".ui-chat-badge", "border-radius")).toBe(
@@ -47,7 +46,7 @@ it("rounds message avatars and their images with the same radius token", () => {
 });
 
 it("rejects a raw border-radius length in chat and home styles", () => {
-  const offenders = [...rawBorderRadius(chatCss), ...rawBorderRadius(organismsCss), ...rawBorderRadius(homeCss)];
+  const offenders = [...rawBorderRadius(organismsCss), ...rawBorderRadius(homeCss)];
   expect(offenders).toEqual([]);
 });
 

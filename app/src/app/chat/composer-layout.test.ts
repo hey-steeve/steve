@@ -16,20 +16,17 @@ vi.mock("next/font/local", () => ({
 vi.mock("../../i18n/server", () => ({ getLocale: async () => "en" }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({}) }));
 
-const chatCss = readFileSync(
-  path.join(process.cwd(), "app/src/app/chat/chat.css"),
-  "utf8",
-);
 // The Composer organism and the Button atom own the composer layout now.
 const organismsCss = readFileSync(
   path.join(process.cwd(), "app/src/ui/organisms/organisms.css"),
   "utf8",
 );
 const atomsCss = readFileSync(path.join(process.cwd(), "app/src/ui/atoms/atoms.css"), "utf8");
-const layoutCss = atomsCss + organismsCss + chatCss;
-// happy-dom cannot resolve calc() on custom properties. The hairline is a quarter of the xs space token.
+const layoutCss = atomsCss + organismsCss;
+// happy-dom cannot resolve the hairline calculation. It is a quarter of the xs space token.
 const hairline = `${Number.parseFloat(designTokens.spaceScale.xs) / 4}px`;
-const paintedCss = atomsCss + organismsCss.replaceAll("calc(var(--space-scale-xs) / 4)", hairline) + chatCss;
+const paintedCss = atomsCss + organismsCss.replaceAll("calc(var(--space-scale-xs) / 4)", hairline);
+const hairlineBorder = "calc(var(--space-scale-xs) / 4) solid var(--color-border)";
 
 Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
 
@@ -73,15 +70,13 @@ it("keeps attach and mic as siblings outside the bordered field", async () => {
 it("keeps the home field border on the shared composer frame", () => {
   expect(declaration(organismsCss, ".ui-composer--home .ui-composer__field", "border")).toBe("0");
   expect(declaration(organismsCss, ".ui-composer--home", "border")).toBe(
-    "var(--card-line)",
+    hairlineBorder,
   );
 });
 
 it("keeps the composer hairline at 1px", () => {
   expect(hairline).toBe("1px");
-  expect(declaration(organismsCss, ".ui-composer", "--card-line")).toBe(
-    "calc(var(--space-scale-xs) / 4) solid var(--color-border)",
-  );
+  expect(declaration(organismsCss, ".ui-composer__field", "border")).toBe(hairlineBorder);
 });
 
 it("rounds the composer field with the large radius token", () => {
@@ -116,6 +111,7 @@ it("keeps the composer controls from overlapping at 320", () => {
   const homeFieldWidth =
     viewport - homeComposerPadding.left - homeComposerPadding.right - homeAction - homeGap;
   expect(homeFieldWidth).toBeGreaterThan(0);
+  expect(homeFieldWidth).toBe(252);
 
   const chat = composerFrame({ css: layoutCss, viewport, place: "chat" });
   expect(chat.overlaps).toBe(false);
@@ -123,6 +119,7 @@ it("keeps the composer controls from overlapping at 320", () => {
   expect(chat.plus.right).toBeLessThanOrEqual(chat.field.left);
   expect(chat.field.right).toBeLessThanOrEqual(chat.action.left);
   expect(chat.field.right).toBeGreaterThan(chat.field.left);
+  expect(chat.field.right - chat.field.left).toBe(184);
   expect(centerY(chat.plus)).toBe(centerY(chat.field));
   expect(centerY(chat.action)).toBe(centerY(chat.field));
 });
@@ -290,7 +287,7 @@ function rowBox(
       resolve(declaration(css, ".chat-sheet", "margin-right"), tokens) + pad.right + dock.right;
     return { left, width: viewport - left - right };
   }
-  const dock = horizontal(declaration(css, ".chat-dock", "padding"), tokens);
+  const dock = horizontal(declaration(css, ".chat-page .chat-dock", "padding"), tokens);
   return { left: dock.left, width: viewport - dock.left - dock.right };
 }
 
@@ -338,15 +335,8 @@ function pageTokens(css: string): Map<string, number> {
   for (const [name, value] of Object.entries(designTokens.spaceScale)) {
     tokens.set(`--space-scale-${name}`, Number.parseFloat(value));
   }
-  const body = ruleBody(css, ".chat-page");
-  for (const match of body.matchAll(/(--[a-z0-9-]+):\s*(\d+(?:\.\d+)?)px/g)) {
-    const name = match[1];
-    const value = match[2];
-    if (name === undefined || value === undefined) {
-      continue;
-    }
-    tokens.set(name, Number(value));
-  }
+  const pagePad = "--ui-chat-page-pad";
+  tokens.set(pagePad, resolve(declaration(css, ".chat-page", pagePad), tokens));
   return tokens;
 }
 
@@ -451,15 +441,6 @@ function optionalDeclaration(css: string, selector: string, property: string): s
     }
   }
   return found;
-}
-
-function ruleBody(css: string, selector: string): string {
-  for (const rule of topLevelRules(css)) {
-    if (rule.selectors.includes(selector)) {
-      return rule.body;
-    }
-  }
-  throw new Error(`missing ${selector}`);
 }
 
 function topLevelRules(css: string): { selectors: string[]; body: string }[] {

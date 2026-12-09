@@ -1,7 +1,5 @@
 // @vitest-environment happy-dom
 
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import { designTokens } from "@steve/shared";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -19,11 +17,6 @@ Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
 
 const page = "#eff1fe";
 
-const chatCss = readFileSync(
-  path.join(process.cwd(), "app/src/app/chat/chat.css"),
-  "utf8",
-);
-
 it("pins theme-color to the flat page background", () => {
   expect(designTokens.color.page).toBe(page);
   expect(viewport.themeColor).toBe(page);
@@ -31,7 +24,7 @@ it("pins theme-color to the flat page background", () => {
 
 it("paints the home screen and the chat screen with that flat page background", async () => {
   const style = document.createElement("style");
-  style.textContent = `${homeStyles}\n${chatCss}`;
+  style.textContent = homeStyles;
   document.head.append(style);
   document.documentElement.style.setProperty("--color-page", page);
 

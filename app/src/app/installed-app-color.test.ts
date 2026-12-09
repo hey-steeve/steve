@@ -58,10 +58,7 @@ it("matches the installed app to the flat page background", async () => {
   expect(chatViewport.themeColor).toBe(page);
 
   const style = document.createElement("style");
-  style.textContent = [
-    homeStyles,
-    readFileSync(path.join(appDir, "chat/chat.css"), "utf8"),
-  ].join("\n");
+  style.textContent = homeStyles;
   document.head.append(style);
 
   vi.stubGlobal(
