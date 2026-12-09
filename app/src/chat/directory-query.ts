@@ -9,13 +9,6 @@ export type DirectoryFilters = {
   readonly maxDistanceKm?: typeof directoryDistances[number];
 };
 
-export const sectorLabels: Record<Conventionnement, string> = {
-  "secteur-1": "Sector 1",
-  "secteur-2": "Sector 2",
-  "secteur-2-optam": "Sector 2 OPTAM",
-  "non-conventionne": "Not contracted",
-};
-
 export function parseDirectorySelections({ maxDistanceKm, conventionnement }: {
   maxDistanceKm?: unknown;
   conventionnement?: unknown;

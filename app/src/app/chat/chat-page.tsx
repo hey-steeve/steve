@@ -34,7 +34,6 @@ import { LiveTrace, TraceSummary } from "./thinking-trace";
 import { sleepDiscussPrompt } from "./discuss-prompts";
 import { runPractitionerSearch, type DirectoryResult } from "./search-practitioners";
 import "./chat.css";
-import "./directory-widget.css";
 
 const disclaimer = "Steve is not a doctor and does not diagnose.";
 
@@ -542,10 +541,10 @@ function ChatScreen(props: ChatPageProps & {
     ]);
     const count = result.kind === "found" ? result.practitioners.length : 0;
     const content = result.kind === "failed"
-      ? "Search is unavailable. Try again in a moment."
+      ? t("chat.directory.unavailable")
       : count === 0
-        ? "I found no practitioner for these criteria."
-        : `I found ${count} practitioner${count === 1 ? "" : "s"} for these criteria.`;
+        ? t("chat.directory.none")
+        : t(count === 1 ? "chat.directory.one" : "chat.directory.many").replace("{count}", String(count));
     if (!pinned.current) setUnseenReply(true);
     setMessages((current) => [...current, {
       id: newMessageId(), role: "agent", content, directory: { filters, result }, trace,
@@ -590,7 +589,7 @@ function ChatScreen(props: ChatPageProps & {
         send(draft);
       }}
       maxLength={chatRequestLimits.maxMessageChars}
-      placeholder={refining ? "Add the area or postcode" : "Ask anything"}
+      placeholder={refining ? t("chat.directory.refinePlaceholder") : "Ask anything"}
       label="Message for Steve"
       attach={{ label: "Add an attachment" }}
       action={composerAction(control)}
