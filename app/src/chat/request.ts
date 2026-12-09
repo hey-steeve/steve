@@ -1,4 +1,5 @@
 import type { EmergencyCalls } from "@steve/triage";
+import { isLocale, type Locale } from "../i18n/config";
 
 export const chatRequestLimits = {
   maxBodyBytes: 1_048_576,
@@ -74,6 +75,17 @@ export function parseChatMessages(body: unknown): readonly ChatTurn[] | null {
   return turns.map(({ role, content }) => ({ role, content }));
 }
 
+export function parseChatLocale(body: unknown): Locale | null {
+  if (!isRecord(body)) {
+    return "en";
+  }
+  const locale = field(body, "locale");
+  if (locale === undefined) {
+    return "en";
+  }
+  return isLocale(locale) ? locale : null;
+}
+
 export function clampAssistantContent(content: string): string {
   return clampText(content.trim(), chatRequestLimits.maxMessageChars);
 }
@@ -87,7 +99,7 @@ export function mockChatResult(messages: readonly ChatTurn[]): ChatHttpResult {
 
 export function chatHttpResult(body: unknown): ChatHttpResult {
   const messages = parseChatMessages(body);
-  if (messages === null) {
+  if (messages === null || parseChatLocale(body) === null) {
     return { status: 400, body: { error: "Invalid request." } };
   }
   return mockChatResult(messages);

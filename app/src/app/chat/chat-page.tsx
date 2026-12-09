@@ -520,6 +520,7 @@ function ChatScreen(props: ChatPageProps & {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           messages: toProviderMessages(history),
+          locale,
         }),
         signal: AbortSignal.timeout(clientTimeoutMs),
       });

@@ -510,6 +510,46 @@ it("returns the labelled mock unless STEVE_CHAT_LIVE is 1", async () => {
   expect(fetchMock).not.toHaveBeenCalled();
 });
 
+it.each(["de", "FR", "", 1, null, []])("rejects the chat locale %j with a 400", async (locale) => {
+  const response = await post({ ...history, locale });
+  expect(response.status).toBe(400);
+  expect(await response.json()).toEqual({ error: "Invalid request." });
+});
+
+it("rejects an invalid locale before the demo search intent", async () => {
+  vi.stubEnv("STEVE_DEMO_MODE", "1");
+  const response = await post({
+    messages: [
+      {
+        role: "user",
+        content: "Trouve-moi un médecin généraliste à Paris 11e, secteur 1, pour jeudi matin",
+      },
+    ],
+    locale: "de",
+  });
+  expect(response.status).toBe(400);
+  const body = await response.json();
+  expect(body).toEqual({ error: "Invalid request." });
+  expect(body).not.toHaveProperty("demoSearch");
+});
+
+it("rejects an invalid locale before any live provider call", async () => {
+  const fetchMock = vi.fn<typeof fetch>();
+  vi.stubGlobal("fetch", fetchMock);
+  vi.stubEnv("STEVE_CHAT_LIVE", "1");
+  vi.stubEnv("OPENROUTER_API_KEY", canary);
+  const response = await post({ ...history, locale: "de" });
+  expect(response.status).toBe(400);
+  expect(fetchMock).not.toHaveBeenCalled();
+});
+
+it.each([undefined, "fr", "en"])("returns the same mock reply for the chat locale %j", async (locale) => {
+  vi.stubEnv("STEVE_CHAT_LIVE", "");
+  const response = await post(locale === undefined ? history : { ...history, locale });
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({ reply: echo, mocked: true, model: "mock" });
+});
+
 it("keeps the mock for every STEVE_CHAT_LIVE value other than 1", async () => {
   const fetchMock = vi.fn<typeof fetch>();
   vi.stubGlobal("fetch", fetchMock);
