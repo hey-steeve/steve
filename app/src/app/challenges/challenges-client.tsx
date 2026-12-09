@@ -14,7 +14,6 @@ import {
   joinChallenge,
   leaveChallenge,
   membershipFor,
-  multiplierLabel,
   removeFriend,
   resetCommunity,
   rewardFor,
@@ -26,13 +25,13 @@ import { useLocale, useT } from "../../i18n";
 import { dateTimeLocales } from "../../i18n/config";
 import { historyTeam } from "../../profile/challenge-history";
 import {
-  AlanAppLink, BerriesButton, ChallengeCard, ChallengeFriends, ChallengeHistory, CreateChallengeCard, FindChallengeTeamCard,
-  PartnerChallengeList, RewardsList, RewardsWallet, SegmentedControl,
+  AlanAppLink, BerriesButton, ChallengeCard, ChallengeFriends, ChallengeHistory, ChallengeReset, CreateChallengeCard, FindChallengeTeamCard,
+  JoinSheet, PartnerChallengeList, RewardsList, RewardsWallet, SegmentedControl,
 } from "../../ui/organisms";
 import { EmptyState } from "../../ui/templates/empty-state";
-import { challengeDate, challengeDaysLabel, challengeFriendsSummary, challengeStartLabel, challengeTeamsLabel } from "./challenges-view";
+import { challengeDate, challengeDaysLabel, challengeFriendsSummary, challengeStartLabel, challengeTeamsLabel, choiceLabel, openingLines } from "./challenges-view";
 import { CreateSheet } from "./create-sheet";
-import { Avatars, Berry, Eyebrow, PartnerLogo, TeamIcon } from "./community-ui";
+import { Avatars, Berry, PartnerLogo, TeamIcon } from "./community-ui";
 // Remove in #286 when the remaining community UI moves off the feature shell styles.
 import "../feature-shell.css";
 import "./challenges.css";
@@ -201,11 +200,9 @@ export default function ChallengesClient() {
 
       {section === "rewards" ? null : <AlanAppBar member={member} berries={state.berries} />}
 
-      <button type="button" className="challenges-link challenges-reset" onClick={resetCommunity}>
-        {t("challenges.reset")}
-      </button>
+      <ChallengeReset label={t("challenges.reset")} onReset={resetCommunity} />
 
-      {joining === null ? null : <JoinSheet challenge={joining} member={member} onClose={close} />}
+      {joining === null ? null : <JoinChallenge challenge={joining} member={member} onClose={close} />}
       {creating ? (
         <CreateSheet
           onClose={(created) => {
@@ -348,121 +345,55 @@ function JoinedChallenge({ challenge, teammates, member }: {
   );
 }
 
-type Line = { readonly from: "steve" | "me"; readonly text: string };
-
-function openingLines(challenge: Challenge, member: boolean): readonly Line[] {
-  const bonus = member
-    ? `As a team, your Berries are multiplied by ${multiplierLabel().slice(1)}.`
-    : "It’s easier to stick with it together. And with Alan, this challenge would earn you Berries.";
-  if (challenge.friend !== undefined) {
-    return [
-      { from: "steve", text: `The “${challenge.title}” challenge starts Monday. ${challenge.friend} is doing it too. Want to do it together?` },
-      { from: "steve", text: bonus },
-    ];
-  }
-  return [
-    { from: "steve", text: `The “${challenge.title}” challenge lasts ${challenge.days} days. Solo or as a team?` },
-    { from: "steve", text: bonus },
-  ];
-}
-
-function choiceLabel(choice: Choice, challenge: Challenge): string {
-  if (choice === "friend") return `Yes, with ${challenge.friend ?? demoFriend.name}`;
-  if (choice === "team") return "Find me a team";
-  return "Solo for now";
-}
-
-export function JoinSheet(props: {
+function JoinChallenge(props: {
   readonly challenge: Challenge;
   readonly member: boolean;
   readonly onClose: () => void;
 }) {
-  const { challenge, member } = props;
+  const { challenge, member, onClose } = props;
+  const t = useT();
+  const locale = useLocale();
   const [choice, setChoice] = useState<Choice | null>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const choices: readonly Choice[] = challenge.friend === undefined ? ["team", "solo"] : ["friend", "team", "solo"];
+  const label = (id: Choice) => choiceLabel(t, id, challenge.friend ?? demoFriend.name);
   const teammates = choice === null ? [] : teammatesFor(choice, challenge);
 
   useEffect(() => {
     closeRef.current?.focus();
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") props.onClose();
+      if (event.key === "Escape") onClose();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [props]);
+  }, [onClose]);
 
   function pick(next: Choice) {
     setChoice(next);
     updateCommunity((current) => joinChallenge(current, challenge.id, teammatesFor(next, challenge)));
   }
 
-  const lines: Line[] = [...openingLines(challenge, member)];
-  if (choice !== null) {
-    lines.push({ from: "me", text: choiceLabel(choice, challenge) });
-    if (choice === "team") {
-      lines.push({ from: "steve", text: `I found ${foundTeam.join(" and ")}, who are doing this challenge near you too.` });
-    }
-  }
-  const together = teammates.length > 0;
+  const lines = [...openingLines(locale, t, challenge, member ? teamMultiplier : null)];
+  if (choice !== null) lines.push({ id: "choice", from: "me", text: label(choice) });
+  if (choice === "team") lines.push({
+    id: "team", from: "steve",
+    text: t("challenges.join.chat.team").replace("{names}", () => new Intl.ListFormat(dateTimeLocales[locale]).format(teammates)),
+  });
 
   return (
-    <div className="challenges-sheet-layer">
-      <button type="button" className="challenges-sheet-backdrop" aria-label="Close" tabIndex={-1} onClick={props.onClose} />
-      <section className="challenges-sheet" role="dialog" aria-modal="true" aria-labelledby="challenges-sheet-title">
-        <header className="challenges-sheet-head">
-          <img src={askAvatarSrc} alt="" width={38} height={38} />
-          <span>
-            <strong id="challenges-sheet-title">Steve</strong>
-            <span>{challenge.title}</span>
-          </span>
-          <button ref={closeRef} type="button" className="challenges-sheet-close" aria-label="Close" onClick={props.onClose}>
-            ×
-          </button>
-        </header>
-        <ol className="challenges-chat" aria-live="polite">
-          {lines.map((line, index) => (
-            <li key={index} className={`challenges-msg challenges-msg-${line.from}`}>
-              {line.text}
-            </li>
-          ))}
-          {choice === null ? null : (
-            <>
-              <li className="challenges-confirm">
-                <Eyebrow tone="teal">You’re in</Eyebrow>
-                <div className="challenges-between">
-                  <span>
-                    <strong>{challenge.title}</strong>
-                    <span className="steve-detail-secondary">
-                      {challenge.days} days
-                      {member ? ` · ${rewardFor(challenge, teammates)} Berries to win` : " · Berries with Alan"}
-                    </span>
-                  </span>
-                  <Avatars names={["Me", ...teammates]} />
-                </div>
-              </li>
-              <li className="challenges-msg challenges-msg-steve">
-                {together
-                  ? "Got it. I’ll check in with you both every morning. And if you’re worn out one evening, we pause the challenge, no worries."
-                  : "Got it. I’ll check in every morning. And if you’re worn out one evening, we pause the challenge, no worries."}
-              </li>
-            </>
-          )}
-        </ol>
-        <div className="challenges-quick">
-          {choice === null ? (
-            choices.map((item) => (
-              <button key={item} type="button" onClick={() => pick(item)}>
-                {choiceLabel(item, challenge)}
-              </button>
-            ))
-          ) : (
-            <button type="button" className="challenges-quick-primary" onClick={props.onClose}>
-              See my challenges
-            </button>
-          )}
-        </div>
-      </section>
-    </div>
+    <JoinSheet title={t("nav.steve")} subtitle={challenge.title}
+      avatar={<img src={askAvatarSrc} alt="" width={38} height={38} />}
+      closeLabel={t("challenges.join.close")} closeRef={closeRef} onClose={onClose}
+      lines={lines} choices={choices.map((id) => ({ id, label: label(id) }))} onChoose={pick}
+      doneLabel={t("challenges.join.done")}
+      confirmation={choice === null ? undefined : {
+        badge: t("challenges.join.confirmed"), title: challenge.title, days: challengeDaysLabel(t, challenge.days),
+        berries: member
+          ? t("challenges.join.berries.member").replace("{berries}", String(rewardFor(challenge, teammates)))
+          : t("challenges.join.berries.free"),
+        avatars: <Avatars names={[t("challenges.avatar.self"), ...teammates]} />,
+        closingLine: t(teammates.length > 0 ? "challenges.join.chat.closingTeam" : "challenges.join.chat.closingSolo"),
+      }}
+    />
   );
 }

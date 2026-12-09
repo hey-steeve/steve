@@ -1,7 +1,7 @@
 import { findDiagnosticPhrase } from "@steve/shared";
 import { expect, it } from "vitest";
 import { catalogs, createTranslator, locales } from "../../i18n";
-import { challengeDate, challengeFriendsSummary, challengeStartLabel } from "./challenges-view";
+import { challengeDate, challengeFriendsSummary, challengeStartLabel, choiceLabel, openingLines } from "./challenges-view";
 
 it.each([
   ["en", "Already started", "Starts tomorrow", "Starts Monday 30 Nov", "9 November"],
@@ -24,4 +24,14 @@ it.each(locales)("keeps challenge copy free of diagnostic phrases in %s", (local
   for (const [key, value] of Object.entries(catalogs[locale])) {
     if (key.startsWith("challenges.")) expect(findDiagnosticPhrase(value), key).toBeUndefined();
   }
+});
+
+it.each([
+  ["en", "The “{friend}” challenge starts Monday. Maë is doing it too. Want to do it together?", "Yes, with Maë"],
+  ["fr", "Le défi « {friend} » commence lundi. Maë y participe aussi. Tu veux le faire avec cette personne ?", "Oui, avec Maë"],
+] as const)("interpolates friend and title data in Join copy for %s", (locale, intro, choice) => {
+  const t = createTranslator(locale);
+  const challenge = { title: "{friend}", days: 7, friend: "Maë" };
+  expect(openingLines(locale, t, challenge, null)[0]?.text).toBe(intro);
+  expect(choiceLabel(t, "friend", challenge.friend)).toBe(choice);
 });

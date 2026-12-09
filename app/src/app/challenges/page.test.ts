@@ -396,6 +396,7 @@ it.each([
     secondDetail: "Move Gym · 14 days · Already started", firstMeta: "23 teams · Léa is in",
     oneDay: " · 1 day · ", oneTeam: "60 · 1 team",
     empty: "You’ve joined every challenge running right now.", reset: "Reset the demo",
+    found: "I found Inès and Marc", done: "See my challenges", freeBerries: "7 days · Berries with Alan",
   },
   {
     locale: "fr", discover: "Découvrir", create: "Créer", team: "Trouve-moi une équipe", join: "Rejoindre",
@@ -405,6 +406,7 @@ it.each([
     secondDetail: "Move Gym · 14 jours · Déjà commencé", firstMeta: "23 équipes · Léa participe",
     oneDay: " · 1 jour · ", oneTeam: "60 · 1 équipe",
     empty: "Tu as rejoint tous les défis proposés pour le moment.", reset: "Réinitialiser la démo",
+    found: "J’ai trouvé Inès et Marc", done: "Voir mes défis", freeBerries: "7 jours · Des Berries avec Alan",
   },
 ] as const)("localizes Discover and the demo reset in $locale", async (copy) => {
   setPlan("free");
@@ -437,9 +439,10 @@ it.each([
   const sheet = view.querySelector('[role="dialog"]');
   if (!(sheet instanceof HTMLElement)) throw new Error("Missing team join sheet");
   expect(sheet.textContent).toContain("Sleep 7 × 7");
-  await act(async () => button(sheet, "Find me a team").click());
-  expect(sheet.textContent).toContain("I found Inès and Marc");
-  await act(async () => button(sheet, "See my challenges").click());
+  await act(async () => button(sheet, copy.team).click());
+  expect(sheet.textContent).toContain(copy.found);
+  expect(sheet.textContent).toContain(copy.freeBerries);
+  await act(async () => button(sheet, copy.done).click());
   await openSection(view, copy.discover);
   expect(partnerList()?.querySelectorAll("li")).toHaveLength(3);
 
@@ -543,4 +546,44 @@ it.each([
   expect(rewards()).toBeNull();
   expect(berries.getAttribute("aria-pressed")).toBe("false");
   expectLink(copy.freeLink);
+});
+
+it.each([
+  {
+    locale: "en", discover: "Discover", close: "Close", join: "Join",
+    singular: "The “5 fruit and veg” challenge lasts 1 day. Solo or as a team?",
+    plural: "The “10,000 steps a day” challenge lasts 14 days. Solo or as a team?",
+    multiplier: "As a team, your Berries are multiplied by 1.5.",
+    solo: "Solo for now", confirmed: "You’re in", reward: "1 day · 60 Berries to win",
+  },
+  {
+    locale: "fr", discover: "Découvrir", close: "Fermer", join: "Rejoindre",
+    singular: "Le défi « 5 fruit and veg » dure 1 jour. En solo ou en équipe ?",
+    plural: "Le défi « 10,000 steps a day » dure 14 jours. En solo ou en équipe ?",
+    multiplier: "En équipe, tes Berries sont multipliées par 1,5.",
+    solo: "En solo pour l’instant", confirmed: "Tu participes", reward: "1 jour · 60 Berries à gagner",
+  },
+] as const)("localizes Join chat, day forms and confirmation in $locale", async (copy) => {
+  const view = await mount(copy.locale);
+  const screen = within(view);
+  await openSection(view, copy.discover);
+  async function openJoin(title: string) {
+    await act(async () => screen.getByRole("button", { name: `${copy.join} ${title}` }).click());
+    return within(screen.getByRole("dialog", { name: "Steve" }));
+  }
+
+  const plural = await openJoin("10,000 steps a day");
+  expect(document.activeElement).toBe(plural.getByRole("button", { name: copy.close }));
+  expect(plural.getByText(copy.plural)).toBeDefined();
+  await act(async () => window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })));
+  expect(screen.queryByRole("dialog")).toBeNull();
+
+  const singular = await openJoin("5 fruit and veg");
+  expect(singular.getByText(copy.singular)).toBeDefined();
+  expect(singular.getByText(copy.multiplier)).toBeDefined();
+  await act(async () => singular.getByRole("button", { name: copy.solo }).click());
+  expect(singular.getByText(copy.confirmed)).toBeDefined();
+  expect(singular.getByText(copy.reward)).toBeDefined();
+  await act(async () => singular.getByRole("button", { name: copy.close }).click());
+  expect(screen.queryByRole("dialog")).toBeNull();
 });
