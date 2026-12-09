@@ -4,8 +4,8 @@ import { ScriptedPracticeCaller } from "@steve/booking";
 import type { ScriptedPracticeStep } from "@steve/booking";
 import type { Plan } from "../../community/plan-cookie.ts";
 import type { BookPractitionerResult } from "../../journey/booking-results.ts";
-import { parisDay } from "../agenda/agenda-read.ts";
 import type { DemoRuntime } from "../demo/demo-runtime.ts";
+import { demoSlot } from "../demo/demo-slot.ts";
 import { resolvePractitionerSelection } from "./practitioners.ts";
 import type { BookingDirectoryDeps } from "./practitioners.ts";
 
@@ -36,19 +36,6 @@ function parseInput(input: unknown): { rpps: string; scenario: Scenario } | unde
   return typeof rpps === "string" && known !== undefined ? { rpps, scenario: known } : undefined;
 }
 
-/** Tomorrow in Europe/Paris: 10:00 to 10:30 slot inside a 09:00 to 12:00 window. */
-function tomorrowSlot(now: Date) {
-  const [y = 0, m = 1, d = 1] = parisDay(now).split("-").map(Number);
-  const day = new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10);
-  // longOffset gives "GMT+01:00" or "GMT+02:00" for Paris.
-  const zone = new Intl.DateTimeFormat("en", { timeZone: "Europe/Paris", timeZoneName: "longOffset" })
-    .formatToParts(new Date(`${day}T12:00:00Z`))
-    .find((part) => part.type === "timeZoneName")?.value;
-  const offset = zone?.replace("GMT", "") ?? "+01:00";
-  const at = (time: string) => `${day}T${time}${offset}`;
-  return { day, window: { startsAt: at("09:00:00"), endsAt: at("12:00:00") }, slot: { startsAt: at("10:00:00"), endsAt: at("10:30:00") } };
-}
-
 function steps(scenario: Scenario, confirmationId: string, slot: { startsAt: string; endsAt: string }): ScriptedPracticeStep[] {
   return scenario === "confirmed" ? [{ kind: "confirmed", confirmationId, slot }] : [{ kind: scenario }];
 }
@@ -64,7 +51,7 @@ export async function bookSelectedPractitioner(input: unknown, deps: BookSelecte
 
   try {
     const now = await deps.demo.now();
-    const { day, window, slot } = tomorrowSlot(now);
+    const { day, window, slot } = demoSlot(now, { day: { kind: "tomorrow" }, part: "morning" });
     const requestId = `${practitioner.rpps}-${day.replaceAll("-", "")}T1000`;
     const label = practitioner.specialtyLabel;
     const specialtyFits = label.trim().length > 0 && label.trim().length <= agendaLimits.specialtyLength;
