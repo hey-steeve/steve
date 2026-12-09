@@ -655,7 +655,7 @@ function ChatScreen(props: ChatPageProps & {
       id: message.id, role: "agent", text: message.content, avatar: <SteveAvatar />, header, footer: actions,
       urgent: message.calls !== undefined && message.calls.length > 0,
       body: (
-        <div className="chat-agent-text">
+        <div className="ui-chat-agent-text">
           {message.forcedSentences === undefined ? (
             <ChatMarkdown text={message.content} />
           ) : (
@@ -674,10 +674,10 @@ function ChatScreen(props: ChatPageProps & {
     transcriptMessages.push({
       id: "typing", role: "agent", text: "", avatar: <SteveAvatar />,
       footer: (
-        <div className="chat-typing" role="status" aria-live="polite" aria-label="Steve is typing">
-          <span className="chat-dot" />
-          <span className="chat-dot" />
-          <span className="chat-dot" />
+        <div className="ui-chat-typing" role="status" aria-live="polite" aria-label={t("chat.typing")}>
+          <span className="ui-chat-dot" />
+          <span className="ui-chat-dot" />
+          <span className="ui-chat-dot" />
         </div>
       ),
     });
@@ -704,10 +704,10 @@ function ChatScreen(props: ChatPageProps & {
             <button
               type="button"
               className="chat-new-message"
-              aria-label="New message"
+              aria-label={t("chat.newMessage")}
               onClick={showLatest}
             >
-              New message<span aria-hidden="true">↓</span>
+              {t("chat.newMessage")}<span aria-hidden="true">↓</span>
             </button>
           </div>
         ) : null}
@@ -734,7 +734,7 @@ function ChatScreen(props: ChatPageProps & {
     );
   }
 
-  const demoBadge = demo ? <p className="chat-badge">{t("chat.demoReplies")}</p> : null;
+  const demoBadge = demo ? <p className="ui-chat-badge">{t("chat.demoReplies")}</p> : null;
   const callLabel = t("chat.callSteve");
   const finishLabel = t("chat.endConversation");
 
@@ -753,7 +753,7 @@ function ChatScreen(props: ChatPageProps & {
             <>
               <button
                 type="button"
-                className="chat-thread-call"
+                className="ui-chat-thread-call"
                 aria-label={callLabel}
                 title={callLabel}
                 onClick={startCall}
@@ -762,7 +762,7 @@ function ChatScreen(props: ChatPageProps & {
               </button>
               <button
                 type="button"
-                className="chat-finish"
+                className="ui-chat-finish"
                 aria-label={finishLabel}
                 title={finishLabel}
                 disabled={exchange === "awaiting"}
@@ -817,7 +817,7 @@ function composerAction(control: ComposerControl, t: ReturnType<typeof useT>): C
 
 function SteveAvatar() {
   return (
-    <span className="chat-avatar chat-avatar-agent" aria-hidden="true">
+    <span className="ui-chat-avatar ui-chat-avatar-agent" aria-hidden="true">
       <img src={replyAvatarSrc} alt="" width={24} height={24} />
     </span>
   );
@@ -825,7 +825,7 @@ function SteveAvatar() {
 
 function UserAvatar() {
   return (
-    <span className="chat-avatar chat-avatar-user" aria-hidden="true">
+    <span className="ui-chat-avatar ui-chat-avatar-user" aria-hidden="true">
       {demoUserAvatarSrc === undefined ? (
         <svg width="18" height="18" viewBox="0 0 24 24">
           <path

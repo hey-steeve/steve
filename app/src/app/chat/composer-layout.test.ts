@@ -101,10 +101,6 @@ it("keeps the home composer text at iOS's 16px zoom threshold", () => {
 it("keeps the composer controls from overlapping at 320", () => {
   const tokens = pageTokens(layoutCss);
   const viewport = 320;
-  const homeDock = horizontal(
-    declaration(layoutCss, ".chat-home-dock", "padding"),
-    tokens,
-  );
   const homeComposerPadding = horizontal(
     declaration(layoutCss, ".ui-composer--home", "padding"),
     tokens,
@@ -117,9 +113,8 @@ it("keeps the composer controls from overlapping at 320", () => {
     declaration(layoutCss, ".ui-composer", "gap"),
     tokens,
   );
-  const homeWidth = viewport - homeDock.left - homeDock.right;
   const homeFieldWidth =
-    homeWidth - homeComposerPadding.left - homeComposerPadding.right - homeAction - homeGap;
+    viewport - homeComposerPadding.left - homeComposerPadding.right - homeAction - homeGap;
   expect(homeFieldWidth).toBeGreaterThan(0);
 
   const chat = composerFrame({ css: layoutCss, viewport, place: "chat" });

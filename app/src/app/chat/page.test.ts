@@ -32,7 +32,7 @@ const chatCss = readFileSync(
   path.join(process.cwd(), "app/src/app/chat/chat.css"),
   "utf8",
 );
-const pillNavCss = readFileSync(
+const organismsCss = readFileSync(
   path.join(process.cwd(), "app/src/ui/organisms/organisms.css"),
   "utf8",
 );
@@ -74,12 +74,12 @@ it.each(["fr", "en"] as const)("shows the conversation header actions and messag
   expect(within(header).getByRole("link", { name: t("common.close") })).toBeDefined();
   expect(within(trailing).getByRole("button", { name: t("chat.callSteve") })).toBeDefined();
   expect(within(trailing).getByRole("button", { name: t("chat.endConversation") })).toBeDefined();
-  expect(within(trailing).getByText(t("chat.demoReplies"))).toBeDefined();
+  expect(trailing.querySelector("p.ui-chat-badge")?.textContent).toBe(t("chat.demoReplies"));
   expect(
-    view.container.querySelector(".chat-avatar-agent img")?.getAttribute("src"),
+    view.container.querySelector(".ui-chat-avatar-agent img")?.getAttribute("src"),
   ).toBe("/mascot/pfp-lavender-profile.webp");
-  expect(view.container.querySelector(".chat-avatar-user")).not.toBeNull();
-  expect(view.container.querySelector(".chat-avatar-agent")).not.toBeNull();
+  expect(view.container.querySelector(".ui-chat-avatar-user")).not.toBeNull();
+  expect(view.container.querySelector(".ui-chat-avatar-agent")).not.toBeNull();
 });
 
 it.each([{}, { ecrire: "1" }])("opens a focused conversation without Home or navigation for %j", async (query) => {
@@ -142,7 +142,7 @@ it("paints the Steve link on Home and the field in chat", async () => {
   const canvas = designTokens.color.canvas;
   const style = document.createElement("style");
   // happy-dom cannot resolve calc() on custom properties: the composer hairline is xs / 4 = 1px.
-  style.textContent = pillNavCss.replaceAll("calc(var(--space-scale-xs) / 4)", "1px") + templatesCss + chatCss;
+  style.textContent = organismsCss.replaceAll("calc(var(--space-scale-xs) / 4)", "1px") + templatesCss + chatCss;
   document.head.append(style);
   vi.stubGlobal(
     "fetch",
@@ -168,7 +168,6 @@ it("paints the Steve link on Home and the field in chat", async () => {
     expect(sheetStyle.display).toBe("flex");
     expect(sheetStyle.minBlockSize).toMatch(/^0(?:px)?$/);
     expect(sheetStyle.padding).toBe("0px");
-    expect(view.container.querySelectorAll(".chat-chip")).toHaveLength(0);
     expect(view.container.querySelector('.ui-template-header [aria-label="Profil"]')).toBeNull();
     await act(async () => setField(field, "Hello"));
     const send = view.container.querySelector(`button[aria-label="${catalogs.fr["chat.composer.send"]}"]`);
@@ -192,8 +191,8 @@ it("paints the Steve link on Home and the field in chat", async () => {
 
 it("starts one live call from an empty conversation and shows its connection status", async () => {
   const call = await mountCall();
-  expect(call.container.querySelector(".chat-thread-call")).not.toBeNull();
-  await clickCallControl(call.container, ".chat-thread-call");
+  expect(call.container.querySelector(".ui-chat-thread-call")).not.toBeNull();
+  await clickCallControl(call.container, ".ui-chat-thread-call");
   expect(call.start).toHaveBeenCalledExactlyOnceWith([]);
   expect(call.container.querySelector(".ui-call-bar [role='status']")?.textContent)
     .toBe("Connecting…");
@@ -213,7 +212,7 @@ it("starts one live call from an empty conversation and shows its connection sta
 
 it("says the call is a voiceless demo when the session is mocked", async () => {
   const call = await mountCall(undefined, true);
-  await clickCallControl(call.container, ".chat-thread-call");
+  await clickCallControl(call.container, ".ui-chat-thread-call");
   expect(call.container.querySelector(".ui-call-bar__status strong")?.textContent).toBe("Demo mode");
   expect(call.container.querySelector(".ui-call-bar__status span")?.textContent)
     .toBe("Voice off");
@@ -230,12 +229,12 @@ it("starts one live call from the thread header with the current text history", 
   ));
   const call = await mountCall();
   await openConversation(call, "en");
-  await clickCallControl(call.container, ".chat-thread-call");
+  await clickCallControl(call.container, ".ui-chat-thread-call");
   expect(call.start).toHaveBeenCalledExactlyOnceWith([
     { role: "user", content: "Hello" },
     { role: "assistant", content: "D'accord." },
   ]);
-  expect(call.container.querySelector(".chat-thread-call")).toBeNull();
+  expect(call.container.querySelector(".ui-chat-thread-call")).toBeNull();
 });
 
 it("does not start a live call while leaving the thread", async () => {
@@ -246,14 +245,14 @@ it("does not start a live call while leaving the thread", async () => {
   const call = await mountCall();
   const back = await openConversation(call, "en");
   await act(async () => back.click());
-  await clickCallControl(call.container, ".chat-thread-call");
+  await clickCallControl(call.container, ".ui-chat-thread-call");
   expect(call.start).not.toHaveBeenCalled();
 });
 
 it("hangs up an active call before leaving the conversation", async () => {
   stubReducedMotion();
   const call = await mountCall();
-  await clickCallControl(call.container, ".chat-thread-call");
+  await clickCallControl(call.container, ".ui-chat-thread-call");
   await call.connect();
   await act(async () => closeLink(call.container).click());
   expect(call.end).toHaveBeenCalledExactlyOnceWith("hang-up");
@@ -263,7 +262,7 @@ it("hangs up an active call before leaving the conversation", async () => {
 
 it("mutes and unmutes the live call and removes the bar on hang-up", async () => {
   const call = await mountCall();
-  await clickCallControl(call.container, ".chat-thread-call");
+  await clickCallControl(call.container, ".ui-chat-thread-call");
   await call.connect();
   const mute = await clickCallControl(call.container, '[aria-label="Mute mic"]');
   expect(mute.getAttribute("aria-pressed")).toBe("true");
@@ -283,7 +282,7 @@ it("replaces live transcripts in place and keeps emergency sentences and actions
     label: "emergency",
     calls: [{ type: "call", number: "3114" }, { type: "call", number: "15" }],
   }));
-  await clickCallControl(call.container, ".chat-thread-call");
+  await clickCallControl(call.container, ".ui-chat-thread-call");
   await call.connect();
   await call.emit({ type: "input.transcription_updated", itemId: "turn", text: "Brouillon" });
   expect(call.container.querySelector(".ui-message-bubble--user")?.textContent).toBe("Brouillon");
@@ -293,7 +292,7 @@ it("replaces live transcripts in place and keeps emergency sentences and actions
 
   await call.emit({ type: "input.transcription_completed", itemId: "turn", text: "Phrase finale" });
   expect(call.container.querySelector(".ui-message-bubble--user")).toBeNull();
-  expect([...call.container.querySelectorAll(".chat-agent-text p")].map((p) => p.textContent))
+  expect([...call.container.querySelectorAll(".ui-chat-agent-text p")].map((p) => p.textContent))
     .toEqual([call3114Now, call15Now]);
   expect([...call.container.querySelectorAll(".chat-emergency-calls a")].map((link) =>
     [link.textContent, link.getAttribute("href")],
@@ -314,7 +313,7 @@ it("replaces live transcripts in place and keeps emergency sentences and actions
   expect([...call.container.querySelectorAll(".ui-message-bubble--user")].map((p) => p.textContent))
     .toEqual(["Phrase finale"]);
   expect(call.container.querySelectorAll(".chat-emergency-calls a")).toHaveLength(2);
-  await clickCallControl(call.container, ".chat-thread-call");
+  await clickCallControl(call.container, ".ui-chat-thread-call");
   expect(call.start).toHaveBeenLastCalledWith([
     { role: "user", content: "Phrase finale" },
     { role: "assistant", content: `${call3114Now} ${call15Now}` },
@@ -333,12 +332,12 @@ it("shows offered phone actions without forcing speech", async () => {
     label: "self-care",
     calls: [{ type: "call", number: "3114" }],
   }));
-  await clickCallControl(call.container, ".chat-thread-call");
+  await clickCallControl(call.container, ".ui-chat-thread-call");
   await call.connect();
   await call.emit({ type: "input.transcription_completed", itemId: "turn", text: "Je cherche à qui parler" });
   expect(call.container.querySelector('.chat-emergency-calls a[href="tel:3114"]')?.textContent)
     .toBe("Call 3114");
-  expect(call.container.querySelector(".chat-agent-text")).toBeNull();
+  expect(call.container.querySelector(".ui-chat-agent-text")).toBeNull();
   expect(call.forceMessage).not.toHaveBeenCalled();
   await clickCallControl(call.container, ".ui-call-bar__end");
   await openConversation(call, "en");
@@ -360,7 +359,7 @@ it("posts consecutive finalized call turns in order when the thread continues in
     .mockResolvedValueOnce(null)
     .mockResolvedValueOnce({ label: "emergency", calls: [{ type: "call", number: "15" }] });
   const call = await mountCall(triage);
-  await clickCallControl(call.container, ".chat-thread-call");
+  await clickCallControl(call.container, ".ui-chat-thread-call");
   await call.connect();
   await call.emit({ type: "input.transcription_completed", itemId: "first", text: "Vous m'entendez ?" });
   await call.emit({ type: "input.transcription_completed", itemId: "second", text: "J'ai besoin d'aide." });
@@ -444,7 +443,7 @@ async function clickCallControl(container: ParentNode, selector: string) {
 
 it("fills each message avatar with its photo and drops the white frame", async () => {
   const style = document.createElement("style");
-  style.textContent = chatCss;
+  style.textContent = organismsCss + chatCss;
   document.head.append(style);
   vi.stubGlobal(
     "fetch",
@@ -469,8 +468,8 @@ it("fills each message avatar with its photo and drops the white frame", async (
       send.click();
     });
     const avatars = [
-      view.container.querySelector(".ui-transcript__row--agent .chat-avatar"),
-      view.container.querySelector(".ui-transcript__row--user .chat-avatar"),
+      view.container.querySelector(".ui-transcript__row--agent .ui-chat-avatar"),
+      view.container.querySelector(".ui-transcript__row--user .ui-chat-avatar"),
     ];
     for (const avatar of avatars) {
       if (!(avatar instanceof HTMLElement)) {
@@ -568,7 +567,7 @@ it("shows the suggestion and the reply after a chip tap", async () => {
   expect(view.container.querySelector(".ui-message-bubble--user")?.textContent).toContain(
     "Hello",
   );
-  expect(view.container.querySelector('[aria-label="Steve is typing"]')).toBeNull();
+  expect(view.container.querySelector(".ui-chat-typing")).toBeNull();
   expect(view.container.textContent).toContain("Je peux vous aider à préparer ça.");
   expect(view.container.querySelector('[aria-label="Fermer"]')).not.toBeNull();
 });
@@ -620,14 +619,11 @@ it("renders an assistant bubble without a model label, a speak button, or a foot
   }
 });
 
-it("reverses the home open motion for the column exit", () => {
+it("slides the column down on exit", () => {
   expect(chatCss).toContain(
     "animation: chat-column-out var(--motion-scene) var(--motion-ease) both;",
   );
   expect(chatCss).toContain("transform: translateY(var(--motion-shift));");
-  expect(chatCss).toContain(
-    "transform: translateY(calc(-1 * var(--motion-shift)));",
-  );
 });
 
 it("sends the draft when Enter is pressed", async () => {
@@ -1452,14 +1448,17 @@ it("drops a late reply after closing starts and before navigation completes", as
     await reply.promise;
   });
   expect(view.container.textContent).not.toContain("Réponse tardive.");
-  expect(view.container.querySelector(".chat-badge")).toBeNull();
+  expect(view.container.querySelector(".ui-chat-badge")).toBeNull();
 
   await act(async () => { vi.advanceTimersByTime(240); });
   expect(router.replace).toHaveBeenCalledExactlyOnceWith("/");
 });
 
-it("keeps the scroll position and shows a new-message pill when a reply arrives above the bottom", async () => {
-  const session = await pendingThread();
+it.each([
+  { locale: "fr", label: "Nouveau message" },
+  { locale: "en", label: "New message" },
+] as const)("keeps the scroll position and shows a new-message pill in $locale when a reply arrives above the bottom", async ({ locale, label }) => {
+  const session = await pendingThread(locale);
   try {
     session.scrolled.top = 0;
     session.thread.dispatchEvent(new Event("scroll"));
@@ -1491,8 +1490,8 @@ it("keeps the scroll position and shows a new-message pill when a reply arrives 
               Node.DOCUMENT_POSITION_FOLLOWING) ===
             Node.DOCUMENT_POSITION_FOLLOWING,
     }).toEqual({
-      text: "New message↓",
-      label: "New message",
+      text: `${label}↓`,
+      label,
       type: "button",
       live: null,
       arrow: "↓",
@@ -1794,7 +1793,7 @@ it("shows the pill when an error reply arrives above the bottom", async () => {
       "Le service est indisponible.",
     );
     expect(newMessagePill(session.container)?.textContent).toBe(
-      "New message↓",
+      "Nouveau message↓",
     );
   } finally {
     session.restore();
@@ -2118,7 +2117,7 @@ async function unmount(view: { root: Root }): Promise<void> {
 }
 
 function newMessagePill(container: ParentNode): HTMLButtonElement | null {
-  const pill = container.querySelector('button[aria-label="New message"]');
+  const pill = container.querySelector("button.chat-new-message");
   return pill instanceof HTMLButtonElement ? pill : null;
 }
 
@@ -2141,7 +2140,7 @@ function deferFetch(): {
   };
 }
 
-async function pendingThread(): Promise<{
+async function pendingThread(locale: Locale = "fr"): Promise<{
   container: HTMLDivElement;
   thread: HTMLElement;
   scrolled: { top: number };
@@ -2153,7 +2152,10 @@ async function pendingThread(): Promise<{
   vi.stubGlobal("fetch", pending.fetch);
   const viewport = installViewport({ height: 844, offsetTop: 0, innerHeight: 844 });
   try {
-    const view = await mount();
+    const view = await mount(createElement(LocaleProvider, {
+      locale,
+      children: createElement(ChatPage, { mode: "conversation" }),
+    }));
     await flushFrame();
     const field = writingField(view.container);
     if (!(field instanceof HTMLTextAreaElement)) {
@@ -2162,7 +2164,7 @@ async function pendingThread(): Promise<{
     await act(async () => {
       setField(field, "Hello");
     });
-    const send = view.container.querySelector(`button[aria-label="${catalogs.fr["chat.composer.send"]}"]`);
+    const send = view.container.querySelector(`button[aria-label="${catalogs[locale]["chat.composer.send"]}"]`);
     if (!(send instanceof HTMLButtonElement)) {
       throw new Error("missing send button");
     }

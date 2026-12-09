@@ -175,6 +175,8 @@ export const en: Record<CatalogKey, string> = {
   "chat.callSteve": "Start a voice chat",
   "chat.endConversation": "End the conversation",
   "chat.demoReplies": "Demo mode: simulated replies",
+  "chat.typing": "Steve is typing",
+  "chat.newMessage": "New message",
   "chat.composer.placeholder": "Ask anything",
   "chat.composer.label": "Message for Steve",
   "chat.composer.attach": "Add an attachment",
