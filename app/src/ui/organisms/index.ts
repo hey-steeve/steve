@@ -24,6 +24,7 @@ export { DocumentSections } from "./document-sections";
 export { HeroHeader } from "./hero-header";
 export { PillNav } from "./pill-nav";
 export { BookingCallButton, PractitionerDetail, PractitionerResults, PractitionerSearch } from "./practitioner";
+export { ProposedSlot } from "./proposed-slot";
 export { Sheet } from "./sheet";
 export { AppointmentList } from "./appointment-list";
 export { ThinkingTrace } from "./thinking-trace";

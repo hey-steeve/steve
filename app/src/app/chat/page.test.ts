@@ -118,9 +118,25 @@ it("submits the sleep discussion once and preserves the close destination", asyn
     body: JSON.stringify({ messages: [{ role: "user", content: sleepDiscussPrompt }] }),
   }));
   expect(container.querySelector(".ui-message-bubble--user")?.textContent).toBe(sleepDiscussPrompt);
+  expect(container.querySelector(".ui-chat-agent-text")?.textContent).toBe("D'accord.");
   expect(window.location.search).toBe("?from=home");
   await act(async () => closeLink(container).click());
   expect(router.replace).toHaveBeenCalledExactlyOnceWith("/");
+});
+
+it("does not submit the sleep discussion after unmounting", async () => {
+  const fetchMock = vi.fn<typeof fetch>(async () => Response.json({ reply: "D'accord.", mocked: true, model: "mock" }));
+  vi.stubGlobal("fetch", fetchMock);
+  stubReducedMotion();
+  const page = await Page({ searchParams: Promise.resolve({ from: "home", discuss: "sleep" }) });
+  const { root } = createMount();
+
+  // Commit the mount effects before unmounting in the same turn.
+  act(() => root.render(createElement(StrictMode, null, page)));
+  act(() => root.unmount());
+
+  await act(async () => {});
+  expect(fetchMock).not.toHaveBeenCalled();
 });
 
 it.each([
@@ -2354,13 +2370,18 @@ async function flushFrame(): Promise<void> {
 async function mount(
   node: ReturnType<typeof createElement> = createElement(ChatPage, { mode: "conversation" }),
 ): Promise<{ container: HTMLDivElement; root: Root }> {
+  const view = createMount();
+  await act(async () => {
+    view.root.render(node);
+  });
+  return view;
+}
+
+function createMount(): { container: HTMLDivElement; root: Root } {
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container);
   roots.push(root);
-  await act(async () => {
-    root.render(node);
-  });
   return { container, root };
 }
 

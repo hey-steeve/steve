@@ -218,6 +218,8 @@ export const fr = {
   "chat.directory.none": "Je n’ai trouvé aucun praticien pour ces critères.",
   "chat.directory.one": "J’ai trouvé {count} praticien pour ces critères.",
   "chat.directory.many": "J’ai trouvé {count} praticiens pour ces critères.",
+  "chat.slot.title": "Créneau proposé",
+  "chat.slot.with": "avec {name}",
   "gallery.title": "Galerie des composants",
   "gallery.typography": "Typographie",
   "gallery.heading.3": "Titre de niveau 3",

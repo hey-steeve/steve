@@ -1,9 +1,11 @@
 "use client";
 
 import type { EmergencyCalls } from "@steve/triage";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ComponentProps } from "react";
 import { composerControl, type ComposerControl } from "../../chat/composer-control";
+import { demoStepDwellMs, parseDemoSlot, slotLabel, type DemoSlot } from "../../chat/demo-search";
 import { demoUserAvatarSrc } from "../../chat/demo-user-avatar";
 import { parseDirectoryFilters, type DirectoryFilters } from "../../chat/directory-query";
 import type { ExchangeKind } from "../../chat/exchange";
@@ -21,8 +23,8 @@ import {
 } from "../../chat/thinking-trace";
 import { chatRequestLimits, parseChatCalls, parseChatReply, toProviderMessages } from "../../chat/request";
 import { useDictation } from "../../chat/speech";
-import { useT } from "../../i18n";
-import { CallPanel, Composer, Transcript } from "../../ui/organisms";
+import { useLocale, useT } from "../../i18n";
+import { CallPanel, Composer, ProposedSlot, Transcript } from "../../ui/organisms";
 import { DetailTemplate } from "../../ui/templates";
 import type { CallDeps, ThreadMessage } from "../../voice/live-call";
 import { createBrowserCallDeps } from "../../voice/mock-call";
@@ -58,7 +60,11 @@ type UiMessage = { readonly voice?: true } & (
       readonly content: string;
       readonly calls?: EmergencyCalls | undefined;
       readonly forcedSentences?: readonly string[];
-      readonly directory?: { readonly filters: DirectoryFilters; readonly result: DirectoryResult };
+      readonly directory?: {
+        readonly filters: DirectoryFilters;
+        readonly result: DirectoryResult;
+        readonly slot?: DemoSlot | undefined;
+      };
       readonly trace?: FinishedTrace;
     }
 );
@@ -69,6 +75,18 @@ type ChatPageProps = {
   readonly discussSleep?: boolean;
   readonly callDeps?: CallDeps;
 };
+
+function waitForDemoStep() {
+  return new Promise<void>((resolve) => window.setTimeout(resolve, demoStepDwellMs));
+}
+
+async function searchDirectory(filters: DirectoryFilters): Promise<DirectoryResult> {
+  try {
+    return await runPractitionerSearch(filters);
+  } catch {
+    return { kind: "failed" };
+  }
+}
 
 export default function ChatPage(props: ChatPageProps) {
   const [session, setSession] = useState(0);
@@ -87,6 +105,7 @@ function ChatScreen(props: ChatPageProps & {
   readonly onNewConversation: () => void;
 }) {
   const router = useRouter();
+  const locale = useLocale();
   const t = useT();
   const returnHref = props.returnHref ?? "/";
   const discussionPending = useRef(props.startDiscussion);
@@ -133,6 +152,12 @@ function ChatScreen(props: ChatPageProps & {
   });
 
   useEffect(() => {
+    return () => {
+      conversation.current += 1;
+    };
+  }, []);
+
+  useEffect(() => {
     if (ended) {
       newConversationRef.current?.focus();
     }
@@ -146,9 +171,14 @@ function ChatScreen(props: ChatPageProps & {
 
   useEffect(() => {
     if (!discussionPending.current) return;
-    discussionPending.current = false;
-    window.history.replaceState(null, "", steveHrefFor(tabIdFor(returnHref) ?? "home"));
-    send(sleepDiscussPrompt, false);
+    const ticket = conversation.current;
+    // Let StrictMode replay the mount effects before starting the automatic request.
+    queueMicrotask(() => {
+      if (conversation.current !== ticket || !discussionPending.current) return;
+      discussionPending.current = false;
+      window.history.replaceState(null, "", steveHrefFor(tabIdFor(returnHref) ?? "home"));
+      send(sleepDiscussPrompt, false);
+    });
   }, [returnHref]);
 
   useEffect(() => {
@@ -213,7 +243,7 @@ function ChatScreen(props: ChatPageProps & {
       return;
     }
     scrollThreadToBottom(thread);
-  }, [messages, showTranscript, callOpen, pendingDirectory]);
+  }, [messages, showTranscript, callOpen, liveTrace]);
 
   useEffect(() => {
     const field = fieldRef.current;
@@ -477,7 +507,7 @@ function ChatScreen(props: ChatPageProps & {
         ? parseDirectoryFilters(payload.directory, { includeDistance: false })
         : undefined;
       if (directory !== undefined) {
-        await postDirectorySearch(directory, ticket, base);
+        await postDirectorySearch(directory, ticket, base, parseDemoSlot(payload));
         return;
       }
       const reply = parseChatReply(payload);
@@ -512,18 +542,21 @@ function ChatScreen(props: ChatPageProps & {
     filters: DirectoryFilters,
     ticket: number,
     base: readonly TraceStep[],
+    slot?: DemoSlot,
   ) {
     setPendingDirectory(filters);
+    if (slot !== undefined) {
+      setDemo(true);
+      setLiveTrace({ startedAt: traceStart.current, steps: base });
+      await waitForDemoStep();
+      if (conversation.current !== ticket) return;
+    }
     setLiveTrace({
       startedAt: traceStart.current,
       steps: [...base, searchStep(filters, { kind: "searching" }, t)],
     });
-    let result: DirectoryResult;
-    try {
-      result = await runPractitionerSearch(filters);
-    } catch {
-      result = { kind: "failed" };
-    }
+    const search = searchDirectory(filters);
+    const result = slot === undefined ? await search : (await Promise.all([search, waitForDemoStep()]))[0];
     if (conversation.current !== ticket) return;
     setPendingDirectory(undefined);
     setLiveTrace(undefined);
@@ -546,7 +579,7 @@ function ChatScreen(props: ChatPageProps & {
         : t(count === 1 ? "chat.directory.one" : "chat.directory.many").replace("{count}", String(count));
     if (!pinned.current) setUnseenReply(true);
     setMessages((current) => [...current, {
-      id: newMessageId(), role: "agent", content, directory: { filters, result }, trace,
+      id: newMessageId(), role: "agent", content, directory: { filters, result, slot }, trace,
     }]);
     setExchange(result.kind === "failed" ? "failed" : "settled");
   }
@@ -634,19 +667,34 @@ function ChatScreen(props: ChatPageProps & {
       return { id: message.id, role: "error", text: message.content, avatar: <SteveAvatar />, footer: actions };
     }
     if (message.directory !== undefined) {
-      const { filters, result } = message.directory;
+      const { filters, result, slot } = message.directory;
+      const first = result.kind === "found" ? result.practitioners[0] : undefined;
       return {
         id: message.id, role: "agent", text: message.content, avatar: <SteveAvatar />, header,
         footer: result.kind === "found" ? (
-          <DirectoryWidget
-            filters={filters}
-            practitioners={result.practitioners}
-            demo={result.demo}
-            onRefine={message === visibleMessages.at(-1) && !ended ? () => {
-              setRefining(true);
-              fieldRef.current?.focus();
-            } : undefined}
-          />
+          <>
+            <DirectoryWidget
+              filters={filters}
+              practitioners={result.practitioners}
+              demo={result.demo}
+              onRefine={message === visibleMessages.at(-1) && !ended ? () => {
+                setRefining(true);
+                fieldRef.current?.focus();
+              } : undefined}
+            />
+            {slot !== undefined && first !== undefined && (
+              <ProposedSlot
+                label={t("chat.slot.title")}
+                when={slotLabel(slot, locale)}
+                who={t("chat.slot.with").replace("{name}", `${first.firstName} ${first.lastName}`)}
+                action={(
+                  <Link className="ui-button ui-button--secondary" href={`/booking?practitioner=${encodeURIComponent(first.rpps)}`}>
+                    {t("booking.title")}
+                  </Link>
+                )}
+              />
+            )}
+          </>
         ) : undefined,
       };
     }

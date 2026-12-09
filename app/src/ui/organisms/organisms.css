@@ -791,6 +791,30 @@
   outline-offset: calc(var(--space-scale-xs) / 2);
 }
 
+.ui-proposed-slot {
+  display: grid;
+  gap: var(--space-scale-xs);
+  min-inline-size: 0;
+  justify-self: stretch;
+  padding: var(--space-scale-md);
+  border: calc(var(--space-scale-xs) / 4) solid var(--color-border);
+  border-radius: var(--radius-scale-card);
+  background-color: var(--color-canvas);
+  overflow-wrap: anywhere;
+}
+
+.ui-proposed-slot > .ui-button {
+  box-sizing: border-box;
+  margin-block-start: var(--space-scale-sm);
+  min-block-size: calc(var(--space-scale-4xl) + var(--space-scale-xs));
+  text-decoration: none;
+}
+
+.ui-proposed-slot a:focus-visible {
+  outline: calc(var(--space-scale-xs) / 2) solid var(--color-primary);
+  outline-offset: calc(var(--space-scale-xs) / 2);
+}
+
 .ui-gallery-chat {
   box-sizing: border-box;
   gap: var(--space-scale-lg);

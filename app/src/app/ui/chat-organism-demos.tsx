@@ -1,15 +1,17 @@
 "use client";
 
 import { useState } from "react";
+import { slotLabel } from "../../chat/demo-search";
 import { steveFace } from "../../chat/faces";
 import { elapsedLabel, traceSummary } from "../../chat/thinking-trace";
-import { useT } from "../../i18n";
+import { useLocale, useT } from "../../i18n";
 import { Avatar, CardSurface, Heading, Text } from "../../ui/atoms";
-import { CallBar, CallPanel, Composer, DirectoryResults, ThinkingTrace, Transcript } from "../../ui/organisms";
+import { CallBar, CallPanel, Composer, DirectoryResults, ProposedSlot, ThinkingTrace, Transcript } from "../../ui/organisms";
 
 function demoAction() {}
 
 export function ChatOrganismDemos() {
+  const locale = useLocale();
   const t = useT();
   const [homeDraft, setHomeDraft] = useState("");
   const [threadDraft, setThreadDraft] = useState<string>();
@@ -38,6 +40,8 @@ export function ChatOrganismDemos() {
     onToggleMute: demoAction, onToggleTranscript: demoAction, onEnd: demoAction,
   };
   const listeningBar = { ...bar, activity: "listening", subtitle: t("gallery.chat.listening") } as const;
+  const practitionerName = "Camille Lunéval";
+  const bookingLink = <a className="ui-button ui-button--secondary" href="/booking?practitioner=demo">{t("booking.title")}</a>;
 
   return (
     <>
@@ -76,8 +80,12 @@ export function ChatOrganismDemos() {
           <DirectoryResults label={t("chat.directory.results")} specialty={t("gallery.shell.specialty")}
             place={`75011 · ${t("booking.sector.secteur-1")}`} refineLabel={t("chat.directory.refine")} onRefine={demoAction}
             source={t("chat.directory.source")}
-            items={[{ id: "demo", name: "Camille Lunéval", description: t("booking.sector.secteur-1"), address: "75011 Paris", phone: "00 00 00 00 01",
-              bookingLink: <a className="ui-button ui-button--secondary" href="/booking?practitioner=demo">{t("booking.title")}</a> }]} />
+            items={[{ id: "demo", name: practitionerName, description: t("booking.sector.secteur-1"), address: "75011 Paris", phone: "00 00 00 00 01", bookingLink }]} />
+        </section>
+        <section className="ui-gallery-stack" data-ui-preview="organisms/ProposedSlot">
+          <ProposedSlot label={t("chat.slot.title")}
+            when={slotLabel({ startsAt: "2026-12-03T10:00:00+01:00", endsAt: "2026-12-03T10:30:00+01:00" }, locale)}
+            who={t("chat.slot.with").replace("{name}", practitionerName)} action={bookingLink} />
         </section>
       </CardSurface>
       <section id="chat" className="ui-gallery-shell ui-gallery-chat" aria-label={t("gallery.chat.composition")}>

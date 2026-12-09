@@ -6,9 +6,25 @@ import { designTokens } from "@steve/shared";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { type ComponentProps, createRef } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CallBar, CallPanel, Composer, DirectoryResults, ThinkingTrace, Transcript } from "./index";
+import { CallBar, CallPanel, Composer, DirectoryResults, ProposedSlot, ThinkingTrace, Transcript } from "./index";
 
 afterEach(cleanup);
+
+it("shows the proposed slot, practitioner and booking action in a named section", () => {
+  render(<ProposedSlot
+    label="Créneau proposé"
+    when="jeudi 3 décembre · 10:00 – 10:30"
+    who="avec Camille Lunéval"
+    action={<a href="/booking?practitioner=demo">Prendre rendez-vous</a>}
+  />);
+
+  const section = screen.getByRole("region", { name: "Créneau proposé" });
+  expect([...section.children].map((element) => element.textContent)).toEqual([
+    "Créneau proposé", "jeudi 3 décembre · 10:00 – 10:30", "avec Camille Lunéval", "Prendre rendez-vous",
+  ]);
+  expect(within(section).getByRole("link", { name: "Prendre rendez-vous" }).getAttribute("href"))
+    .toBe("/booking?practitioner=demo");
+});
 
 describe("Transcript", () => {
   it("keeps the message roles and order in one polite list with focusable replies", () => {
