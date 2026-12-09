@@ -50,6 +50,7 @@ const history = {
 
 beforeEach(() => {
   vi.stubEnv("JEV_API_KEY", "");
+  vi.stubEnv("STEVE_DEMO_MODE", "");
   resetTriageLog();
 });
 
