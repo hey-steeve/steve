@@ -1,10 +1,12 @@
 import { dateTimeLocales } from "../../i18n/config";
 import { getLocale, getT } from "../../i18n/server";
+import { demoModeOn } from "../../server/demo/demo-mode";
 import { getDemoRuntime } from "../../server/demo/demo-runtime.ts";
 import { readHealthView, type HealthView } from "../../server/health/health-read.ts";
 import { DeviceTrends, TrendChart } from "../../ui/organisms";
 import { DetailTemplate } from "../../ui/templates";
 import { EmptyState } from "../../ui/templates/empty-state";
+import { steveHrefFor } from "../tabs";
 
 export const dynamic = "force-dynamic";
 
@@ -26,7 +28,8 @@ export default async function HealthPage() {
   return (
     <main>
       <DetailTemplate title={t("health.title")} backHref="/" backLabel={t("common.back")}>
-        <DeviceTrends title={t("health.device.title")} exportInfo={exportInfo}>
+        <DeviceTrends title={t("health.device.title")} exportInfo={exportInfo}
+          action={demoModeOn() ? { title: t("nav.steve"), href: steveHrefFor("lab") } : undefined}>
           {data.status === "ok" ? data.items.map(({ id, source, points }) => {
             const first = points[0];
             const latest = points.at(-1) ?? first;

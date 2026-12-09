@@ -22,6 +22,11 @@ it.each(tabs)("builds a chat link for %s and maps the tab route", (id, path) => 
   expect(steveHrefFor(id)).toBe(`/chat?from=${id}`);
 });
 
+it("links Health to the lab proposal and back", () => {
+  expect(steveHrefFor("lab")).toBe("/chat?from=lab");
+  expect(returnHrefFor("lab")).toBe("/health");
+});
+
 it.each([
   ...tabs,
   [undefined, "/"],

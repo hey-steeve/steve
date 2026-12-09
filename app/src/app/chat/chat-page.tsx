@@ -32,6 +32,8 @@ import { useLiveCall, type ThreadEvent } from "../../voice/use-live-call";
 import { steveHrefFor, tabIdFor, type returnHrefFor } from "../tabs";
 import { AgentCallBar, PhoneIcon } from "./agent-call-bar";
 import { DirectoryWidget } from "./directory-widget";
+import { LabProposalCard, type LabProposal } from "./lab-proposal-card";
+import { proposeLabAppointment } from "./lab-proposal";
 import { LiveTrace, TraceSummary } from "./thinking-trace";
 import { sleepDiscussPrompt } from "./discuss-prompts";
 import { runPractitionerSearch, type DirectoryResult } from "./search-practitioners";
@@ -66,6 +68,7 @@ type UiMessage = { readonly voice?: true } & (
         readonly slot?: DemoSlot | undefined;
       };
       readonly trace?: FinishedTrace;
+      readonly labProposal?: LabProposal;
     }
 );
 
@@ -73,6 +76,7 @@ type ChatPageProps = {
   readonly mode: "conversation";
   readonly returnHref?: ReturnType<typeof returnHrefFor>;
   readonly discussSleep?: boolean;
+  readonly labProposal?: boolean;
   readonly callDeps?: CallDeps;
 };
 
@@ -95,6 +99,7 @@ export default function ChatPage(props: ChatPageProps) {
       {...props}
       key={session}
       startDiscussion={session === 0 && props.discussSleep === true}
+      startLabProposal={session === 0 && props.labProposal === true}
       onNewConversation={() => setSession((current) => current + 1)}
     />
   );
@@ -102,13 +107,17 @@ export default function ChatPage(props: ChatPageProps) {
 
 function ChatScreen(props: ChatPageProps & {
   readonly startDiscussion: boolean;
+  readonly startLabProposal: boolean;
   readonly onNewConversation: () => void;
 }) {
   const router = useRouter();
   const locale = useLocale();
   const t = useT();
+  const tRef = useRef(t);
+  tRef.current = t;
   const returnHref = props.returnHref ?? "/";
   const discussionPending = useRef(props.startDiscussion);
+  const labProposalStarted = useRef(false);
   const [messages, setMessages] = useState<readonly UiMessage[]>([]);
   const [draft, setDraft] = useState("");
   const [exchange, setExchange] = useState<ExchangeKind>("idle");
@@ -180,6 +189,34 @@ function ChatScreen(props: ChatPageProps & {
       send(sleepDiscussPrompt, false);
     });
   }, [returnHref]);
+
+  useEffect(() => {
+    if (!props.startLabProposal || labProposalStarted.current) return;
+    const ticket = conversation.current;
+    async function loadProposal() {
+      try {
+        const proposal = await proposeLabAppointment();
+        if (conversation.current !== ticket) return;
+        if (proposal.kind === "proposal") {
+          setMessages((current) => [{
+            id: proposal.proposalId, role: "agent", content: "", labProposal: proposal,
+          }, ...current]);
+          return;
+        }
+      } catch {
+        if (conversation.current !== ticket) return;
+      }
+      const content = tRef.current("common.error");
+      setMessages((current) => [...current, { id: newMessageId(), role: "error", content }]);
+    }
+
+    // Let StrictMode replay the mount effects before starting the automatic request.
+    queueMicrotask(() => {
+      if (conversation.current !== ticket || labProposalStarted.current) return;
+      labProposalStarted.current = true;
+      void loadProposal();
+    });
+  }, [props.startLabProposal]);
 
   useEffect(() => {
     if (call.phase === "ended") {
@@ -665,6 +702,12 @@ function ChatScreen(props: ChatPageProps & {
     const header = message.trace === undefined ? undefined : <TraceSummary trace={message.trace} />;
     if (message.role === "error") {
       return { id: message.id, role: "error", text: message.content, avatar: <SteveAvatar />, footer: actions };
+    }
+    if (message.labProposal !== undefined) {
+      return {
+        id: message.id, role: "agent", text: "", avatar: <SteveAvatar />,
+        footer: <LabProposalCard proposal={message.labProposal} disabled={ended || leaving} />,
+      };
     }
     if (message.directory !== undefined) {
       const { filters, result, slot } = message.directory;
