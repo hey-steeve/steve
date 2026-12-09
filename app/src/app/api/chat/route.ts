@@ -7,6 +7,7 @@ import { triageTraceHeader } from "../../../chat/thinking-trace";
 import {
   chatRequestLimits,
   mockChatResult,
+  parseChatLocale,
   parseChatMessages,
   type ChatHttpResult,
   type ChatTurn,
@@ -48,6 +49,9 @@ export async function POST(request: Request): Promise<Response> {
   }
   const messages = parseChatMessages(read.body);
   if (messages === null) {
+    return Response.json({ error: "Invalid request." }, { status: 400 });
+  }
+  if (parseChatLocale(read.body) === null) {
     return Response.json({ error: "Invalid request." }, { status: 400 });
   }
   if (demoModeOn()) {

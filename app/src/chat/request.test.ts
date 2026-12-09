@@ -4,6 +4,7 @@ import {
   chatHttpResult,
   chatRequestLimits,
   clampAssistantContent,
+  parseChatLocale,
   parseChatMessages,
   parseChatReply,
   toProviderMessages,
@@ -235,6 +236,12 @@ it("rejects a history that does not alternate from the user back to the user", (
   }
 });
 
+it("rejects an unsupported locale like the route", () => {
+  expect(
+    chatHttpResult({ messages: [{ role: "user", content: "De garde" }], locale: "de" }),
+  ).toEqual({ status: 400, body: { error: "Invalid request." } });
+});
+
 it("rejects a message longer than the content cap", () => {
   const atCap = "a".repeat(chatRequestLimits.maxMessageChars);
   expect(
@@ -418,4 +425,20 @@ it("omits error cards from the provider history", () => {
     { role: "user", content: "De garde" },
     { role: "assistant", content: "Une pharmacie." },
   ]);
+});
+
+it.each([
+  [undefined, "en"],
+  [{}, "en"],
+  [{ messages: [] }, "en"],
+  [{ locale: "fr" }, "fr"],
+  [{ locale: "en" }, "en"],
+  [{ locale: "de" }, null],
+  [{ locale: "FR" }, null],
+  [{ locale: "" }, null],
+  [{ locale: 1 }, null],
+  [{ locale: null }, null],
+  [{ locale: [] }, null],
+] as const)("parses the chat locale of %j as %j", (body, expected) => {
+  expect(parseChatLocale(body)).toBe(expected);
 });

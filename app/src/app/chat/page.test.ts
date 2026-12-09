@@ -119,7 +119,7 @@ it("submits the sleep discussion once and preserves the close destination", asyn
   const page = await Page({ searchParams: Promise.resolve({ from: "home", discuss: "sleep" }) });
   const { container } = await mount(createElement(StrictMode, null, page));
   expect(fetchMock).toHaveBeenCalledExactlyOnceWith("/api/chat", expect.objectContaining({
-    body: JSON.stringify({ messages: [{ role: "user", content: sleepDiscussPrompt }] }),
+    body: JSON.stringify({ messages: [{ role: "user", content: sleepDiscussPrompt }], locale: "fr" }),
   }));
   expect(container.querySelector(".ui-message-bubble--user")?.textContent).toBe(sleepDiscussPrompt);
   expect(container.querySelector(".ui-chat-agent-text")?.textContent).toBe("D'accord.");
@@ -471,6 +471,7 @@ it("shows offered phone actions without forcing speech", async () => {
       { role: "user", content: "Je cherche à qui parler", voice: true },
       { role: "user", content: "Hello" },
     ],
+    locale: "en",
   });
 });
 
@@ -498,6 +499,7 @@ it("posts consecutive finalized call turns in order when the thread continues in
       { role: "assistant", content: call15Now, voice: true },
       { role: "user", content: "Hello" },
     ],
+    locale: "en",
   });
 });
 

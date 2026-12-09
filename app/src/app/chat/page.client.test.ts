@@ -188,6 +188,24 @@ it.each(locales)("preserves the exact disclaimer in %s", async (locale) => {
   );
 });
 
+it.each(locales)("sends the %s locale in the chat request body", async (locale) => {
+  const fetchMock = vi.fn<typeof fetch>(async () => Response.json({ reply: "Ok" }));
+  vi.stubGlobal("fetch", fetchMock);
+  const container = await renderPage(locale);
+  await act(async () => {
+    setField(fieldIn(container), "Hello");
+  });
+  await act(async () => {
+    sendButton(container, locale).click();
+  });
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  const init = fetchMock.mock.calls[0]?.[1];
+  expect(JSON.parse(String(init?.body))).toEqual({
+    messages: [{ role: "user", content: "Hello" }],
+    locale,
+  });
+});
+
 it("preserves the 500 error text and hides valid call actions", async () => {
   const error = "La réponse est indisponible.";
   const calls = [{ type: "call", number: "15" }];
