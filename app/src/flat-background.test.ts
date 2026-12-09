@@ -7,14 +7,16 @@ import { designTokens } from "@steve/shared";
 import sharp from "sharp";
 import { expect, it, vi } from "vitest";
 import { headerAvatarSrc } from "./chat/faces.js";
+import { createTranslator } from "./i18n/translate";
 import { mascotWebps, syncMascotWebps } from "./sync-mascot-webps.js";
 
 vi.mock("next/font/local", () => ({
   default: () => ({ variable: "alan-sans" }),
 }));
-vi.mock("./i18n/server", () => ({ getLocale: async () => "fr" }));
+vi.mock("./i18n/server", () => ({ getT: async () => createTranslator("fr") }));
 
-const { metadata } = await import("./app/layout.js");
+const { generateMetadata } = await import("./app/layout.js");
+const metadata = await generateMetadata();
 
 const appDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repoRoot = path.resolve(appDir, "..");
@@ -114,6 +116,7 @@ function iconUrls(): string[] {
 }
 
 it("uses the rounded Steve avatar for the browser and Apple home-screen icons", () => {
+  expect(metadata.title).toBe("Steve");
   const icons = metadata.icons;
   if (icons === null || typeof icons !== "object" || Array.isArray(icons)) {
     throw new Error("missing icon metadata");

@@ -23,7 +23,7 @@ export const homeTestProps = { data: homeFixture, firstName: "Peter", locale: "f
 
 export const homeStyles = [
   "../ui/tokens/colors.css",
-  "./globals.css",
+  "../ui/base.css",
   "../ui/atoms/atoms.css",
   "../ui/molecules/molecules.css",
   "../ui/organisms/organisms.css",

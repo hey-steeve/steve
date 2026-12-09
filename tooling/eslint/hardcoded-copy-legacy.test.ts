@@ -30,7 +30,7 @@ const forcedEslint = new ESLint({
   },
 });
 
-const BASELINE = Object.freeze(["app/src/app/layout.tsx"]);
+const BASELINE = Object.freeze([]);
 
 function legacyProblems(files: readonly string[], baseline: readonly string[], current: ReadonlyMap<string, number>) {
   const problems: string[] = [];

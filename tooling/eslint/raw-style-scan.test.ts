@@ -66,7 +66,6 @@ const BASELINE = Object.freeze({
   sources: noSources,
   css: Object.freeze([
     "app/src/app/challenges/community-ui.css",
-    "app/src/app/globals.css",
   ]),
 });
 
