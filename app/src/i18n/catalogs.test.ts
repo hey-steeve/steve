@@ -89,8 +89,8 @@ describe("locale catalogs", () => {
     }
   });
 
-  it.each(locales)("keeps Rewards and Friends copy free of diagnostic phrases in %s", (locale) => {
-    for (const scope of [/^challenges\.(?:berries|wallet|rewards|alanApp)\./, /^challenges\.friends\./]) {
+  it.each(locales)("keeps Rewards, Friends, and Create copy free of diagnostic phrases in %s", (locale) => {
+    for (const scope of [/^challenges\.(?:berries|wallet|rewards|alanApp)\./, /^challenges\.friends\./, /^challenges\.create\./]) {
       const copy = Object.entries(expectedCatalogs[locale]).filter(([key]) => scope.test(key));
       expect(copy.length).toBeGreaterThan(0);
       for (const [key, value] of copy) {

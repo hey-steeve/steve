@@ -2,18 +2,21 @@
 
 import { useEffect, useRef, useState } from "react";
 import { askAvatarSrc, pageMascots } from "../../chat/faces";
-import { demoChallenges, demoFriend, demoHistory, demoRewards, type Challenge } from "../../community/demo";
+import { communityToday, demoChallenges, demoFriend, demoHistory, demoRewards, type Challenge } from "../../community/demo";
 import { alanAppStoreUrl, isMember, usePlan } from "../../community/plan";
 import {
   addFriend,
   challengeById,
   challengeDay,
   challengeStatus,
+  createChallenge,
+  customDurations,
   findPeople,
   friendsOf,
   joinChallenge,
   leaveChallenge,
   membershipFor,
+  nextMonday,
   removeFriend,
   resetCommunity,
   rewardFor,
@@ -25,16 +28,12 @@ import { useLocale, useT } from "../../i18n";
 import { dateTimeLocales } from "../../i18n/config";
 import { historyTeam } from "../../profile/challenge-history";
 import {
-  AlanAppLink, BerriesButton, ChallengeCard, ChallengeFriends, ChallengeHistory, ChallengeReset, CreateChallengeCard, FindChallengeTeamCard,
+  AlanAppLink, BerriesButton, ChallengeCard, ChallengeFriends, ChallengeHistory, ChallengeReset, CreateChallengeCard, CreateSheet, FindChallengeTeamCard,
   JoinSheet, PartnerChallengeList, RewardsList, RewardsWallet, SegmentedControl,
 } from "../../ui/organisms";
 import { EmptyState } from "../../ui/templates/empty-state";
 import { challengeDate, challengeDaysLabel, challengeFriendsSummary, challengeStartLabel, challengeTeamsLabel, choiceLabel, openingLines } from "./challenges-view";
-import { CreateSheet } from "./create-sheet";
 import { Avatars, Berry, PartnerLogo, TeamIcon } from "./community-ui";
-// Remove in #286 when the remaining community UI moves off the feature shell styles.
-import "../feature-shell.css";
-import "./challenges.css";
 
 const foundTeam = ["Inès", "Marc"] as const;
 
@@ -103,7 +102,7 @@ export default function ChallengesClient() {
 
   return (
     <>
-      <div className="challenges-bar">
+      <div className="ui-challenges-bar">
         <SegmentedControl
           label={t("nav.challenges")}
           selected={section === "rewards" ? null : section}
@@ -204,7 +203,7 @@ export default function ChallengesClient() {
 
       {joining === null ? null : <JoinChallenge challenge={joining} member={member} onClose={close} />}
       {creating ? (
-        <CreateSheet
+        <CreateChallenge
           onClose={(created) => {
             setCreating(false);
             if (created === null) return;
@@ -394,6 +393,70 @@ function JoinChallenge(props: {
         avatars: <Avatars names={[t("challenges.avatar.self"), ...teammates]} />,
         closingLine: t(teammates.length > 0 ? "challenges.join.chat.closingTeam" : "challenges.join.chat.closingSolo"),
       }}
+    />
+  );
+}
+
+function CreateChallenge({ onClose }: { readonly onClose: (created: Challenge | null) => void }) {
+  const t = useT();
+  const state = useCommunity();
+  const friends = friendsOf(state);
+  const [title, setTitle] = useState("");
+  const [goal, setGoal] = useState("");
+  const [days, setDays] = useState<number>(7);
+  const [startsOn, setStartsOn] = useState(nextMonday);
+  const [friendIds, setFriendIds] = useState<readonly string[]>([]);
+  const [invalid, setInvalid] = useState(false);
+  const nameRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    nameRef.current?.focus();
+  }, []);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  function toggleFriend(id: string) {
+    setFriendIds((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id]);
+  }
+
+  function submit() {
+    const result = createChallenge(state, { title, goal, days, startsOn, friendIds });
+    if (result === null) {
+      setInvalid(true);
+      return;
+    }
+    updateCommunity(() => result.state);
+    onClose(result.challenge);
+  }
+
+  const starts = { today: communityToday, monday: nextMonday() };
+
+  return (
+    <CreateSheet title={t("challenges.create.sheetTitle")} closeLabel={t("challenges.create.close")}
+      onClose={() => onClose(null)} nameRef={nameRef}
+      name={{ label: t("challenges.create.name"), placeholder: t("challenges.create.namePlaceholder"), value: title, maxLength: 40, onChange: setTitle }}
+      goal={{ label: t("challenges.create.goal"), placeholder: t("challenges.create.goalPlaceholder"), value: goal, maxLength: 60, onChange: setGoal }}
+      groups={[
+        { id: "duration", label: t("challenges.create.duration"), options: customDurations.map((value) => ({
+          id: value, label: challengeDaysLabel(t, value), pressed: days === value, onSelect: () => setDays(value),
+        })) },
+        { id: "start", label: t("challenges.create.start"), options: (["today", "monday"] as const).map((id) => ({
+          id, label: t(`challenges.create.${id}`), pressed: startsOn === starts[id], onSelect: () => setStartsOn(starts[id]),
+        })) },
+        ...(friends.length === 0 ? [] : [{
+          id: "friends", label: t("challenges.create.invite"), options: friends.map(({ id, name }) => ({
+            id, label: name, pressed: friendIds.includes(id), onSelect: () => toggleFriend(id),
+          })),
+        }]),
+      ]}
+      note={t("challenges.create.note")} error={invalid ? t("challenges.create.error") : undefined}
+      submitLabel={t("challenges.create.submit")} onSubmit={submit}
     />
   );
 }

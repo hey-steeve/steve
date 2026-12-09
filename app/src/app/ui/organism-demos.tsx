@@ -11,9 +11,8 @@ import { memoryFacts } from "../../profile/memory-facts";
 import { useProfileMemory } from "../../profile/use-profile-memory";
 import { Button, CardSurface, Heading, Icon, IconChip, Text, TimePill } from "../../ui/atoms";
 import { ListRow, StatCard } from "../../ui/molecules";
-import { ActionPanel, AgentStyle, AlanAppLink, BerriesButton, CardGrid, CardGridItem, ChallengeCard, ChallengeFriends, ChallengeHistory, ChallengeReset, CreateChallengeCard, FindChallengeTeamCard, HeroHeader, JoinSheet, PartnerChallengeList, PillNav, ProfileChallenges, ProfileDetails, ProfileEditor, ProfileInvite, ProfileMembership, ProfileMemory, ProfilePlanSwitch, RewardsList, RewardsWallet, SegmentedControl, Sheet, AppointmentList, WeekStrip } from "../../ui/organisms";
+import { ActionPanel, AgentStyle, AlanAppLink, BerriesButton, CardGrid, CardGridItem, ChallengeCard, ChallengeFriends, ChallengeHistory, ChallengeReset, CreateChallengeCard, CreateSheet, FindChallengeTeamCard, HeroHeader, JoinSheet, PartnerChallengeList, PillNav, ProfileChallenges, ProfileDetails, ProfileEditor, ProfileInvite, ProfileMembership, ProfileMemory, ProfilePlanSwitch, RewardsList, RewardsWallet, SegmentedControl, Sheet, AppointmentList, WeekStrip } from "../../ui/organisms";
 import { challengeDaysLabel, challengeFriendsSummary, challengeTeamsLabel, openingLines } from "../challenges/challenges-view";
-import { Berry, PartnerLogo, TeamIcon } from "../challenges/community-ui";
 import { agendaAppointments } from "./agenda-fixtures";
 
 const mascotAvatar = "/mascot/pfp-lavender-profile.webp";
@@ -46,6 +45,12 @@ export function OrganismDemos() {
   const [friendQuery, setFriendQuery] = useState("");
   const [openFriend, setOpenFriend] = useState<string | null>("lea");
   const [joinPreview, setJoinPreview] = useState<"closed" | "open" | "joined">("closed");
+  const [createPreview, setCreatePreview] = useState(false);
+  const [draftName, setDraftName] = useState("");
+  const [draftGoal, setDraftGoal] = useState("");
+  const [draftDays, setDraftDays] = useState(7);
+  const [draftStart, setDraftStart] = useState<"today" | "monday">("monday");
+  const [draftInvite, setDraftInvite] = useState(false);
   const [rewardsPressed, setRewardsPressed] = useState(false);
   const demoMember = isMember(demoPlan);
   const rewardsBalance = demoMember ? demoStartingBerries : null;
@@ -293,17 +298,36 @@ export function OrganismDemos() {
       </div>
       <div data-ui-preview="organisms/CreateChallengeCard">
         <CreateChallengeCard title={t("challenges.create.title")} hint={t("challenges.create.hint")}
-          createLabel={t("challenges.create.action")} onCreate={demoAction} />
+          createLabel={t("challenges.create.action")} onCreate={() => setCreatePreview(true)} />
+      </div>
+      <div data-ui-preview="organisms/CreateSheet" hidden={!createPreview}>
+        <CreateSheet title={t("challenges.create.sheetTitle")} closeLabel={t("challenges.create.close")}
+          onClose={() => setCreatePreview(false)}
+          name={{ label: t("challenges.create.name"), placeholder: t("challenges.create.namePlaceholder"), value: draftName, maxLength: 40, onChange: setDraftName }}
+          goal={{ label: t("challenges.create.goal"), placeholder: t("challenges.create.goalPlaceholder"), value: draftGoal, maxLength: 60, onChange: setDraftGoal }}
+          groups={[
+            { id: "duration", label: t("challenges.create.duration"), options: [3, 7, 14, 30].map((days) => ({
+              id: days, label: challengeDaysLabel(t, days), pressed: draftDays === days, onSelect: () => setDraftDays(days),
+            })) },
+            { id: "start", label: t("challenges.create.start"), options: (["today", "monday"] as const).map((id) => ({
+              id, label: t(`challenges.create.${id}`), pressed: draftStart === id, onSelect: () => setDraftStart(id),
+            })) },
+            { id: "friends", label: t("challenges.create.invite"), options: [
+              { id: "lea", label: demoFriend.name, pressed: draftInvite, onSelect: () => setDraftInvite((value) => !value) },
+            ] },
+          ]}
+          note={t("challenges.create.note")} submitLabel={t("challenges.create.submit")}
+          onSubmit={() => setCreatePreview(false)} />
       </div>
       <div data-ui-preview="organisms/FindChallengeTeamCard">
-        <FindChallengeTeamCard title={t("challenges.team.title")} hint={t("challenges.team.hint")} glyph={<TeamIcon />}
+        <FindChallengeTeamCard title={t("challenges.team.title")} hint={t("challenges.team.hint")} glyph={<Icon name="trophy" />}
           findTeamLabel={t("challenges.team.action")} onFindTeam={demoAction} />
       </div>
       <div data-ui-preview="organisms/PartnerChallengeList">
-        <PartnerChallengeList title={t("challenges.partners.title")} berryGlyph={<Berry />} berriesLocked={!demoMember}
+        <PartnerChallengeList title={t("challenges.partners.title")} berryGlyph={berryGlyph} berriesLocked={!demoMember}
           emptyLabel={t("challenges.partners.empty")} joinLabel={t("challenges.partners.join")} onJoin={demoAction}
           challenges={demoChallenges.slice(0, 1).map(({ id, title, partner, days, berries, teams }) => ({
-            id, title, berries, logo: <PartnerLogo partner={partner} />,
+            id, title, berries, logo: <Text variant="label">{partner.initials}</Text>,
             detail: `${partner.name} · ${challengeDaysLabel(t, days)} · ${t("challenges.start.tomorrow")}`,
             teamsLabel: challengeTeamsLabel(t, teams),
             joinAriaLabel: t("challenges.partners.joinNamed").replace("{title}", () => title),
